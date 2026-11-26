@@ -391,6 +391,7 @@
       <div id="hazardAlert" class="hazard-alert" role="status" hidden>
         <strong>GROUND UNSTABLE</strong><span>Keep moving · the mine is collapsing!</span>
       </div>
+      <div id="countdown" class="round-countdown" role="status" aria-live="assertive" hidden></div>
       <section id="overlay" class="screen-overlay">
         <div class="menu-card flow-card">
           <span class="menu-eyebrow" id="flowEyebrow">SMALL ARENAS. BIG TROUBLE.</span>
@@ -418,7 +419,8 @@
           </div>
           <div id="menuSettingsPanel" hidden>
             <label class="motion-setting"
-              ><input id="menuReduceMotion" type="checkbox" /> Reduce motion</label
+              ><input id="menuReduceMotion" class="reduce-motion" type="checkbox" /> Reduce
+              motion</label
             >
             <p>Gentler menu animation and less screen shake.</p>
             <div class="controls-guide">
@@ -459,14 +461,6 @@
               ><button id="enterLobby" class="primary" type="submit">Enter lobby</button>
             </form>
           </div>
-          <div id="onlinePanel" hidden>
-            <button id="findMatch" class="primary" disabled>Find a match · coming later</button
-            ><button id="onlineHost" class="secondary">Host a lobby</button>
-            <p>
-              Public matchmaking is not available yet. For LAN play, open this game through the
-              host’s local address and choose LAN.
-            </p>
-          </div>
           <div id="lobbyPanel" hidden>
             <div class="lobby-heading">
               <span id="lobbyCount">1 / 4 players</span
@@ -478,10 +472,6 @@
               <button data-mode="ffa">Free for all</button
               ><button data-mode="teams">Team battle · 2 vs 2</button>
             </div>
-            <select id="gameMode" hidden>
-              <option value="ffa">Free for all</option>
-              <option value="teams">Teams</option>
-            </select>
             <div id="lobbySlots"></div>
             <div id="botControls" class="bot-counter">
               <span><strong>Bots</strong><small>Fill available slots</small></span>
@@ -498,17 +488,12 @@
                 ><button data-difficulty="2">Hard</button>
               </div>
             </div>
-            <select id="botDifficulty" hidden>
-              <option value="0">Easy</option>
-              <option value="1" selected>Medium</option>
-              <option value="2">Hard</option>
-            </select>
             <p id="lobbyHint" role="status"></p>
             <button id="chooseMap" class="primary">Choose arena</button>
           </div>
           <div id="mapPanel" hidden>
             <div id="mapPicker">
-              <label for="arenaChoice">ARENA</label>
+              <div class="config-label">ARENA</div>
               <div class="arena-cards" role="group" aria-label="Choose an arena">
                 <button class="arena-card selected" data-arena="0">
                   <span class="arena-preview preview-volcano"></span><strong>Volcano</strong
@@ -524,12 +509,7 @@
                   ><small>Conveyors & black hole</small>
                 </button>
               </div>
-              <select id="arenaChoice" hidden>
-                <option value="0">Volcano</option>
-                <option value="1">Wildgrove</option>
-                <option value="2">Frostfall</option>
-                <option value="3">Lab</option></select
-              ><label for="mapChoice">LAYOUT</label
+              <label for="mapChoice">LAYOUT</label
               ><select id="mapChoice">
                 <option value="0">Big · 13 × 11</option>
                 <option value="1">Small · 9 × 7</option>
@@ -545,9 +525,8 @@
             </div>
             <button id="launchMatch" class="primary">Start match</button>
           </div>
-          <button id="next" class="primary" hidden disabled>Next round</button
-          ><button id="multiplayer" class="secondary" hidden disabled>Multiplayer</button
-          ><button id="lanPlay" hidden>Play over LAN</button
+          <button id="next" class="primary" hidden>Next round</button
+          ><button id="toLobby" class="secondary" hidden>Back to lobby</button
           ><button id="flowBack" class="secondary" hidden>Back</button
           ><button id="mainMenu" class="secondary" hidden>Main menu</button
           ><small>FIRST TO 3 WINS · 7 ROUNDS MAX</small>
@@ -565,7 +544,8 @@
           </div>
           <div id="settingsPanel" hidden>
             <label class="motion-setting"
-              ><input id="reduceMotion" type="checkbox" /> Reduce animation and screen shake</label
+              ><input id="reduceMotion" class="reduce-motion" type="checkbox" /> Reduce animation
+              and screen shake</label
             >
             <p>
               Keyboard: WASD or arrows to move, Space to place a bomb. On mobile, use the joystick
@@ -578,8 +558,8 @@
               can use your explosions too!
             </p>
             <p>
-              Collapse starts at 1:40. No safe ground remains at 2:40. First to three round wins
-              takes the match, with seven rounds maximum.
+              Each arena turns hostile at 1:40, and no safe ground remains at 2:40. First to three
+              round wins takes the match, with seven rounds maximum.
             </p>
           </div>
           <div id="leavePanel" hidden>

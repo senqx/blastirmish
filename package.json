@@ -1,0 +1,15 @@
+{
+  "name": "blastirmish",
+  "private": true,
+  "type": "module",
+  "description": "Development tools for the Blastirmish browser UI and tests.",
+  "scripts": {
+    "format": "prettier --write \"src/ui/**/*.{mjs,css,html}\" \"tests/*.mjs\"",
+    "lint": "eslint src/ui tests && prettier --check \"src/ui/**/*.{mjs,css,html}\" \"tests/*.mjs\""
+  },
+  "devDependencies": {
+    "eslint": "9.14.0",
+    "globals": "15.12.0",
+    "prettier": "3.3.3"
+  }
+}

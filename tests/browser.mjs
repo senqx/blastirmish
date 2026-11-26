@@ -21,7 +21,7 @@ try {
     "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click();};})()",
   );
   await b.assert(
-    "!document.querySelector('#overlay').hidden && document.querySelector('#multiplayer').hidden && !document.querySelector('#homePanel').hidden && !document.querySelector('#playMenu').hidden && !document.querySelector('#menuSettings').hidden",
+    "!document.querySelector('#overlay').hidden && !document.querySelector('#homePanel').hidden && !document.querySelector('#playMenu').hidden && !document.querySelector('#menuSettings').hidden",
     'Main menu offers Play and Settings',
   );
   await b.assert(
@@ -44,9 +44,7 @@ try {
     await fs.writeFile('build-browser/bot-runtime.json', JSON.stringify(profile, null, 2) + '\n');
   }
 
-  await b.js(
-    "document.querySelector('#mapChoice').value='1';document.querySelector('#botDifficulty').value='2'",
-  );
+  await b.js("document.querySelector('#mapChoice').value='1'");
   await b.click('#playMenu');
   await b.click('#hostPlay');
   await b.wait("!document.querySelector('#nicknamePanel').hidden");
@@ -54,10 +52,15 @@ try {
     "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
-  await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
-  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.js(
+    "for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('[data-difficulty=\"2\"]').click()",
+  );
   await b.click('#chooseMap');
   await b.click('#launchMatch');
+  await b.assert(
+    "document.querySelector('#countdown').textContent==='3' && !document.querySelector('#countdown').hidden && readState().time===0",
+    'A 3-2-1 countdown holds the round before play starts',
+  );
   await b.wait('readState().time > .1');
   await b.assert(
     "readState().layout==='small' && readState().grid.flat().filter(t=>t!=='void').length===63 && readState().players[0].x===3 && readState().players[0].y===3",
@@ -93,9 +96,7 @@ try {
   const menuTime = await b.js('readState().time');
   await b.delay(150);
   await b.assert(`readState().time===${menuTime}`, 'Returning to the main menu stops gameplay');
-  await b.js(
-    "document.querySelector('#mapChoice').value='2';document.querySelector('#botDifficulty').value='1'",
-  );
+  await b.js("document.querySelector('#mapChoice').value='2'");
   await b.screenshot('main-menu.png');
   await b.click('#playMenu');
   await b.click('#hostPlay');
@@ -104,8 +105,9 @@ try {
     "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
-  await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
-  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.js(
+    "for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('[data-difficulty=\"1\"]').click()",
+  );
   await b.click('#chooseMap');
   await b.click('#launchMatch');
   await b.wait('readState().time > .1');
@@ -327,7 +329,7 @@ try {
     `(async()=>{const {Arena}=await import('/engine/bridge.mjs');document.querySelector('#confirmLeave').click();window.startLocal();Arena.prototype.tick=function(dt){originalTick.call(this,dt);this.result={winner:0,matchOver:false};for(const p of this.players.slice(1))p.alive=false;};})()`,
   );
   await b.wait(
-    "document.querySelector('#resultTitle').textContent==='You survived' && document.querySelector('#overlay').hidden",
+    "document.querySelector('#resultTitle').textContent==='You win the round' && document.querySelector('#overlay').hidden",
   );
   await b.delay(150);
   await b.assert(
@@ -342,7 +344,7 @@ try {
   );
   await b.wait("!document.querySelector('#overlay').hidden");
   await b.assert(
-    "document.querySelector('#resultTitle').textContent==='You survived'",
+    "document.querySelector('#resultTitle').textContent==='You win the round'",
     'Result panel appears after celebration',
   );
   await b.js(
@@ -354,6 +356,66 @@ try {
   );
   await b.js(
     "(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=originalTick;document.querySelector('#confirmLeave').click();window.startLocal();})()",
+  );
+  // Results continue automatically, and a finished match offers a rematch.
+  const forceResult = result =>
+    b.js(
+      `(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=function(dt){originalTick.call(this,dt);this.result=${JSON.stringify(result)};for(const p of this.players.slice(1))p.alive=false;};})()`,
+    );
+  const restoreTick = () =>
+    b.js("(async()=>{(await import('/engine/bridge.mjs')).Arena.prototype.tick=originalTick;})()");
+  await b.js(
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click()",
+  );
+  await b.assert(
+    "!document.querySelector('#nicknamePanel').hidden && document.querySelector('#nickname').value==='You'",
+    'The nickname is remembered on this device',
+  );
+  await forceResult({ winner: 0, matchOver: false });
+  await b.js('window.startLocal()');
+  await b.wait(
+    "!document.querySelector('#overlay').hidden && document.querySelector('#next').textContent.startsWith('Next round ·')",
+  );
+  await restoreTick();
+  await b.wait(
+    "document.querySelector('#overlay').hidden && !document.querySelector('#countdown').hidden",
+  );
+  await b.assert(
+    "!document.body.classList.contains('in-menu') && /^[123]$/.test(document.querySelector('#countdown').textContent)",
+    'The next round starts automatically after the result, with a countdown',
+  );
+  await forceResult({ winner: 0, matchOver: true, matchWinner: 0 });
+  await b.wait(
+    "!document.querySelector('#overlay').hidden && document.querySelector('#resultTitle').textContent==='You win the match!'",
+  );
+  await b.assert(
+    "document.querySelector('#next').textContent==='Rematch' && !document.querySelector('#toLobby').hidden && !document.querySelector('#mainMenu').hidden",
+    'A finished match offers rematch, lobby and main menu',
+  );
+  await restoreTick();
+  await b.click('#next');
+  await b.wait("document.querySelector('#overlay').hidden");
+  await b.wait('readState().time > .1');
+  await b.assert(
+    "readState().arena==='volcano' && readState().players.filter(p=>p.active).length===4",
+    'Rematch restarts with the same arena and lineup',
+  );
+  await b.key('Escape', 'Escape');
+  await b.wait("!document.querySelector('#pauseMenu').hidden");
+  await b.key('Escape', 'Escape');
+  await b.wait("document.querySelector('#pauseMenu').hidden");
+  await b.js('history.back()');
+  await b.wait("!document.querySelector('#pauseMenu').hidden");
+  await b.assert('history.state?.blastirmish===true', 'Escape and the back button pause the match');
+  await b.click('#leaveMatch');
+  await b.click('#confirmLeave');
+  await b.click('#playMenu');
+  await b.click('#hostPlay');
+  await b.js('history.back()');
+  await b.wait("!document.querySelector('#playPanel').hidden");
+  await b.assert(
+    "document.querySelector('#nicknamePanel').hidden",
+    'The back button steps back through menu pages',
   );
   if (b.errors.length) throw new Error(b.errors.join('\n'));
   console.log('Browser/WASM checks passed');

@@ -17,9 +17,19 @@ The game opens with a short logo animation and a main menu with **Play** and
 - **Connect:** find LAN lobbies on the same network and join one as a guest.
 - **Play vs bots:** an offline lobby with three bots already added.
 
-Nicknames are kept only for the session. A match needs at least two
-participants; 2v2 needs exactly two on each side. The lobby leader chooses the
-arena and layout, which stay fixed for the whole match.
+There are no accounts; the last nickname is remembered on the device. A match
+needs at least two participants; 2v2 needs exactly two on each side. The lobby
+leader chooses the arena and layout, which stay fixed for the whole match.
+
+Every round starts with a 3-2-1 countdown. After a round, the result shows
+briefly and the next round begins automatically after five seconds, or at once
+with **Next round**. A finished match offers **Rematch** (same lineup and
+arena), **Back to lobby**, and **Main menu**. Over LAN, the leader controls
+continuing and returning to the lobby, and the host runs the same countdown.
+
+Escape and the Android back button pause a match, close pause sub-pages, and
+step back through menus. Losing focus or hiding the page pauses offline play,
+and the screen stays awake during matches.
 
 Controls: WASD or arrow keys to move, Space to place a bomb, P to pause. Phones
 get a joystick and a bomb button; portrait and landscape layouts are supported.
@@ -135,6 +145,12 @@ direct-control neural bots did not reach useful strength and are paused; see
 
 ## Code style
 
-C++ uses `.clang-format`; JavaScript, CSS, and HTML use `.prettierrc.json`;
-Python uses Black. Generated model weights in `src/bots/trained.hpp` are not
-formatted by hand.
+C++ uses `.clang-format`; JavaScript, CSS, and HTML use Prettier, and ESLint
+checks the UI and browser tests. Python uses Black. Generated model weights in
+`src/bots/trained.hpp` are not formatted by hand.
+
+```sh
+npm install        # pinned development tools only; the game has no npm dependencies
+npm run lint       # ESLint and Prettier check
+npm run format     # apply Prettier
+```

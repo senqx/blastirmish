@@ -9,6 +9,9 @@
 __pycache__/
 *.pyc
 
+# Node development tools
+/node_modules/
+
 # Editors and OS files
 .DS_Store
 *.swp

@@ -15,6 +15,29 @@ Both Free for all and Team battle (2 vs 2) use the existing last-survivor round
 rules. The host picks the arena and layout before starting a match. At least two
 participants are required, and team battle needs two on each side.
 
+## Match flow
+
+```text
+Lobby → arena → [3-2-1 countdown → round → result] × up to 7 → match result
+                                       ↑ automatic after 5 s       ├ Rematch
+                                                                   ├ Back to lobby
+                                                                   └ Main menu
+```
+
+- The countdown holds the simulation, so nobody moves before "GO!". The LAN
+  host holds its native simulation for the same three seconds and pauses the
+  countdown while the room is paused.
+- Round results appear after the winner's celebration. The next round starts
+  automatically after five seconds; **Next round** skips the wait. Over LAN only
+  the leader advances, and guests see that they are waiting for the leader.
+- Offline matches end with **Rematch**, which keeps the lineup, arena, layout
+  and difficulty. LAN matches return everyone to the shared lobby.
+- Escape and the Android back button pause a match, close pause sub-pages, and
+  step back through menu pages. On the result screen, back is ignored so a
+  stray press cannot skip a round.
+- The last nickname is stored on the device to prefill the next lobby; there
+  are no accounts. The screen is kept awake during a match where supported.
+
 The desktop launcher serves the page and performs UDP discovery on port 37088.
 It advertises only occupied lobbies. Search results include names, player counts
 and modes; users can also enter a host address manually. Browser pages cannot

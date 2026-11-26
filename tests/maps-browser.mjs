@@ -105,7 +105,7 @@ try {
       for(const [theme,from] of [[0,2],[0,99],[1,2],[2,2],[2,99],[3,2],[3,99.5]]){
         window.fixture=new Arena(0,2,{theme,activeMask:15,botMask:14,teamMask:-1});fixture.tick(from);if(from<50)fixture.place(0);
         let compared=0,start=performance.now();game.renderFrame(start);
-        for(let i=1;i<240&&compared<3&&!readState().result;i++){
+        for(let i=1;i<400&&compared<3&&!readState().result;i++){
           const before=readState();game.renderFrame(start+i*50);const after=readState();
           const warn=s=>s.warnings.map(([c])=>c).join();
           if(before.terrainRevision===after.terrainRevision&&warn(before)===warn(after))continue;

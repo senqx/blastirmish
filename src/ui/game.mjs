@@ -104,7 +104,6 @@ const blockRows = Array.from({ length: HEIGHT }, () => {
   canvas.height = BLOCK_HEIGHT;
   return { canvas, context: canvas.getContext('2d') };
 });
-let blockContext = blockRows[0].context;
 floorContext.translate(PAD, PAD);
 let terrainArena = null,
   terrainRevision = -1,
@@ -112,9 +111,15 @@ let terrainArena = null,
 let matchConfig = null,
   humanId = 0,
   remoteClient = null,
-  localPause = false;
-const newMatch = () =>
-  new Arena(Number(el('mapChoice').value), Number(el('botDifficulty').value), matchConfig);
+  localPause = false,
+  startsAt = 0,
+  advanceAt = 0,
+  wakeLock = null;
+// Seconds of "3, 2, 1" before each round, and of results before the next one.
+const ROUND_INTRO = 3,
+  AUTO_ADVANCE = 5;
+const newMatch = config => new Arena(config.layout, config.level, config);
+const isLeader = () => !remoteClient || remoteClient.seat === remoteClient.leader;
 const escapeText = value =>
   String(value).replace(
     /[&<>"']/g,
@@ -122,20 +127,40 @@ const escapeText = value =>
   );
 const winnerName = id =>
   game.teamMode ? `Team ${game.players[id].team === 0 ? 'Mint' : 'Amber'}` : names[id];
-function showMainMenu() {
+
+// Keep the phone screen on during matches; browsers release it when hidden.
+async function keepAwake(on) {
+  try {
+    if (!on) {
+      await wakeLock?.release();
+      wakeLock = null;
+    } else if (!wakeLock && navigator.wakeLock && document.visibilityState === 'visible') {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => (wakeLock = null));
+    }
+  } catch {
+    wakeLock = null;
+  }
+}
+function leaveMatch() {
   running = false;
+  game = null;
+  paused = false;
+  revealAt = advanceAt = 0;
+  held.clear();
+  releaseJoystick();
+  keepAwake(false);
+  document.body.classList.add('in-menu');
+  canvas.parentElement.style.transform = '';
+  el('overlay').hidden = false;
+  el('pauseMenu').hidden = true;
+  el('countdown').hidden = true;
+}
+function showMainMenu() {
+  leaveMatch();
   lobby.leave();
   remoteClient = null;
   humanId = 0;
-  game = null;
-  document.body.classList.add('in-menu');
-  canvas.parentElement.style.transform = '';
-  paused = false;
-  revealAt = 0;
-  held.clear();
-  releaseJoystick();
-  el('overlay').hidden = false;
-  el('pauseMenu').hidden = true;
   lobby.home();
   document.body.removeAttribute('data-theme');
 }
@@ -146,36 +171,26 @@ const lobby = installLobby({
     playersSignature = '';
   },
   onLaunch: config => {
-    if (config.names)
-      config.names.forEach((name, i) => {
-        names[i] = name || `Bot ${i}`;
-      });
+    config.names.forEach((name, i) => (names[i] = name || `Bot ${i}`));
     humanId = 0;
     remoteClient = null;
     matchConfig = config;
-    game = newMatch();
+    game = newMatch(config);
     start();
   },
   onRemote: (room, client) => {
     humanId = client.seat;
     remoteClient = client;
-    room.slots.forEach((slot, i) => {
-      names[i] = slot?.name || `Bot ${i}`;
-    });
+    room.slots.forEach((slot, i) => (names[i] = slot?.name || `Bot ${i}`));
     if (!(game instanceof RemoteArena) || game.round !== room.state.round) {
       game = new RemoteArena(room.state, client);
       start();
     } else game.pending = room.state;
+    // The LAN host holds the simulation during the countdown; mirror its timer.
+    startsAt = visualTime + (room.countdown ?? 0);
     paused = room.paused || localPause;
   },
-  onWaiting: () => {
-    running = false;
-    game = null;
-    paused = false;
-    document.body.classList.add('in-menu');
-    el('overlay').hidden = false;
-    el('pauseMenu').hidden = true;
-  },
+  onWaiting: leaveMatch,
   onDisconnect: message => {
     showMainMenu();
     setText('resultText', message);
@@ -183,40 +198,42 @@ const lobby = installLobby({
 });
 el('mainMenu').onclick = showMainMenu;
 el('confirmLeave').onclick = showMainMenu;
+
+const PAUSE_TITLES = {
+  settingsPanel: 'Settings',
+  helpPanel: 'How to play',
+  leavePanel: 'Leave match?',
+};
 function pausePage(page = '') {
   el('pauseActions').hidden = !!page;
-  for (const id of ['settingsPanel', 'helpPanel', 'leavePanel']) el(id).hidden = id !== page;
+  for (const id of Object.keys(PAUSE_TITLES)) el(id).hidden = id !== page;
   el('pauseBack').hidden = !page;
-  setText(
-    'pauseTitle',
-    page === 'settingsPanel'
-      ? 'Settings'
-      : page === 'helpPanel'
-        ? 'How to play'
-        : page === 'leavePanel'
-          ? 'Leave match?'
-          : 'Paused',
-  );
+  setText('pauseTitle', PAUSE_TITLES[page] ?? 'Paused');
 }
 el('settings').onclick = () => pausePage('settingsPanel');
 el('howToPlay').onclick = () => pausePage('helpPanel');
 el('leaveMatch').onclick = () => pausePage('leavePanel');
 el('pauseBack').onclick = () => pausePage();
+
+// One preference, shown in both the main-menu and pause settings.
+const motionToggles = document.querySelectorAll('.reduce-motion');
+function setReduceMotion(value) {
+  motionToggles.forEach(toggle => (toggle.checked = value));
+  document.body.classList.toggle('gentle-motion', value);
+}
 try {
-  el('reduceMotion').checked = localStorage.getItem('blastirmish.reduceMotion') === 'true';
+  setReduceMotion(localStorage.getItem('blastirmish.reduceMotion') === 'true');
 } catch {}
-el('menuReduceMotion').checked = el('reduceMotion').checked;
-for (const id of ['reduceMotion', 'menuReduceMotion'])
-  el(id).onchange = () => {
-    const value = el(id).checked;
-    el('reduceMotion').checked = value;
-    el('menuReduceMotion').checked = value;
-    document.body.classList.toggle('gentle-motion', value);
-    try {
-      localStorage.setItem('blastirmish.reduceMotion', value);
-    } catch {}
-  };
-document.body.classList.toggle('gentle-motion', el('reduceMotion').checked);
+motionToggles.forEach(
+  toggle =>
+    (toggle.onchange = () => {
+      setReduceMotion(toggle.checked);
+      try {
+        localStorage.setItem('blastirmish.reduceMotion', toggle.checked);
+      } catch {}
+    }),
+);
+
 function start() {
   pausePage();
   document.body.dataset.theme = game.arena;
@@ -226,111 +243,166 @@ function start() {
   arenaScenery(game.arena, canvas.parentElement);
   playersSignature = '';
   document.body.classList.remove('in-menu');
-  poses.clear();
-  bombBirths.clear();
-  bombMotion.clear();
-  cooling.clear();
-  floatingTools.clear();
-  eliminations.clear();
-  crateBreaks.clear();
-  fireBirths.clear();
-  floorFalls.clear();
-  revealAt = 0;
-  hazardAt = -Infinity;
-  celebrationAt = -Infinity;
+  for (const effects of [
+    poses,
+    bombBirths,
+    bombMotion,
+    cooling,
+    floatingTools,
+    eliminations,
+    crateBreaks,
+    fireBirths,
+    floorFalls,
+  ])
+    effects.clear();
+  revealAt = advanceAt = 0;
+  hazardAt = celebrationAt = -Infinity;
+  startsAt = visualTime + ROUND_INTRO;
   running = true;
-  paused = false;
-  localPause = false;
-  shownResult = false;
+  paused = localPause = shownResult = false;
   held.clear();
   releaseJoystick();
   accumulator = 0;
   el('overlay').hidden = true;
-  el('next').disabled = false;
+  keepAwake(true);
+  holdBackButton();
   canvas.focus();
 }
+const inPlay = () => running && !paused && visualTime >= startsAt;
+
+function showResult(result) {
+  shownResult = true;
+  running = false;
+  lobby.showResult();
+  const you = id => id === humanId && !game.teamMode;
+  setText('flowEyebrow', result.matchOver ? 'MATCH OVER' : `ROUND ${game.round} OF 7`);
+  if (result.matchOver) {
+    const winner = result.matchWinner;
+    setText(
+      'resultTitle',
+      winner === null
+        ? 'Match drawn'
+        : you(winner)
+          ? 'You win the match!'
+          : `${winnerName(winner)} wins the match`,
+    );
+    setText(
+      'resultText',
+      winner === null
+        ? 'Seven rounds, and still level at the top.'
+        : remoteClient
+          ? 'The lobby leader can take everyone back to the lobby.'
+          : 'Play again with the same lineup and arena, or change the setup.',
+    );
+  } else {
+    const winner = result.winner;
+    setText(
+      'resultTitle',
+      winner === null
+        ? 'Round drawn'
+        : you(winner)
+          ? 'You win the round'
+          : `${winnerName(winner)} wins the round`,
+    );
+    setText(
+      'resultText',
+      winner === null
+        ? 'The last players fell within a second of each other. No point awarded.'
+        : 'First to three round wins takes the match.',
+    );
+  }
+  // Offline matches end with a rematch; LAN matches return to the shared lobby.
+  el('next').hidden = result.matchOver && !!remoteClient;
+  el('toLobby').hidden = !result.matchOver;
+  el('mainMenu').hidden = false;
+  el('next').disabled = el('toLobby').disabled = !isLeader();
+  setText(
+    'next',
+    result.matchOver ? 'Rematch' : isLeader() ? 'Next round' : 'Waiting for the leader…',
+  );
+  celebrationAt = result.winner === null ? -Infinity : visualTime;
+  revealAt = visualTime + (result.winner === null ? 1.1 : 1.8);
+  advanceAt = !result.matchOver && isLeader() ? revealAt + AUTO_ADVANCE : 0;
+}
+function nextRound() {
+  advanceAt = 0;
+  if (!game?.result || game.result.matchOver) return;
+  game.resetRound();
+  if (!remoteClient) start();
+}
 el('next').onclick = () => {
-  if (!game) return;
-  if (game.result?.matchOver) {
-    if (remoteClient) {
-      remoteClient.request('next').catch(e => {
-        setText('resultText', e.message);
-      });
-      return;
-    }
-    game = null;
-    document.body.classList.add('in-menu');
-    lobby.returnToLobby();
-    return;
-  }
-  if (game.result) {
-    game.resetRound();
-    if (!remoteClient) start();
-  }
+  if (!game?.result) return;
+  if (!game.result.matchOver) return nextRound();
+  game = newMatch(matchConfig);
+  start();
 };
-el('resume').onclick = () => {
+el('toLobby').onclick = () => {
+  if (remoteClient)
+    return remoteClient.request('next').catch(e => setText('resultText', e.message));
+  leaveMatch();
+  lobby.returnToLobby();
+};
+
+function setPaused(value) {
+  if (!running) return;
+  paused = value;
+  pausePage();
+  held.clear();
+  releaseJoystick();
   if (remoteClient) {
-    localPause = false;
-    paused = false;
-    if (remoteClient.seat === remoteClient.leader)
-      remoteClient.request('pause', { paused: false }).catch(e => setText('pauseTitle', e.message));
-    return;
-  }
-  paused = false;
-  canvas.focus();
-};
-el('pause').onclick = () => {
+    // Guests pause their own controls; the leader pauses the whole room.
+    localPause = value;
+    remoteClient.input(0, 0);
+    if (isLeader())
+      remoteClient.request('pause', { paused: value }).catch(e => setText('pauseTitle', e.message));
+  } else if (!value) canvas.focus();
+}
+el('pause').onclick = () => setPaused(!paused);
+el('resume').onclick = () => setPaused(false);
+function placeBomb() {
+  if (inPlay()) game.place(humanId);
+}
+el('touchBomb').onclick = placeBomb;
+
+// Escape, P and the Android back button step back: pause in a match, then
+// through menu pages. Results ignore back so a round is not skipped by mistake.
+function goBack() {
   if (running) {
-    if (remoteClient) {
-      localPause = !localPause;
-      paused = localPause;
-      pausePage();
-      held.clear();
-      releaseJoystick();
-      remoteClient.input(0, 0);
-      if (remoteClient.seat === remoteClient.leader)
-        remoteClient
-          .request('pause', { paused: localPause })
-          .catch(e => setText('pauseTitle', e.message));
-      return;
-    }
-    paused = !paused;
-    pausePage();
-    releaseJoystick();
-  }
+    if (paused && el('pauseActions').hidden) pausePage();
+    else setPaused(!paused);
+  } else if (document.body.dataset.menuPage !== 'result') lobby.back();
+}
+const holdBackButton = () => {
+  if ((running || !lobby.atHome) && !history.state?.blastirmish)
+    history.pushState({ blastirmish: true }, '');
 };
+document.addEventListener('click', holdBackButton);
+window.addEventListener('popstate', () => {
+  goBack();
+  holdBackButton();
+});
 
 window.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   if (e.target.tagName === 'BUTTON' && e.key === ' ') return;
   held.add(e.key.toLowerCase());
-  if (e.key === ' ' && !e.repeat && running && !paused) game.place(humanId);
-  if (['p', 'escape'].includes(e.key.toLowerCase()) && !e.repeat && running) {
-    if (remoteClient) {
-      el('pause').click();
-      return;
-    }
-    if (paused && el('pauseActions').hidden) {
-      pausePage();
-      return;
-    }
-    paused = !paused;
-    pausePage();
-    releaseJoystick();
-  }
+  if (e.key === ' ' && !e.repeat) placeBomb();
+  if (e.repeat) return;
+  if (e.key === 'Escape' || (e.key.toLowerCase() === 'p' && running)) goBack();
 });
 window.addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
 // Phones often hide the page without a window blur, so handle both signals.
 function suspendInput() {
   held.clear();
   releaseJoystick();
-  if (running && !remoteClient) paused = true;
-  else if (remoteClient) remoteClient.input(0, 0);
+  if (remoteClient) remoteClient.input(0, 0);
+  else if (running) paused = true;
 }
 window.addEventListener('blur', suspendInput);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) suspendInput();
+  else if (running) keepAwake(true);
 });
 const joystick = el('joystick'),
   stick = el('stick');
@@ -371,9 +443,6 @@ joystick.onpointerup =
     e => {
       if (e.pointerId === joystickPointer) releaseJoystick();
     };
-el('touchBomb').onclick = () => {
-  if (running && !paused) game.place(humanId);
-};
 function update(dt) {
   const axis = (positive, negative) =>
     Number(positive.some(k => held.has(k))) - Number(negative.some(k => held.has(k)));
@@ -425,28 +494,7 @@ function update(dt) {
         buried: game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard',
         fall: game.tile(p.deathX, p.deathY) === 'void',
       });
-  if (game.result && !shownResult) {
-    shownResult = true;
-    lobby.result();
-    running = false;
-    const r = game.result;
-    el('resultTitle').textContent = r.matchOver
-      ? r.matchWinner === null
-        ? 'Match drawn'
-        : `${winnerName(r.matchWinner)} won the match`
-      : r.winner === null
-        ? 'Round drawn'
-        : `${winnerName(r.winner)} survived`;
-    el('resultText').textContent = r.matchOver
-      ? 'The arena is still. Start a new match for another experiment.'
-      : r.winner === null
-        ? 'No survivors. Nobody scores this round.'
-        : 'The one-second confirmation window is over. One round victory awarded.';
-    el('next').textContent = r.matchOver ? 'Back to lobby' : 'Next round';
-    el('next').disabled = !!remoteClient && remoteClient.seat !== remoteClient.leader;
-    celebrationAt = r.winner === null ? -Infinity : visualTime;
-    revealAt = visualTime + (r.winner === null ? 1.1 : 1.8);
-  }
+  if (game.result && !shownResult) showResult(game.result);
 }
 function paintRect(context, x, y, w, h, r, fill) {
   context.fillStyle = fill;
@@ -532,8 +580,7 @@ function powerIcon(kind, x, y) {
 }
 // Cached terrain is split into one floor canvas and one block canvas per row.
 // Lab warnings remove shaking tiles from the cache; they are redrawn live.
-const terrainShaken = () =>
-  new Set(game.arena === 'lab' ? game.warnings.map(([c]) => c) : []);
+const terrainShaken = () => new Set(game.arena === 'lab' ? game.warnings.map(([c]) => c) : []);
 const outside = (x, y) => x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT;
 function terrainHoles() {
   const holes = [];
@@ -559,7 +606,6 @@ function drawBlockRow(y, shaken) {
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, VIEW_WIDTH, BLOCK_HEIGHT);
   c.translate(PAD, BLOCK_TOP - y * TILE);
-  blockContext = c;
   const centerX = Math.floor(WIDTH / 2),
     centerY = Math.floor(HEIGHT / 2);
   for (let x = 0; x < WIDTH; x++) {
@@ -1213,7 +1259,12 @@ export function renderFrame(now) {
     el('overlay').hidden = false;
     revealAt = 0;
   }
-  if (running && (!paused || remoteClient)) {
+  if (advanceAt && !revealAt) {
+    if (visualTime >= advanceAt) nextRound();
+    else setText('next', `Next round · ${Math.ceil(advanceAt - visualTime)}`);
+  }
+  // Offline rounds wait for the countdown; a LAN host holds its own simulation.
+  if (running && (!paused || remoteClient) && (remoteClient || visualTime >= startsAt)) {
     accumulator += delta;
     const steps = Math.floor((accumulator + 1e-10) / STEP);
     if (steps > 0) {
@@ -1221,6 +1272,9 @@ export function renderFrame(now) {
       accumulator = Math.max(0, accumulator - steps * STEP);
     }
   } else accumulator = 0;
+  const intro = startsAt - visualTime;
+  el('countdown').hidden = !running || intro <= -0.6;
+  setText('countdown', intro > 0 ? String(Math.ceil(intro)) : 'GO!');
   if (game) {
     draw();
     updateHud();
@@ -1236,7 +1290,6 @@ showMainMenu();
 document.querySelectorAll('[data-arena]').forEach(b => {
   b.querySelector('.arena-preview').innerHTML = arenaIcon(ARENAS[Number(b.dataset.arena)].id);
 });
-for (const id of ['next', 'hostPlay', 'multiplayer', 'lanPlay']) el(id).disabled = false;
 const finishOpening = () => {
   el('opening').hidden = true;
   document.body.dataset.ready = 'true';
@@ -1244,6 +1297,6 @@ const finishOpening = () => {
 el('skipOpening').onclick = finishOpening;
 setTimeout(finishOpening, reduceMotion() ? 250 : 1100);
 if (new URLSearchParams(location.search).has('connect')) {
-  el('lanPlay').click();
   history.replaceState(null, '', location.pathname);
+  lobby.connectHere();
 }

@@ -23,16 +23,14 @@ try {
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert("document.querySelector('#chooseMap').disabled", 'LAN host alone cannot start');
   await b.js(
-    "(()=>{const frame=document.createElement('iframe');frame.id='peer';frame.src='/';frame.style='position:fixed;right:0;top:0;width:360px;height:800px;z-index:50';document.body.append(frame);})()",
+    "(()=>{const frame=document.createElement('iframe');frame.id='peer';frame.src='/?connect=1';frame.style='position:fixed;right:0;top:0;width:360px;height:800px;z-index:50';document.body.append(frame);})()",
   );
   await b.wait("document.querySelector('#peer')?.contentDocument.body?.dataset.ready==='true'");
   await b.js(
-    "(()=>{const d=document.querySelector('#peer').contentDocument;d.querySelector('#lanPlay').click();d.querySelector('#nickname').value='Guest';d.querySelector('#nicknameForm').requestSubmit();})()",
+    "(()=>{const d=document.querySelector('#peer').contentDocument;d.querySelector('#nickname').value='Guest';d.querySelector('#nicknameForm').requestSubmit();})()",
   );
   await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
-  await b.js(
-    "document.querySelector('#gameMode').value='ffa';document.querySelector('#gameMode').dispatchEvent(new Event('change'))",
-  );
+  await b.js("document.querySelector('[data-mode=ffa]').click()");
   await b.wait("!document.querySelector('#chooseMap').disabled");
   await b.assert(
     "document.querySelector('#peer').contentDocument.querySelector('#chooseMap').disabled",

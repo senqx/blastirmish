@@ -71,9 +71,7 @@ try {
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
-  await b.js(
-    "document.querySelector('#gameMode').value='teams';document.querySelector('#gameMode').dispatchEvent(new Event('change'))",
-  );
+  await b.js("document.querySelector('[data-mode=teams]').click()");
   await b.assert(
     "!document.querySelector('#chooseMap').disabled",
     'One human and three bots form balanced 2v2',

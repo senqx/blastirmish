@@ -653,6 +653,43 @@ button:focus-visible {
   font-size: 11px;
   color: #ffe3c2;
 }
+/* Round start: a large, readable "3, 2, 1, GO!" over the arena. */
+.round-countdown {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  min-width: 1.6em;
+  padding: 0 0.3em;
+  text-align: center;
+  font-size: clamp(64px, 16vw, 132px);
+  font-weight: 900;
+  line-height: 1.1;
+  color: #fff4d6;
+  -webkit-text-stroke: 4px #1b2733;
+  paint-order: stroke fill;
+  text-shadow: 0 6px 0 #0006;
+  pointer-events: none;
+  animation: countdown-pop 1s ease-out infinite;
+}
+@keyframes countdown-pop {
+  from {
+    transform: translate(-50%, -50%) scale(1.25);
+  }
+  25%,
+  to {
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.gentle-motion .round-countdown {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .round-countdown {
+    animation: none;
+  }
+}
 
 @media (max-height: 520px) and (orientation: landscape) {
   .round-info {
@@ -1018,9 +1055,7 @@ button:focus-visible {
   color: #ffd49a;
   margin-bottom: 8px;
 }
-#mapChoice,
-#arenaChoice,
-#botDifficulty {
+#mapChoice {
   width: 100%;
   padding: 12px 8px;
   border: 2px solid #7a8078;
@@ -1036,10 +1071,6 @@ button:focus-visible {
   font-size: 10px;
   line-height: 1.4;
   color: #a9b8bf;
-}
-#multiplayer:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .screen-overlay {
   overflow: auto;

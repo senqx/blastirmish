@@ -7,6 +7,7 @@ from urllib.parse import urlparse, parse_qs
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = threading.RLock()
+ROUND_INTRO = 3.0  # Seconds of "3, 2, 1" before each round, matching offline play.
 
 
 class Room:
@@ -25,6 +26,8 @@ class Room:
         self.state = None
         self.revision = 0
         self.paused = False
+        self.starts_at = 0.0
+        self.countdown_left = 0.0
 
     def command(self, text):
         if self.engine is None:
@@ -52,8 +55,21 @@ class Room:
             "level": self.level,
             "state": self.state,
             "paused": self.paused,
+            "countdown": round(max(0.0, self.starts_at - time.monotonic()), 2),
             "revision": self.revision,
         }
+
+    def begin_round(self):
+        self.starts_at = time.monotonic() + ROUND_INTRO
+
+    def set_paused(self, paused):
+        # Freeze the round countdown while paused.
+        now = time.monotonic()
+        if paused and not self.paused:
+            self.countdown_left = max(0.0, self.starts_at - now)
+        elif self.paused and not paused:
+            self.starts_at = now + self.countdown_left
+        self.paused = paused
 
     def config(self):
         active = sum(
@@ -110,6 +126,7 @@ class Room:
                 if (
                     self.phase == "game"
                     and not self.paused
+                    and now >= self.starts_at
                     and self.state
                     and not self.state["result"]
                 ):
@@ -418,6 +435,7 @@ class Handler(SimpleHTTPRequestHandler):
                     ROOM.level = level
                     ROOM.phase = "game"
                     ROOM.paused = False
+                    ROOM.begin_round()
                     ROOM.revision += 1
                 elif path == "/api/next":
                     if not ROOM.state or not ROOM.state["result"]:
@@ -430,9 +448,10 @@ class Handler(SimpleHTTPRequestHandler):
                         ROOM.revision += 1
                     else:
                         ROOM.command("next")
+                        ROOM.begin_round()
                         ROOM.revision += 1
                 elif path == "/api/pause":
-                    ROOM.paused = bool(data.get("paused"))
+                    ROOM.set_paused(bool(data.get("paused")))
                     ROOM.revision += 1
                 else:
                     raise ValueError("Unknown request.")

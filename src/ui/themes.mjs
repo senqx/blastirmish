@@ -177,7 +177,7 @@ export function drawMechanisms(c, game, time) {
     c.quadraticCurveTo(x, y - 7, x + 8, y + 1);
     c.stroke();
   }
-  for (const [cell, at, opening] of game.gateWarnings ?? []) {
+  for (const [cell, , opening] of game.gateWarnings ?? []) {
     const x = (cell % 15) * 60,
       y = Math.floor(cell / 15) * 60;
     c.strokeStyle = opening ? '#b8ed99' : '#ffd38d';
