@@ -1,0 +1,362 @@
+import fs from 'node:fs/promises';
+import { connectBrowser } from './cdp.mjs';
+const b = await connectBrowser('http://127.0.0.1:18801', 'build-browser');
+try {
+  await b.send('Page.enable');
+  await b.send('Runtime.enable');
+  await b.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await b.send('Network.enable');
+  await b.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await b.send('Page.navigate', { url: 'about:blank' });
+  await b.wait("location.href==='about:blank'");
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 1200,
+    height: 940,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
+  await b.wait("document.body?.dataset.ready==='true'");
+  await b.js(
+    "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click();};})()",
+  );
+  await b.assert(
+    "!document.querySelector('#overlay').hidden && document.querySelector('#multiplayer').hidden && !document.querySelector('#homePanel').hidden && !document.querySelector('#playMenu').hidden && !document.querySelector('#menuSettings').hidden",
+    'Main menu offers Play and Settings',
+  );
+  await b.assert(
+    "document.body.classList.contains('in-menu') && getComputedStyle(document.querySelector('.stage')).visibility==='hidden' && getComputedStyle(document.querySelector('#clock')).visibility==='hidden'",
+    'Main menu hides the arena and gameplay HUD',
+  );
+  await b.assert(
+    `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();const p=w._malloc(482*4);try{for(let i=0;i<482;i++)w.setValue(p+i*4,0,'float');if(w._game_load_policy(1,99,p,482)!==0 || w._game_load_policy(1,1,p,481)!==0)return false;w.setValue(p,NaN,'float');if(w._game_load_policy(1,1,p,482)!==0)return false;w.setValue(p,0,'float');if(w._game_load_policy(1,1,p,482)!==1)return false;w._game_select_map(2,1);w._game_tick(.5);const a=JSON.parse(w.UTF8ToString(w._game_state()));return a.neuralBots===true && a.difficulty==='normal' && a.players.every(q=>q.speed===6.25 && q.range===3 && q.capacity===1);}finally{w._free(p);}})()`,
+    'Runtime loads a compatible network and rejects invalid exports',
+  );
+
+  const checkpoint = await fs
+    .readFile('build-training/voncano-10h/champion.policy', 'utf8')
+    .catch(() => null);
+  if (checkpoint) {
+    const weights = checkpoint.trim().split(/\s+/).slice(3).map(Number);
+    const profile = await b.js(
+      `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();const p=w._malloc(482*4);const weights=${JSON.stringify(weights)};weights.forEach((x,i)=>w.setValue(p+i*4,x,'float'));w._game_load_policy(1,1,p,482);w._free(p);w._game_select_map(0,1);const samples=[];for(let i=0;i<3600;i++){if(i%600===0)w._game_select_map(0,1);const start=performance.now();w._game_tick(1/120);samples.push(performance.now()-start);}samples.sort((a,b)=>a-b);return {samples:samples.length,medianMs:samples[1800],p95Ms:samples[3420],maxMs:samples.at(-1)};})()`,
+    );
+    await fs.writeFile('build-browser/bot-runtime.json', JSON.stringify(profile, null, 2) + '\n');
+  }
+
+  await b.js(
+    "document.querySelector('#mapChoice').value='1';document.querySelector('#botDifficulty').value='2'",
+  );
+  await b.click('#playMenu');
+  await b.click('#hostPlay');
+  await b.wait("!document.querySelector('#nicknamePanel').hidden");
+  await b.js(
+    "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();",
+  );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.click('#chooseMap');
+  await b.click('#launchMatch');
+  await b.wait('readState().time > .1');
+  await b.assert(
+    "readState().layout==='small' && readState().grid.flat().filter(t=>t!=='void').length===63 && readState().players[0].x===3 && readState().players[0].y===3",
+    'Small layout has a 9 by 7 island and inset spawns',
+  );
+  await b.assert("readState().difficulty==='hard'", 'Difficulty selection reaches the C++ engine');
+  await b.screenshot('voncano-small.png');
+  await b.click('#pause');
+  await b.wait("!document.querySelector('#pauseMenu').hidden");
+  await b.assert(
+    "getComputedStyle(document.querySelector('.stage')).visibility==='visible' && ['resume','settings','howToPlay','leaveMatch'].every(id=>document.getElementById(id))",
+    'Pause preserves the arena and offers the confirmed actions',
+  );
+  await b.click('#settings');
+  await b.assert(
+    "!document.querySelector('#settingsPanel').hidden && !document.querySelector('#pauseMenu').hidden",
+    'Settings stays inside the paused match',
+  );
+  await b.click('#pauseBack');
+  await b.click('#leaveMatch');
+  await b.assert(
+    "!document.querySelector('#leavePanel').hidden && !document.body.classList.contains('in-menu')",
+    'Leaving requires confirmation',
+  );
+  await b.click('#confirmLeave');
+  await b.wait(
+    "!document.querySelector('#overlay').hidden && !document.querySelector('#homePanel').hidden",
+  );
+  await b.assert(
+    "document.body.classList.contains('in-menu') && getComputedStyle(document.querySelector('.stage')).visibility==='hidden'",
+    'Leaving a match clears the visible arena',
+  );
+  const menuTime = await b.js('readState().time');
+  await b.delay(150);
+  await b.assert(`readState().time===${menuTime}`, 'Returning to the main menu stops gameplay');
+  await b.js(
+    "document.querySelector('#mapChoice').value='2';document.querySelector('#botDifficulty').value='1'",
+  );
+  await b.screenshot('main-menu.png');
+  await b.click('#playMenu');
+  await b.click('#hostPlay');
+  await b.wait("!document.querySelector('#nicknamePanel').hidden");
+  await b.js(
+    "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();",
+  );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.click('#chooseMap');
+  await b.click('#launchMatch');
+  await b.wait('readState().time > .1');
+  await b.assert(
+    "readState().arena==='voncano' && readState().layout==='open'",
+    'Menu map selection reaches the C++ engine',
+  );
+  await b.assert(
+    "(()=>{const r=document.querySelector('#clock').getBoundingClientRect();return Math.abs(r.left+r.width/2-innerWidth/2)<1})()",
+    'Clock is centered on the screen',
+  );
+  await b.js(
+    `(()=>{window.botMoved=[false,false,false];function sample(){for(const p of readState().players.slice(1))if(Math.hypot(p.x-(p.id===3?1:13),p.y-(p.id===1?1:11))>.1)botMoved[p.id-1]=true;if(!botMoved.every(Boolean))requestAnimationFrame(sample);}sample();})()`,
+  );
+  await b.assert(
+    "document.querySelector('#speedValue').textContent==='100%' && document.querySelector('#blastValue').textContent==='3 tiles'",
+    'Attribute HUD shows starting speed and blast range',
+  );
+  await b.assert(
+    'readState().players.every(p=>p.range===3 && p.capacity===1 && p.speed===6.25)',
+    'Equal starting abilities from C++',
+  );
+  await b.assert(
+    'Math.abs(readState().rules.step-1/120)<1e-12',
+    'Engine supplies the fixed 120 Hz step',
+  );
+  await b.assert(
+    'readState().grid.length===13 && readState().grid[0].length===15',
+    'Expanded playable map crosses WASM boundary',
+  );
+  await b.assert(
+    "getComputedStyle(document.querySelector('#board')).clipPath.includes('crater-lake') && document.querySelector('.crater-lip')",
+    'Lava and crater rim use a coordinated shoreline',
+  );
+  await b.assert(
+    'readState().arena && readState().layout && Array.isArray(readState().warnings)',
+    'Map identity and hazard warnings cross WASM boundary',
+  );
+  await b.assert('readState().rules.hazardStart===100', 'Final map hazard starts at 100 seconds');
+  await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'd', code: 'KeyD' });
+  await b.wait(
+    '(window.fractionalObserved=readState().players[0].x>1.01 && Math.abs(readState().players[0].x-Math.round(readState().players[0].x))>.001)',
+  );
+  await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'd', code: 'KeyD' });
+  await b.assert('readState().players[0].x>1', 'Keyboard moves the C++ player');
+  await b.assert('window.fractionalObserved', 'Movement uses fractional tile positions');
+  await b.delay(80);
+  const stoppedX = await b.js('readState().players[0].x');
+  await b.delay(150);
+  await b.assert(`readState().players[0].x===${stoppedX}`, 'Releasing movement stops the player');
+  await b.delay(500);
+  await b.wait('botMoved.every(Boolean)');
+  await b.assert('botMoved.every(Boolean)', 'All three bots move in the browser build');
+  await b.key(' ', 'Space');
+  await b.delay(50);
+  await b.assert(
+    'readState().bombs.filter(b=>b.owner===0).length===1',
+    'Space places a bomb in the engine',
+  );
+  await b.key(' ', 'Space');
+  await b.assert(
+    'readState().bombs.filter(b=>b.owner===0).length===1',
+    'Starting bomb capacity is enforced',
+  );
+  await b.key('p', 'KeyP');
+  await b.delay(50);
+  const time = await b.js('readState().time');
+  await b.delay(300);
+  await b.assert(`readState().time===${time}`, 'Pause freezes simulation');
+  await b.screenshot('pause-menu.png');
+  await b.key('p', 'KeyP');
+  await b.delay(50);
+  await b.screenshot('desktop.png');
+  await b.delay(2450);
+  await b.screenshot('elimination.png');
+  await b.delay(500);
+  await b.assert('readState().bombs.every(b=>b.owner!==0)', 'Placed bomb detonates');
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await b.assert('document.documentElement.scrollWidth<=390', 'Phone layout fits the viewport');
+  await b.assert(
+    "document.querySelector('#clock').getBoundingClientRect().bottom<=document.querySelector('#players').getBoundingClientRect().top",
+    'Phone clock does not overlap score strip',
+  );
+  await b.screenshot('phone.png');
+  await b.assert(
+    "['.topbar','.board-frame','.attributes','.controls'].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+.5;})",
+    'Game arena and HUD are not clipped horizontally',
+  );
+  await b.assert(
+    "document.querySelector('.attributes').getBoundingClientRect().bottom<=innerHeight && document.querySelector('#touchBomb').getBoundingClientRect().bottom<=innerHeight",
+    'HUD and touch controls fit the phone screen',
+  );
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 844,
+    height: 390,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await b.assert(
+    "document.querySelector('.attributes').getBoundingClientRect().bottom<=390 && document.querySelector('#touchBomb').getBoundingClientRect().right<=844 && document.querySelector('#touchBomb').getBoundingClientRect().left>422",
+    'Landscape HUD and controls stay on screen',
+  );
+  await b.screenshot('landscape.png');
+  await b.assert(
+    "document.querySelector('#clock').getBoundingClientRect().bottom <= document.querySelector('#players').getBoundingClientRect().top",
+    'Landscape clock does not overlap the score strip',
+  );
+  await b.js("document.querySelector('#confirmLeave').click();window.startLocal()");
+  await b.wait('readState().time>.01');
+  const joy = await b.js(
+    "(()=>{const r=document.querySelector('#joystick').getBoundingClientRect();return {x:r.left+r.width*.8,y:r.top+r.height/2}})()",
+  );
+  const joyStart = await b.js('readState().players[0].x');
+  await b.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: joy.x, y: joy.y, id: 1 }],
+  });
+  await b.delay(90);
+  await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await b.delay(100);
+  await b.assert(`readState().players[0].x>${joyStart}`, 'Touch joystick moves along grid lanes');
+  const joyStop = await b.js('readState().players[0].x');
+  await b.delay(100);
+  await b.assert(
+    `readState().players[0].x===${joyStop}`,
+    'Joystick release settles after brief friction',
+  );
+  await b.assert(
+    "document.querySelector('#stick').style.transform===''",
+    'Joystick returns to center on release',
+  );
+  const art = await b.js(
+    `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=480;canvas.height=240;const c=canvas.getContext('2d');v.lavaSurface(c,480,240,1);const floor=document.createElement('canvas');floor.width=480;floor.height=240;const f=floor.getContext('2d');f.fillStyle='#283440';f.fillRect(0,0,480,240);f.save();f.translate(20,45);v.lavaHoles(f,[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]]);f.restore();if(f.getImageData(80,100,1,1).data[3]!==0 || f.getImageData(80,51,1,1).data[3]!==255 || f.getImageData(80,164,1,1).data[3]!==0)throw Error('Hole must reveal lava, retain the visible south-facing wall, and hide the north-facing wall');c.drawImage(floor,0,0);v.floorCrack(c,230,50,.7);v.floorCrack(c,300,50,.3);for(let i=0;i<4;i++)v.explorer(c,250+i*52,180,i,['#5dd9c0','#f4b565','#b497f5','#ee879f'][i],1,{faceX:i===1?1:0,faceY:i===2?-1:1,pace:1,phase:1,leanX:i===1?1:0});return canvas.toDataURL('image/png');})()`,
+  );
+  await fs.writeFile(
+    'build-browser/holes-and-miners.png',
+    Buffer.from(art.split(',')[1], 'base64'),
+  );
+  const toys = await b.js(
+    `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=600;canvas.height=270;const c=canvas.getContext('2d');c.fillStyle='#293235';c.fillRect(0,0,600,270);for(let i=0;i<4;i++){v.mineBlock(c,30+i*70,25,i);v.mineCrate(c,30+i*70,100,i);v.explorer(c,380+i*50,65,i,['#5dd9c0','#f4b565','#b497f5','#ee879f'][i],1,{faceX:0,faceY:1,pace:0});v.explorer(c,380+i*50,135,i,['#5dd9c0','#f4b565','#b497f5','#ee879f'][i],1,{faceX:i%2?1:0,faceY:i%2?0:-1,pace:1,phase:1,leanX:i%2?1:0});}v.bomb(c,390,220,'#5dd9c0',1.7,2.5,.3,1);v.brokenCrate(c,180,220,3,.2);return canvas.toDataURL('image/png');})()`,
+  );
+  await fs.writeFile(
+    'build-browser/materials-and-toys.png',
+    Buffer.from(toys.split(',')[1], 'base64'),
+  );
+  const collapse = await b.js(
+    `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=520;canvas.height=250;const c=canvas.getContext('2d');c.fillStyle='#293235';c.fillRect(0,0,520,250);for(let row=0;row<3;row++)for(let col=0;col<5;col++){const x=20+col*100,y=10+row*80;c.save();c.translate(x,y);v.lavaSurface(c,60,60,1);v.fallingStone(c,0,0,23,col*.16,['floor','solid','fragile'][row]);c.restore();}return canvas.toDataURL('image/png');})()`,
+  );
+  await fs.writeFile(
+    'build-browser/collapse-debris.png',
+    Buffer.from(collapse.split(',')[1], 'base64'),
+  );
+  const heat = await b.js(
+    `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=520;canvas.height=210;const c=canvas.getContext('2d');c.fillStyle='#30393b';c.fillRect(0,0,520,210);for(let i=0;i<5;i++)v.coolingStone(c,15+i*100,20,i*.7);c.save();c.translate(0,100);v.lavaSurface(c,520,110,2);for(let i=0;i<5;i++)v.lavaSplash(c,45+i*100,75,i*.12,1);c.restore();return canvas.toDataURL('image/png');})()`,
+  );
+  await fs.writeFile(
+    'build-browser/lava-and-cooling.png',
+    Buffer.from(heat.split(',')[1], 'base64'),
+  );
+  const connectedHeat = await b.js(
+    `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=180;canvas.height=180;const c=canvas.getContext('2d');v.coolingStone(c,0,60,0,2);v.coolingStone(c,60,60,0,15);v.coolingStone(c,120,60,0,8);v.coolingStone(c,60,0,0,4);v.coolingStone(c,60,120,0,1);if(!c.getImageData(59,90,1,1).data[3] || !c.getImageData(61,90,1,1).data[3] || !c.getImageData(90,59,1,1).data[3])throw Error('Cooling trace has a disconnected join');return canvas.toDataURL('image/png');})()`,
+  );
+  await fs.writeFile(
+    'build-browser/connected-cooling.png',
+    Buffer.from(connectedHeat.split(',')[1], 'base64'),
+  );
+  const cracks = await b.js(
+    `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=360;canvas.height=110;const c=canvas.getContext('2d');c.fillStyle='#162127';c.fillRect(0,0,360,110);for(let i=0;i<4;i++){v.floorTile(c,20+i*80,20,i);v.floorCrack(c,20+i*80,20,[.15,.5,.75,.98][i]);}return canvas.toDataURL('image/png');})()`,
+  );
+  await fs.writeFile('build-browser/crack-stages.png', Buffer.from(cracks.split(',')[1], 'base64'));
+  const irregular = await b.js(
+    `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=720;canvas.height=420;const c=canvas.getContext('2d');v.lavaSurface(c,720,420,2);const floor=document.createElement('canvas');floor.width=720;floor.height=420;const f=floor.getContext('2d');f.fillStyle='#293340';f.fillRect(0,0,720,420);v.lavaHoles(f,[[1,1],[2,1],[3,1],[1,2],[1,3],[2,3],[3,3],[3,2],[4,3],[5,3],[5,4],[6,4],[6,3],[6,2],[7,2],[8,2],[8,1],[9,1]]);if(f.getImageData(150,150,1,1).data[3]!==255)throw Error('Floor island was cut away');if(f.getImageData(120,90,1,1).data[3]!==0)throw Error('Connected interior has a tile seam');c.drawImage(floor,0,0);return canvas.toDataURL('image/png');})()`,
+  );
+  await fs.writeFile(
+    'build-browser/irregular-holes.png',
+    Buffer.from(irregular.split(',')[1], 'base64'),
+  );
+
+  await b.js("document.querySelector('#confirmLeave').click();window.startLocal()");
+  await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA' });
+  await b.wait('!readState().players[0].alive');
+  await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA' });
+  await b.assert('readState().players[0].deathX===0', 'Miner falls into the outer lava');
+  await b.delay(400);
+  await b.screenshot('miner-lava-splash.png');
+  await b.delay(900);
+  await b.screenshot('floating-pickaxe.png');
+  await b.assert(
+    '!readState().players[0].alive && readState().players[0].deathX===0',
+    'Lava death retains its location after the splash',
+  );
+  await b.js(
+    `(async()=>{const {Arena}=await import('/engine/bridge.mjs');document.querySelector('#confirmLeave').click();window.startLocal();window.originalTick=Arena.prototype.tick;Arena.prototype.tick=function(dt){originalTick.call(this,dt);this.time=100;};})()`,
+  );
+  await b.wait("document.querySelector('#timerPhase').textContent==='SAFE TIME LEFT'");
+  await b.assert(
+    "document.querySelector('#timer').textContent==='01:00' && !document.querySelector('#hazardAlert').hidden && document.querySelector('#clock').classList.contains('danger')",
+    'Collapse transition resets countdown and shows a clear warning',
+  );
+  await b.assert(
+    "document.querySelector('#board').style.transform==='' && document.querySelector('.board-frame').style.transform.startsWith('translate') && document.querySelector('.crater-underlay path').getAttribute('stroke-width')==='24'",
+    'Earthquake moves the complete scene with covered shoreline overlap',
+  );
+  await b.screenshot('hazard-countdown.png');
+  await b.js(
+    "(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=originalTick;document.querySelector('#confirmLeave').click();window.startLocal();})()",
+  );
+  await b.wait("document.querySelector('#timerPhase').textContent==='UNTIL HAZARD'");
+  await b.assert(
+    "document.querySelector('#timer').textContent==='01:40' && document.querySelector('#hazardAlert').hidden",
+    'New match resets clock and hazard warning',
+  );
+  await b.js(
+    `(async()=>{const {Arena}=await import('/engine/bridge.mjs');document.querySelector('#confirmLeave').click();window.startLocal();Arena.prototype.tick=function(dt){originalTick.call(this,dt);this.result={winner:0,matchOver:false};for(const p of this.players.slice(1))p.alive=false;};})()`,
+  );
+  await b.wait(
+    "document.querySelector('#resultTitle').textContent==='You survived' && document.querySelector('#overlay').hidden",
+  );
+  await b.delay(150);
+  await b.assert(
+    "document.querySelector('#overlay').hidden",
+    'Winner celebrates before result panel appears',
+  );
+  await b.screenshot('winner-celebration.png');
+  await b.delay(1300);
+  await b.assert(
+    "document.querySelector('#overlay').hidden",
+    'Three hops finish before showing next-round button',
+  );
+  await b.wait("!document.querySelector('#overlay').hidden");
+  await b.assert(
+    "document.querySelector('#resultTitle').textContent==='You survived'",
+    'Result panel appears after celebration',
+  );
+  await b.js(
+    "document.querySelector('#mainMenu').click();document.querySelector('#playMenu').click()",
+  );
+  await b.assert(
+    "!document.querySelector('#hostPlay').hidden && !document.querySelector('#hostPlay').disabled && document.querySelector('#hostPlay').getBoundingClientRect().height>0",
+    'Host & Play is restored after leaving the results for the main menu',
+  );
+  await b.js(
+    "(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=originalTick;document.querySelector('#confirmLeave').click();window.startLocal();})()",
+  );
+  if (b.errors.length) throw new Error(b.errors.join('\n'));
+  console.log('Browser/WASM checks passed');
+} finally {
+  b.close();
+}

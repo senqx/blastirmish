@@ -1,0 +1,140 @@
+# Blastirmish
+
+Blastirmish is a short four-player arena skirmish. Everyone starts with the same
+abilities, places bombs, and tries to outlast both the other players and the
+arena itself. A match is first to three round wins, with at most seven rounds.
+
+The project follows the CircuIT Lab structure: an authoritative **C++17 engine**
+compiled to WebAssembly, plus a separate browser UI drawn with vector Canvas
+graphics. The same engine runs natively as the local-network (LAN) host.
+
+## Playing
+
+The game opens with a short logo animation and a main menu with **Play** and
+**Settings**. Play offers three routes:
+
+- **Host & play:** create a four-slot lobby, add bots or wait for LAN players.
+- **Connect:** find LAN lobbies on the same network and join one as a guest.
+- **Play vs bots:** an offline lobby with three bots already added.
+
+Nicknames are kept only for the session. A match needs at least two
+participants; 2v2 needs exactly two on each side. The lobby leader chooses the
+arena and layout, which stay fixed for the whole match.
+
+Controls: WASD or arrow keys to move, Space to place a bomb, P to pause. Phones
+get a joystick and a bomb button; portrait and landscape layouts are supported.
+
+## Rules
+
+- Equal starting abilities: one active bomb, blast range three, same speed.
+- Bombs have a 2.5-second fuse; explosions last 0.65 seconds, travel in four
+  directions, stop at solid blocks, and break the first crate they reach.
+- Chain reactions, self-damage, and traps that outlive their owner all apply.
+- Crates have a 30% chance to drop speed, range, or capacity power-ups
+  (capped at 10 tiles/second, range six, three bombs). Upgrades reset each round.
+- Movement is smooth along grid lanes, with forgiving turns at junctions.
+  Players pass through each other.
+- Each arena's final hazard starts at 1:40 and leaves no safe ground at 2:40.
+- If the last opponents die within one second of each other, the round is a draw.
+
+## Arenas
+
+Each arena has Big (13 × 11), Small (9 × 7) and Open layouts. Starting terrain
+mirrors across both axes. Details are in [arena themes](docs/map-themes.md).
+
+| Arena | Mechanics | Final hazard |
+| --- | --- | --- |
+| Voncano | Open lava edge; players fall when their center crosses a hole | Ground fractures and drops into lava, favoring exposed edges |
+| Wildgrove | Timed stone gates, pressure plates, a temple that hides players | Swarms leave the temple and hunt players |
+| Frostfall | Slippery ice, wind, protective ice shell after five seconds still, cracking floor | An avalanche from a random, announced direction |
+| Lab | Looping conveyors with edge portals; flasks push players along the belt | The core becomes a black hole and swallows the lab |
+
+## Build and run
+
+Requirements: CMake 3.16+, a C++17 compiler, Python 3.10+, and Docker (or a
+local Emscripten SDK).
+
+```sh
+python3 scripts/build_app.py --docker      # WebAssembly engine + dist/app
+cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release
+cmake --build build-native -j4             # native tests and LAN engine
+python3 scripts/serve_lan.py --port 18810  # game page, LAN rooms, discovery
+```
+
+Open http://localhost:18810. Friends on the same network open
+`http://<your-local-IP>:18810`. Offline play works from any static server, for
+example `python3 -m http.server 8080 --directory dist/app`.
+
+The LAN host serves one room over HTTP and server-sent events. It advertises
+lobbies over UDP port 37088, sends snapshots at 20 Hz, and simulates at 120 Hz.
+Inputs are tied to guest sessions. The leader controls setup, pause, and the
+next round; leadership passes to another human if the leader leaves. There is
+no public matchmaking, client prediction, or reconnection into a running match.
+
+## Project layout
+
+```text
+src/engine/arena.cpp       Core rules: movement, bombs, explosions, elimination, scoring
+src/engine/maps.cpp        Map mechanisms: gates, swarms, ice, conveyors, portals, hazards
+src/engine/layout.cpp      Round setup, symmetric layouts, final-hazard schedules
+src/engine/bots.cpp        Bot perception and control (rule-based and neural)
+src/engine/state_json.cpp  Snapshots for the browser and LAN clients
+src/engine/web.cpp         WebAssembly C interface
+src/ui/                    Menus, lobby, input, Canvas rendering, themes
+tools/lan/engine.cpp       Native engine process used by the LAN host
+tools/bot-training/        Offline neural bot trainer (never shipped in the game)
+scripts/                   App build and LAN host
+tests/                     Native engine tests and browser checks
+docs/                      Design notes, checkpoints, and the engineering review
+```
+
+C++ owns all game state and decisions. JavaScript sends input, interpolates
+motion, and draws snapshots. Terrain is cached; small changes repaint only the
+affected cells.
+
+## Tests
+
+```sh
+ctest --test-dir build-native --output-on-failure
+```
+
+Native tests cover movement, collisions, explosions, chain reactions, scoring,
+draws, power-ups, map mechanics, hazards, symmetry, conveyors and portals,
+bots, and invalid input. Run them with memory and undefined-behavior checks too:
+
+```sh
+cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+cmake --build build-sanitize -j4 && ctest --test-dir build-sanitize --output-on-failure
+```
+
+The browser checks drive a headless Chrome over the DevTools protocol on
+`127.0.0.1:18801`, against the static app on `127.0.0.1:18800`. Run them one
+at a time, because they share one browser tab:
+
+```sh
+node tests/browser.mjs        # gameplay, HUD, phone layouts, pause, results
+node tests/maps-browser.mjs   # map mechanics, visuals, terrain cache
+node tests/menu-browser.mjs   # main menu, offline play, LAN discovery
+node tests/lobby-browser.mjs  # lobby rules and arena selection
+node tests/lan-browser.mjs    # two browsers in one LAN match
+python3 tests/lan.py          # LAN host protocol
+python3 tests/discovery.py    # UDP lobby discovery
+node tests/performance.mjs    # frame and simulation timing
+```
+
+See the [engineering review](docs/review.md) for measured performance and
+known limitations.
+
+## Bots
+
+The game ships rule-based bots combined with a small validated neural policy,
+with Easy, Normal, and Hard reactions. Offline training experiments with
+direct-control neural bots did not reach useful strength and are paused; see
+[bot training](tools/bot-training/README.md).
+
+## Code style
+
+C++ uses `.clang-format`; JavaScript, CSS, and HTML use `.prettierrc.json`;
+Python uses Black. Generated model weights in `src/bots/trained.hpp` are not
+formatted by hand.

@@ -1,0 +1,141 @@
+import { connectBrowser } from './cdp.mjs';
+const b = await connectBrowser('http://127.0.0.1:18801', 'build-browser/lobby');
+try {
+  await b.send('Page.enable');
+  await b.send('Runtime.enable');
+  await b.send('Network.enable');
+  await b.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 1200,
+    height: 940,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await b.send('Page.navigate', { url: 'about:blank' });
+  await b.delay(200);
+  b.errors.length = 0;
+  await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
+  await b.wait("document.body?.dataset.ready==='true'");
+  await b.js("(async()=>window.readState=(await import('/engine/bridge.mjs')).readState)()");
+  await b.assert(
+    "document.querySelector('#next').hidden",
+    'Main menu has no redundant bot shortcut',
+  );
+  await b.click('#playMenu');
+  await b.click('#hostPlay');
+  await b.assert(
+    "!document.querySelector('#nicknamePanel').hidden && document.body.classList.contains('in-menu')",
+    'Host flow asks for a guest nickname before loading an arena',
+  );
+  await b.js(
+    "document.querySelector('#nickname').value='<Guest>';document.querySelector('#nicknameForm').requestSubmit()",
+  );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.assert(
+    "document.querySelectorAll('.lobby-slot').length===4 && document.querySelector('[data-seat=\"0\"] .leader-crown') && document.querySelectorAll('.lobby-slot.empty').length===3",
+    'Four cards start with the crowned creator and three empty slots',
+  );
+  await b.assert(
+    "document.querySelector('#chooseMap').disabled && document.querySelector('#lobbyCount').textContent==='1 / 4 players'",
+    'Solo lobby cannot start',
+  );
+  await b.js("document.querySelector('#botPlus').click()");
+  await b.assert(
+    "!document.querySelector('#chooseMap').disabled && document.querySelector('#lobbyCount').textContent==='2 / 4 players'",
+    'Adding one bot enables a 1v1 match',
+  );
+  await b.click('#chooseMap');
+  await b.click('[data-arena="2"]');
+  await b.click('#launchMatch');
+  await b.wait('readState().time>.1');
+  await b.assert(
+    "readState().arena==='ice' && Array.isArray(readState().iceDamage) && readState().players.filter(p=>p.active).length===2",
+    'Ice 1v1 uses exactly the lobby participants',
+  );
+  await b.assert(
+    "document.querySelector('#players').textContent.includes('<Guest>') && !document.querySelector('#players guest')",
+    'Nicknames render as plain text',
+  );
+  await b.assert(
+    "getComputedStyle(document.querySelector('.volcano-backdrop')).visibility==='hidden' && !!document.querySelector('.theme-scenery')",
+    'Nonvolcano arena uses its own scenery',
+  );
+  await b.screenshot('ice-1v1.png');
+  await b.click('#pause');
+  await b.click('#leaveMatch');
+  await b.click('#confirmLeave');
+  await b.click('#playMenu');
+  await b.click('#hostPlay');
+  await b.js(
+    "document.querySelector('#nickname').value='Miner';document.querySelector('#nicknameForm').requestSubmit();",
+  );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
+  await b.js(
+    "document.querySelector('#gameMode').value='teams';document.querySelector('#gameMode').dispatchEvent(new Event('change'))",
+  );
+  await b.assert(
+    "!document.querySelector('#chooseMap').disabled",
+    'One human and three bots form balanced 2v2',
+  );
+  await b.js('(()=>{document.querySelector(\'[data-team="3"]\').click();})()');
+  await b.assert("document.querySelector('#chooseMap').disabled", 'Unbalanced teams cannot start');
+  await b.js('(()=>{document.querySelector(\'[data-team="3"]\').click();})()');
+  await b.click('#chooseMap');
+  await b.click('[data-arena="3"]');
+  await b.click('#launchMatch');
+  await b.wait('readState().time>.1');
+  await b.assert(
+    "readState().arena==='lab' && readState().teamMode && readState().conveyors.length>0",
+    'Lab 2v2 crosses the WASM boundary',
+  );
+  await b.screenshot('lab-2v2.png');
+  await b.click('#pause');
+  await b.click('#leaveMatch');
+  await b.click('#confirmLeave');
+  await b.click('#playMenu');
+  await b.click('#hostPlay');
+  await b.js(
+    "document.querySelector('#nickname').value='Miner';document.querySelector('#nicknameForm').requestSubmit();",
+  );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
+  await b.click('#chooseMap');
+  await b.click('[data-arena="1"]');
+  await b.click('#launchMatch');
+  await b.wait('readState().time>.1');
+  await b.assert(
+    "readState().arena==='jungle' && readState().plates.length===4 && readState().gates.length===12",
+    'Jungle exposes pressure plates and gates',
+  );
+  await b.screenshot('jungle.png');
+  await b.click('#pause');
+  await b.click('#leaveMatch');
+  await b.click('#confirmLeave');
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await b.screenshot('main-menu-phone.png');
+  await b.click('#playMenu');
+  await b.click('#hostPlay');
+  await b.js(
+    "document.querySelector('#nickname').value='Miner';document.querySelector('#nicknameForm').requestSubmit();",
+  );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
+  await b.screenshot('lobby-phone.png');
+  await b.click('#chooseMap');
+  await b.screenshot('arenas-phone.png');
+  await b.assert(
+    "document.documentElement.scrollWidth<=390 && document.querySelector('.flow-card').scrollHeight>=document.querySelector('.flow-card').clientHeight",
+    'Phone lobby and arena selection fit and scroll',
+  );
+  if (b.errors.length) throw new Error(b.errors.join('\n'));
+  console.log('Lobby/browser checks passed');
+} finally {
+  if (b.errors.length) console.log(b.errors);
+  b.close();
+}

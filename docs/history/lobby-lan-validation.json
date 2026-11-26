@@ -1,0 +1,51 @@
+{
+  "created_at": "2026-11-25T11:53:56.892798+00:00",
+  "checkpoint": "Guest lobbies, FFA/2v2, four themes and LAN host",
+  "checks": {
+    "native": true,
+    "sanitizers": true,
+    "desktop_mobile_browser": true,
+    "lobby_and_themes_browser": true,
+    "lan_protocol": true,
+    "two_client_lan_browser": true
+  },
+  "performance": {
+    "neuralBots": true,
+    "simulationMs": {
+      "median": 0.09999990463256836,
+      "p95": 0.40000009536743164,
+      "max": 6.300000190734863,
+      "samples": 1800
+    },
+    "frames": {
+      "workMs": {
+        "median": 2.3000001907348633,
+        "p95": 5.5,
+        "max": 38.5,
+        "samples": 347
+      },
+      "intervalMs": {
+        "median": 16.699999999999818,
+        "p95": 16.800000000000182,
+        "max": 50,
+        "samples": 346
+      },
+      "devicePixelRatio": 1,
+      "viewport": [
+        390,
+        844
+      ]
+    },
+    "virtual90FrameWorkMs": {
+      "median": 1.5999999046325684,
+      "p95": 11.5,
+      "max": 236.7999997138977,
+      "samples": 900,
+      "budgetMs": 11.11111111111111
+    },
+    "cpuThrottle": 1
+  },
+  "training_active": false,
+  "experimental_model_installed": false,
+  "lan_url": "http://localhost:18810"
+}

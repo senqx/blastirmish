@@ -1,0 +1,1065 @@
+// Small vector shapes and one cached light texture keep effects inexpensive.
+const light = document.createElement('canvas');
+light.width = 96;
+light.height = 96;
+const lightContext = light.getContext('2d');
+const glow = lightContext.createRadialGradient(48, 48, 3, 48, 48, 48);
+glow.addColorStop(0, '#ffbd5b66');
+glow.addColorStop(0.45, '#ff6b242b');
+glow.addColorStop(1, '#ff6b2400');
+lightContext.fillStyle = glow;
+lightContext.fillRect(0, 0, 96, 96);
+function box(c, x, y, w, h, r, color) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.roundRect(x, y, w, h, r);
+  c.fill();
+}
+// Rounded silhouettes, restrained highlights, and a shallow lower face form
+// one material language for terrain and future collectible character skins.
+const floorPalettes = {
+  ice: {
+    '#182022': '#315b75',
+    '#273032': '#5598b4',
+    '#20292c': '#3f7b9a',
+    '#303a3b': '#88c6dc',
+    '#343e3f': '#94d0e1',
+    '#68736c66': '#f1ffff99',
+    '#4c5955': '#b6e7f0',
+    '#15202488': '#32709288',
+    '#6d797255': '#d6faff88',
+    '#69766e55': '#d4f8ff88',
+  },
+  jungle: {
+    '#182022': '#142c27',
+    '#273032': '#213a2f',
+    '#20292c': '#1b332d',
+    '#303a3b': '#304b3b',
+    '#343e3f': '#35523d',
+    '#68736c66': '#a0b48b66',
+    '#4c5955': '#5f7852',
+  },
+  lab: {
+    '#182022': '#1d2930',
+    '#273032': '#2d3b45',
+    '#20292c': '#24333d',
+    '#303a3b': '#3c4b53',
+    '#343e3f': '#42515b',
+    '#68736c66': '#9faeaa66',
+    '#4c5955': '#647f88',
+  },
+};
+export function floorTile(c, x, y, variant, theme = 'voncano') {
+  const color = value => floorPalettes[theme]?.[value] ?? value;
+  c.save();
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  // A raised stone slab: faceted top, visible front, and a darker right side.
+  box(c, x + 2, y + 10, 56, 49, 6, color('#182022'));
+  c.fillStyle = color('#273032');
+  c.beginPath();
+  c.moveTo(x + 2, y + 39);
+  c.lineTo(x + 9, y + 47);
+  c.lineTo(x + 53, y + 47);
+  c.lineTo(x + 53, y + 57);
+  c.lineTo(x + 9, y + 57);
+  c.lineTo(x + 2, y + 49);
+  c.closePath();
+  c.fill();
+  c.fillStyle = color('#20292c');
+  c.beginPath();
+  c.moveTo(x + 53, y + 47);
+  c.lineTo(x + 58, y + 10);
+  c.lineTo(x + 58, y + 49);
+  c.lineTo(x + 53, y + 57);
+  c.closePath();
+  c.fill();
+  c.fillStyle = variant % 2 ? color('#303a3b') : color('#343e3f');
+  c.beginPath();
+  c.moveTo(x + 8, y + 2);
+  c.lineTo(x + 49, y + 2);
+  c.lineTo(x + 58, y + 10);
+  c.lineTo(x + 53, y + 47);
+  c.lineTo(x + 9, y + 47);
+  c.lineTo(x + 2, y + 39);
+  c.lineTo(x + 2, y + 9);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = color('#68736c66');
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(x + 3, y + 10);
+  c.lineTo(x + 9, y + 3);
+  c.lineTo(x + 48, y + 3);
+  c.stroke();
+  c.strokeStyle = color('#4c5955');
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(x + 10, y + 47);
+  c.lineTo(x + 51, y + 47);
+  c.stroke();
+  c.strokeStyle = color('#15202488');
+  c.beginPath();
+  c.moveTo(x + 12, y + 54);
+  c.lineTo(x + 47, y + 54);
+  c.stroke();
+  if (variant % 4 === 0) {
+    c.strokeStyle = color('#6d797255');
+    c.beginPath();
+    c.moveTo(x + 13, y + 32);
+    c.lineTo(x + 23, y + 29);
+    c.stroke();
+    box(c, x + 39, y + 18, 3, 2, 1, color('#69766e55'));
+  }
+  c.restore();
+}
+export function mineBlock(c, x, y, cell) {
+  c.save();
+  box(c, x + 4, y + 12, 52, 44, 10, '#141c22');
+  box(c, x + 5, y + 1, 50, 53, 9, '#263139');
+  box(c, x + 5, y - 6, 50, 45, 9, cell % 3 ? '#61717a' : '#65747c');
+  box(c, x + 9, y - 2, 42, 34, 7, '#4b5d67');
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = '#a2ada7';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(x + 12, y - 1);
+  c.quadraticCurveTo(x + 25, y - 5, x + 44, y - 1);
+  c.stroke();
+  c.strokeStyle = '#2c373c';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(x + 38, y + 13);
+  c.lineTo(x + 31, y + 25);
+  c.lineTo(x + 37, y + 33);
+  c.stroke();
+  // Small copper inclusions suggest volcanic ore, not structural cracks.
+  c.fillStyle = '#d0a56b';
+  c.beginPath();
+  c.moveTo(x + 15, y + 24);
+  c.lineTo(x + 22, y + 20);
+  c.lineTo(x + 26, y + 27);
+  c.lineTo(x + 18, y + 32);
+  c.closePath();
+  c.fill();
+  box(c, x + 41, y + 34, 5, 4, 1, '#b99a6b');
+  c.strokeStyle = '#445963';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(x + 12, y + 47);
+  c.lineTo(x + 46, y + 47);
+  c.stroke();
+  c.restore();
+}
+export function mineCrate(c, x, y, cell) {
+  c.save();
+  box(c, x + 7, y + 13, 46, 43, 7, '#30271f');
+  box(c, x + 7, y - 3, 46, 56, 6, '#805132');
+  box(c, x + 7, y - 6, 46, 42, 6, '#c28b52');
+  // A simple timber frame and three planks read clearly at phone size.
+  box(c, x + 12, y - 1, 36, 32, 3, '#8b5b38');
+  for (let i = 0; i < 3; i++) box(c, x + 13 + i * 11, y, 10, 30, 2, i % 2 ? '#a97543' : '#b78049');
+  c.strokeStyle = '#dba76b';
+  c.lineWidth = 6;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(x + 15, y + 26);
+  c.lineTo(x + 44, y + 3);
+  c.stroke();
+  c.strokeStyle = '#edc491';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(x + 15, y + 24);
+  c.lineTo(x + 43, y + 2);
+  c.stroke();
+  box(c, x + 9, y - 4, 42, 4, 2, '#e0ad72');
+  box(c, x + 9, y + 31, 42, 4, 2, '#a57243');
+  for (const xx of [11, 47]) for (const yy of [0, 29]) box(c, x + xx, y + yy, 2, 2, 1, '#645545');
+  c.strokeStyle = '#b47e49';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.moveTo(x + 14, y + 44);
+  c.lineTo(x + 46, y + 44);
+  c.stroke();
+  c.restore();
+}
+function minerTool(c, x, y) {
+  c.save();
+  c.translate(x, y);
+  c.lineCap = 'round';
+  c.strokeStyle = '#594431';
+  c.lineWidth = 4;
+  c.beginPath();
+  c.moveTo(-6, 9);
+  c.lineTo(5, -5);
+  c.stroke();
+  c.strokeStyle = '#bb8a55';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(-6, 8);
+  c.lineTo(5, -5);
+  c.stroke();
+  c.strokeStyle = '#a7b5b3';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.moveTo(-1, -6);
+  c.quadraticCurveTo(6, -8, 11, -1);
+  c.stroke();
+  c.restore();
+}
+function outdoorTool(c, x, y, theme) {
+  if (theme === 'lab') {
+    c.save();
+    c.translate(x, y);
+    box(c, -4, -9, 8, 18, 3, '#49627c');
+    box(c, -2, -7, 4, 12, 2, '#a1e5e8');
+    box(c, -3, -11, 6, 4, 1, '#98a6cd');
+    c.restore();
+    return;
+  }
+  if (theme !== 'jungle') {
+    minerTool(c, x, y);
+    return;
+  }
+  c.save();
+  c.translate(x, y);
+  c.rotate(0.45);
+  box(c, -2, 0, 5, 12, 2, '#6f5138');
+  box(c, -4, -1, 9, 3, 1, '#52625b');
+  c.fillStyle = '#b9d1cb';
+  c.beginPath();
+  c.moveTo(-2, -1);
+  c.lineTo(-4, -23);
+  c.quadraticCurveTo(12, -25, 6, -1);
+  c.closePath();
+  c.fill();
+  c.restore();
+}
+export function skiMarker(c, x, y, color, time) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(-0.18);
+  box(c, -12, -14, 5, 27, 2, color);
+  box(c, 7, -19, 5, 31, 2, color);
+  box(c, -11, -12, 3, 7, 1, '#d8f4f5');
+  box(c, 8, -17, 3, 7, 1, '#d8f4f5');
+  c.fillStyle = '#f1f8fa';
+  c.beginPath();
+  c.ellipse(0, 12, 21, 7, 0, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+export function floatingPickaxe(c, x, y, id, color, time, age, theme = 'voncano') {
+  const emerge = Math.min(1, Math.max(0, (age - 0.65) / 0.3));
+  if (!emerge) return;
+  c.save();
+  c.translate(x, y);
+  c.globalAlpha = emerge * 0.45;
+  c.strokeStyle = '#ffd18a';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.ellipse(-3, 5, 17, 3, 0, 0, Math.PI * 2);
+  c.stroke();
+  c.globalAlpha = emerge;
+  c.translate(0, Math.sin(time * 2 + id * 1.7) * 1.5);
+  c.rotate(-0.5 + Math.sin(time * 1.4 + id) * 0.08);
+  if (theme === 'ice') {
+    // Skis remain visible when a skier falls into polar water.
+    box(c, -15, -3, 30, 5, 3, color);
+    box(c, -12, 5, 30, 5, 3, color);
+    box(c, -2, -3, 6, 5, 2, '#233a4c');
+    box(c, 1, 5, 6, 5, 2, '#233a4c');
+    c.strokeStyle = '#fff2ce';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(4, 9);
+    c.lineTo(9, 9);
+    c.stroke();
+    c.restore();
+    return;
+  }
+  if (theme === 'jungle') {
+    box(c, -12, -5, 20, 6, 3, color);
+    outdoorTool(c, 5, 2, 'jungle');
+    c.restore();
+    return;
+  }
+  // Lamp and tool share one motion, lashed together with a short cord.
+  c.strokeStyle = '#bd9a6c';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.moveTo(-9, 0);
+  c.quadraticCurveTo(-9, 8, -2, 4);
+  c.stroke();
+  c.save();
+  c.translate(-10, -3);
+  c.fillStyle = '#ffd58a22';
+  c.beginPath();
+  c.arc(0, 0, 11, 0, Math.PI * 2);
+  c.fill();
+  box(c, -7, -5, 14, 11, 4, '#263841');
+  box(c, -6, -5, 12, 3, 2, color);
+  box(c, -5, -3, 10, 8, 3, '#a47d4d');
+  box(c, -4, -2, 8, 6, 2, '#f6d79c');
+  box(c, -2, -2, 3, 2, 1, '#fff1c6');
+  c.restore();
+  minerTool(c, 0, 0);
+  // A colored grip identifies whose tool was left behind.
+  c.strokeStyle = color;
+  c.lineWidth = 3;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(-4, 6);
+  c.lineTo(-1, 2);
+  c.stroke();
+  c.restore();
+}
+export function explorer(c, x, y, id, color, time, motion, dead = false, theme = 'voncano') {
+  const cold = theme === 'ice',
+    jungle = theme === 'jungle',
+    lab = theme === 'lab';
+  const facingX = motion?.faceX ?? 0,
+    facingY = motion?.faceY ?? 1;
+  const bounce = Math.abs(Math.sin(motion?.phase ?? 0)) * (motion?.pace ?? 0) * 2;
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = '#07121a77';
+  c.beginPath();
+  c.ellipse(0, 14, 13, 5, 0, 0, Math.PI * 2);
+  c.fill();
+  c.translate((motion?.leanX ?? 0) * 3, -bounce - (motion?.jump ?? 0));
+  c.rotate((motion?.leanX ?? 0) * 0.1);
+  // A tucked-away pickaxe peeks out when viewed from the front or side.
+  if (!cold && !lab && (facingY >= -0.5 || dead)) {
+    c.save();
+    if (jungle && (Math.abs(facingX) > 0.5 || facingY > 0.5)) {
+      c.translate(7, 2);
+      c.scale(0.6, 0.85);
+      outdoorTool(c, 5, 1, theme);
+    } else outdoorTool(c, jungle ? 15 : 10, jungle ? 5 : 1, theme);
+    c.restore();
+  }
+  if (cold) {
+    const stride = Math.sin(motion?.phase ?? 0) * (motion?.pace ?? 0) * 2;
+    if (Math.abs(facingY) > 0.5) {
+      box(c, -7, -3 + stride, 3, 29, 2, color);
+      box(c, 4, -3 - stride, 3, 29, 2, color);
+    } else {
+      box(c, -17, 12 + stride, 34, 3, 2, color);
+      box(c, -16, 15 - stride, 34, 3, 2, color);
+    }
+    // A small bundled pair on the back, without widening the silhouette.
+    c.strokeStyle = '#7c9caa';
+    c.lineWidth = 2;
+    c.lineCap = 'round';
+    c.beginPath();
+    for (const dx of [0, 4]) {
+      c.moveTo(6 + dx, 12);
+      c.lineTo(11 + dx, -12);
+      c.moveTo(8 + dx, 10);
+      c.lineTo(4 + dx, 10);
+    }
+    c.stroke();
+    // A compact parka hood preserves the toy silhouette and player color.
+    box(c, -16, -17, 32, 33, 14, '#253541');
+    box(c, -15, -17, 30, 31, 13, color);
+    box(c, -12, 8, 24, 6, 5, '#20354144');
+    if (facingY >= -0.5 || dead) {
+      box(c, -13, -12, 26, 25, 12, '#bfa887');
+      box(c, -12, -13, 24, 24, 11, '#f0e1c3');
+      box(c, -9, -8, 18, 18, 9, '#b8896c');
+      box(c, -8, -7, 16, 16, 8, '#d6ab87');
+      c.strokeStyle = '#fff4dc';
+      c.lineWidth = 2;
+      c.lineCap = 'round';
+      for (const a of [-2.8, -2.1, -1.4, -0.7, 0.1]) {
+        c.beginPath();
+        c.moveTo(Math.cos(a) * 11, Math.sin(a) * 11 - 1);
+        c.lineTo(Math.cos(a) * 12, Math.sin(a) * 12 - 1);
+        c.stroke();
+      }
+      box(c, -9, 10, 18, 5, 3, color);
+      box(c, 4, 12, 5, 7, 2, color);
+    } else {
+      box(c, -10, -12, 20, 23, 10, '#20354122');
+      c.strokeStyle = '#ffffff66';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(0, -10);
+      c.lineTo(0, 7);
+      c.stroke();
+      box(c, -9, 10, 18, 4, 2, '#eee0c3');
+      c.strokeStyle = '#a8c6d0';
+      c.lineWidth = 2;
+      c.beginPath();
+      for (const dx of [0, 4]) {
+        c.moveTo(-7 + dx, 11);
+        c.lineTo(5 + dx, -10);
+        c.moveTo(-10 + dx, 9);
+        c.lineTo(-4 + dx, 12);
+      }
+      c.stroke();
+      box(c, -2, -1, 8, 3, 1, '#405668');
+    }
+  } else if (jungle) {
+    box(c, -16, -17, 32, 33, 13, '#242a2c');
+    box(c, -14, -12, 28, 26, 11, facingY < -0.5 && !dead ? '#41312a' : '#c69a77');
+    box(c, -15, -18, 30, 15, 8, '#403028');
+    c.fillStyle = '#322a23';
+    c.beginPath();
+    c.moveTo(-15, -6);
+    c.lineTo(-16, -15);
+    c.quadraticCurveTo(-7, -23, 3, -19);
+    c.lineTo(13, -21);
+    c.lineTo(12, -14);
+    c.lineTo(16, -11);
+    c.lineTo(9, -8);
+    c.lineTo(5, -14);
+    c.lineTo(-2, -9);
+    c.lineTo(-4, -14);
+    c.lineTo(-11, -9);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = '#77604a';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(-10, -16);
+    c.quadraticCurveTo(-2, -20, 8, -17);
+    c.stroke();
+    box(c, -15, -8, 30, 4, 2, color);
+    box(c, 12, -7, 5, 12, 2, color);
+  } else if (lab) {
+    // A sealed, padded suit: the hood, cuffs and back panel identify the player.
+    box(c, -16, -17, 32, 33, 14, '#263b49');
+    box(c, -15, -17, 30, 31, 14, '#d8dbc9');
+    box(c, -14, -16, 28, 8, 6, color);
+    box(c, -15, 6, 4, 7, 3, color);
+    box(c, 11, 6, 4, 7, 3, color);
+    box(c, -10, 11, 20, 4, 3, '#9faea6');
+    box(c, -7, 12, 14, 2, 1, color);
+    if (facingY >= -0.5 || dead) {
+      const off = facingX * 2;
+      box(c, -13 + off, -8, 26, 19, 8, '#354d58');
+      box(c, -11 + off, -6, 22, 15, 6, '#101e2a');
+      c.strokeStyle = '#93b3bd66';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-8 + off, -3);
+      c.quadraticCurveTo(-2 + off, -6, 6 + off, -3);
+      c.stroke();
+      box(c, -4, 10, 8, 5, 2, '#5d7375');
+      box(c, -2, 11, 4, 2, 1, '#b9c9bb');
+    } else {
+      box(c, -10, -6, 20, 19, 6, color);
+      box(c, -7, -3, 14, 13, 4, '#668181');
+      box(c, -5, 0, 10, 3, 1, '#ccddd3');
+    }
+  } else {
+    // Just a face, hard hat, and lamp; direction and bounce provide the motion.
+    box(c, -16, -17, 32, 33, 13, '#202d34');
+    box(c, -15, -17, 30, 31, 12, color);
+    box(c, -12, 8, 24, 6, 5, '#26364033');
+    box(c, -11, -2, 22, 14, 7, facingY < -0.5 && !dead ? '#455762' : '#c69a77');
+    box(c, -10, -12, 4, 7, 2, '#ffffff44');
+    box(c, -5, -14, 9, 2, 1, '#ffffff22');
+    box(c, 7, -11, 3, 5, 1.5, '#26364033');
+    box(c, -12, -5, 24, 3, 1.5, '#26364055');
+  }
+  if (!lab && (facingY >= -0.5 || dead)) {
+    const offset = facingX * 3;
+    c.fillStyle = '#202d36';
+    for (const eye of [-5, 5]) {
+      if (dead) {
+        c.strokeStyle = '#202d36';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(eye + offset - 2, 3);
+        c.lineTo(eye + offset + 2, 7);
+        c.moveTo(eye + offset + 2, 3);
+        c.lineTo(eye + offset - 2, 7);
+        c.stroke();
+      } else if (motion?.happy) {
+        c.strokeStyle = '#202d36';
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(eye + offset - 2, 5);
+        c.quadraticCurveTo(eye + offset, 1, eye + offset + 2, 5);
+        c.stroke();
+      } else box(c, eye + offset - 1, 3 + (id % 2), 3, 4, 1, '#202d36');
+    }
+
+    if (!cold && !jungle && !lab) {
+      box(c, -6 + offset, -16, 13, 10, 4, '#70563b');
+      box(c, -4 + offset, -15, 9, 8, 3, '#ddb879');
+      box(c, -3 + offset, -14, 7, 6, 2.5, '#fff0b6');
+      box(c, -2 + offset, -14, 3, 2, 1, '#fffce6');
+    }
+    box(c, -8 + offset, 7, 3, 2, 1, '#e4ad8b');
+    box(c, 7 + offset, 7, 3, 2, 1, '#e4ad8b');
+    c.strokeStyle = '#654b3e';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(1 + offset, 9);
+    c.quadraticCurveTo(3 + offset, 11, 5 + offset, 9);
+    c.stroke();
+  } else if (!lab) {
+    if (!cold) outdoorTool(c, 0, 2, theme);
+    box(c, -4, 2, 8, 3, 1, '#26364077');
+  }
+  c.restore();
+}
+// Trace the actual union boundary, including concave corners and floor islands.
+// Geometry is built only when terrain changes, never during animation.
+export function lavaHoles(c, cells, theme = 'voncano') {
+  const occupied = new Set(cells.map(([x, y]) => `${x},${y}`));
+  const edges = [];
+  const has = (x, y) => occupied.has(`${x},${y}`);
+  for (const [x, y] of cells) {
+    if (!has(x, y - 1)) edges.push([x, y, x + 1, y, 0]);
+    if (!has(x + 1, y)) edges.push([x + 1, y, x + 1, y + 1, 1]);
+    if (!has(x, y + 1)) edges.push([x + 1, y + 1, x, y + 1, 2]);
+    if (!has(x - 1, y)) edges.push([x, y + 1, x, y, 3]);
+  }
+  const starts = new Map();
+  for (const e of edges) {
+    const key = `${e[0]},${e[1]}`;
+    if (!starts.has(key)) starts.set(key, []);
+    starts.get(key).push(e);
+  }
+  const used = new Set(),
+    path = new Path2D();
+  const rimLoops = [];
+  for (const first of edges) {
+    if (used.has(first)) continue;
+    const points = [];
+    let e = first;
+    do {
+      used.add(e);
+      points.push([e[0] * 60, e[1] * 60]);
+      if (e[2] === first[0] && e[3] === first[1]) break;
+      const next = (starts.get(`${e[2]},${e[3]}`) ?? []).filter(n => !used.has(n));
+      // At diagonal contacts turn right, keeping separate openings separate.
+      next.sort((a, b) => ((a[4] - e[4] + 3) % 4) - ((b[4] - e[4] + 3) % 4));
+      e = next[0];
+    } while (e);
+    const corners = points.filter((p, i) => {
+      const before = points[(i + points.length - 1) % points.length],
+        after = points[(i + 1) % points.length];
+      return (p[0] - before[0]) * (after[1] - p[1]) !== (p[1] - before[1]) * (after[0] - p[0]);
+    });
+    const radius = 25;
+    for (let i = 0; i < corners.length; i++) {
+      const p = corners[i],
+        before = corners[(i + corners.length - 1) % corners.length],
+        after = corners[(i + 1) % corners.length];
+      const approach = Math.hypot(before[0] - p[0], before[1] - p[1]);
+      const leave = Math.hypot(after[0] - p[0], after[1] - p[1]);
+      const ax = p[0] + ((before[0] - p[0]) / approach) * radius,
+        ay = p[1] + ((before[1] - p[1]) / approach) * radius;
+      const bx = p[0] + ((after[0] - p[0]) / leave) * radius,
+        by = p[1] + ((after[1] - p[1]) / leave) * radius;
+      if (!i) path.moveTo(ax, ay);
+      else path.lineTo(ax, ay);
+      path.quadraticCurveTo(p[0], p[1], bx, by);
+    }
+    path.closePath();
+    // Sample one continuous rounded boundary; depth follows its normal.
+    const rim = [];
+    for (let i = 0; i < corners.length; ++i) {
+      const p = corners[i],
+        before = corners[(i + corners.length - 1) % corners.length],
+        after = corners[(i + 1) % corners.length];
+      const aLen = Math.hypot(before[0] - p[0], before[1] - p[1]),
+        bLen = Math.hypot(after[0] - p[0], after[1] - p[1]);
+      const a = [
+        p[0] + ((before[0] - p[0]) / aLen) * radius,
+        p[1] + ((before[1] - p[1]) / aLen) * radius,
+      ];
+      const b = [
+        p[0] + ((after[0] - p[0]) / bLen) * radius,
+        p[1] + ((after[1] - p[1]) / bLen) * radius,
+      ];
+      for (let sample = 0; sample <= 12; ++sample) {
+        const t = sample / 12,
+          u = 1 - t;
+        const x = u * u * a[0] + 2 * u * t * p[0] + t * t * b[0],
+          y = u * u * a[1] + 2 * u * t * p[1] + t * t * b[1];
+        const dx = u * (p[0] - a[0]) + t * (b[0] - p[0]),
+          dy = u * (p[1] - a[1]) + t * (b[1] - p[1]);
+        const length = Math.hypot(dx, dy),
+          nx = -dy / length,
+          ny = dx / length;
+        rim.push({ x, y, nx, ny, depth: 0.3 * Math.abs(nx) + Math.max(0, ny) });
+      }
+    }
+    rimLoops.push(rim);
+  }
+  c.save();
+  c.globalCompositeOperation = 'destination-out';
+  c.fill(path, 'evenodd');
+  c.restore();
+  c.save();
+  c.clip(path, 'evenodd');
+  c.lineJoin = 'round';
+  // Continuous ribbons blend south depth into thin sides and zero north depth.
+  for (const [depth, color] of theme === 'ice'
+    ? [
+        [17, '#16384faa'],
+        [13, '#39738e'],
+        [10, '#69a5bc'],
+        [7, '#b0dbe7'],
+      ]
+    : [
+        [17, '#182329aa'],
+        [13, '#202b31'],
+        [10, '#2c373b'],
+        [7, '#3b4145'],
+      ]) {
+    c.fillStyle = color;
+    for (const rim of rimLoops) {
+      c.beginPath();
+      rim.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+      for (let i = rim.length - 1; i >= 0; --i) {
+        const p = rim[i];
+        c.lineTo(p.x + p.nx * depth * p.depth, p.y + p.ny * depth * p.depth);
+      }
+      c.closePath();
+      c.fill();
+    }
+  }
+  c.restore();
+}
+// Arena coordinates keep currents and bubbles continuous across every opening.
+// Work is bounded by arena size, independent of the number of holes.
+export function lavaSurface(c, width, height, time) {
+  c.save();
+  c.fillStyle = '#ad3d22';
+  c.fillRect(0, 0, width, height);
+  c.lineCap = 'round';
+  // Dark cooling crust floats over incandescent seams, rather than watery
+  // pools.
+  for (let i = 0; i < Math.ceil((width * height) / 4200); i++) {
+    const x =
+      (i * 173.21 +
+        Math.sin(time * (0.22 + (i % 3) * 0.04) + i) * 12 +
+        Math.sin(time * 0.47 + i * 2) * 3) %
+      width;
+    const y = (i * 97.13 + Math.cos(time * (0.19 + (i % 4) * 0.03) + i) * 9) % height;
+    const radius = 12 + (i % 4) * 4;
+    const warmth = 0.28 + 0.12 * Math.sin(time * 0.8 + i * 2.3);
+    c.fillStyle = `rgba(232,132,50,${warmth})`;
+    c.beginPath();
+    c.ellipse(x, y, radius + 3, radius * 0.67 + 3, Math.sin(i) * 0.5, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = i % 2 ? '#763522' : '#8b3822';
+    c.beginPath();
+    for (let j = 0; j < 6; j++) {
+      const a = (j * Math.PI) / 3,
+        r = radius * (0.8 + 0.15 * Math.sin(i + j * 3));
+      const xx = x + Math.cos(a) * r,
+        yy = y + Math.sin(a) * r * 0.65;
+      if (!j) c.moveTo(xx, yy);
+      else c.lineTo(xx, yy);
+    }
+    c.closePath();
+    c.fill();
+  }
+  for (let i = 0; i < Math.ceil((width * height) / 10500); i++) {
+    const phase =
+      (time * (0.18 + (i % 7) * 0.025) + i * 0.61803398875 + Math.sin(time * 0.35 + i) * 0.035) % 1;
+    const x = (i * 137.51 + Math.sin(time * 0.3 + i) * 4) % width,
+      y = (i * 83.17 + Math.cos(time * 0.23 + i) * 3) % height;
+    if (phase < 0.68) {
+      c.globalAlpha = Math.sin((phase / 0.68) * Math.PI) * 0.8;
+      c.fillStyle = '#f5a944';
+      c.beginPath();
+      c.ellipse(x, y, 2 + phase * (7 + (i % 3)), 1 + phase * 4, 0, 0, Math.PI * 2);
+      c.fill();
+    } else if (phase > 0.78)
+      lavaSplash(
+        c,
+        x,
+        y,
+        ((phase - 0.78) / 0.22) * 0.65,
+        i % 9 === 0 ? 0.85 : 0.4 + (i % 3) * 0.12,
+      );
+  }
+  c.restore();
+}
+export function lavaSplash(c, x, y, age, strength = 1) {
+  const p = age / 0.65;
+  if (p < 0 || p >= 1) return;
+  c.save();
+  c.globalAlpha = Math.sin(Math.PI * Math.min(1, p * 2)) * (1 - p) * 0.9;
+  c.strokeStyle = '#ffd16a';
+  c.lineWidth = 2.5 * (1 - p) + 0.5;
+  c.beginPath();
+  c.ellipse(x, y, (5 + p * 21) * strength, (2 + p * 7) * strength, 0, 0, Math.PI * 2);
+  c.stroke();
+  for (let i = 0; i < 7; i++) {
+    const spread = (i - 3) * (3 + p * 5) * strength,
+      rise = Math.sin(p * Math.PI) * (14 + (i % 3) * 7) * strength;
+    box(c, x + spread, y - rise, 3 * strength, 5 * strength, 1.5, '#ffc252');
+  }
+  c.restore();
+}
+export function coolingStone(c, px, py, age, links = 10) {
+  const p = Math.min(1, age / 3.2),
+    heat = Math.pow(1 - p, 2);
+  c.save();
+  // Neighboring strokes meet without overlapping translucent end caps.
+  c.beginPath();
+  c.rect(px, py, 60, 60);
+  c.clip();
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.beginPath();
+  const ends = [
+    [30, 0],
+    [60, 30],
+    [30, 60],
+    [0, 30],
+  ];
+  const points = [];
+  for (let d = 0; d < 4; d++) if (links & (1 << d)) points.push(ends[d]);
+  const center = [px + 30, py + 30];
+  if (points.length === 2) {
+    c.moveTo(px + points[0][0], py + points[0][1]);
+    if (links === 10) {
+      c.bezierCurveTo(px + 52, py + 30, px + 45, py + 34, px + 30, py + 30);
+      c.bezierCurveTo(px + 15, py + 26, px + 8, py + 30, px, py + 30);
+    } else if (links === 5) {
+      c.bezierCurveTo(px + 30, py + 8, px + 26, py + 15, px + 30, py + 30);
+      c.bezierCurveTo(px + 34, py + 45, px + 30, py + 52, px + 30, py + 60);
+    } else c.quadraticCurveTo(...center, px + points[1][0], py + points[1][1]);
+  } else {
+    for (const [x, y] of points) {
+      c.moveTo(...center);
+      c.bezierCurveTo(
+        px + 30 + (x - 30) * 0.4 + (x === 30 ? 2 : 0),
+        py + 30 + (y - 30) * 0.4 + (y === 30 ? 2 : 0),
+        px + x - (x - 30) * 0.25,
+        py + y - (y - 30) * 0.25,
+        px + x,
+        py + y,
+      );
+    }
+    if (!points.length) {
+      c.moveTo(px + 27, py + 30);
+      c.lineTo(px + 33, py + 30);
+    }
+  }
+  c.globalAlpha = (1 - p) * 0.35;
+  c.strokeStyle = '#3a2823';
+  c.lineWidth = 7;
+  c.stroke();
+  c.globalAlpha = heat * 0.45;
+  c.strokeStyle = '#d46c2e';
+  c.lineWidth = 5;
+  c.stroke();
+  c.globalAlpha = heat * 0.8;
+  c.strokeStyle = `rgb(${Math.round(255 - 27 * p)},${Math.round(
+    209 - 70 * p,
+  )},${Math.round(122 - 55 * p)})`;
+  c.lineWidth = 2.8;
+  c.stroke();
+  c.restore();
+}
+export function floorCrack(c, px, py, progress, theme = 'voncano') {
+  // Restore the branched crack silhouette, with a sunken dark fissure and
+  // a narrow warm line below the stone edge, rather than tile-to-tile links.
+  c.save();
+  const stage = progress < 0.3 ? 0 : progress < 0.65 ? 1 : 2;
+  if (stage === 2) {
+    // Keep the final fracture network on the slab's raised top face.
+    c.beginPath();
+    c.moveTo(px + 8, py + 2);
+    c.lineTo(px + 49, py + 2);
+    c.lineTo(px + 58, py + 10);
+    c.lineTo(px + 53, py + 47);
+    c.lineTo(px + 9, py + 47);
+    c.lineTo(px + 2, py + 39);
+    c.lineTo(px + 2, py + 9);
+    c.closePath();
+    c.clip();
+    c.translate(px, py);
+    c.scale(1, 0.83);
+    c.translate(-px, -py);
+  }
+  // Fractures deepen without moving the entire drawing.
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = '#101a23';
+  c.lineWidth = stage === 0 ? 2 : stage === 1 ? 4 : 6;
+  c.beginPath();
+  c.moveTo(px + 28, py + 8);
+  c.lineTo(px + 21, py + 23);
+  c.lineTo(px + 34, py + 32);
+  if (stage > 0) c.lineTo(px + 26, py + 53);
+  if (stage > 0) {
+    c.moveTo(px + 21, py + 23);
+    c.lineTo(px + 9, py + 29);
+    c.moveTo(px + 34, py + 32);
+    c.lineTo(px + 48, py + 25);
+  }
+  if (stage === 2) {
+    c.moveTo(px + 34, py + 32);
+    c.lineTo(px + 46, py + 45);
+    c.lineTo(px + 54, py + 42);
+    c.moveTo(px + 21, py + 23);
+    c.lineTo(px + 13, py + 13);
+    c.lineTo(px + 6, py + 17);
+    c.moveTo(px + 26, py + 48);
+    c.lineTo(px + 14, py + 54);
+  }
+  c.stroke();
+  c.save();
+  c.strokeStyle = theme === 'ice' ? '#b9eafa' : '#ed9141';
+  c.globalAlpha = 0.45 + progress * 0.5;
+  c.lineWidth = stage === 2 ? 2.5 : 1;
+  c.stroke();
+  c.restore();
+  c.strokeStyle = '#6c7981';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(px + 30, py + 8);
+  c.lineTo(px + 23, py + 22);
+  c.moveTo(px + 36, py + 34);
+  c.lineTo(px + 28, py + 51);
+  c.stroke();
+  if (stage === 2) {
+    for (let i = 0; i < 5; i++) {
+      const x = px + 10 + i * 9,
+        y = py + 20 + Math.sin(i * 2) * 14;
+      box(c, x, y, 3, 2, 1, '#8c8e84');
+    }
+  }
+  c.restore();
+  if (stage === 2) {
+    // The major split continues down the visible front face.
+    c.save();
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.moveTo(px + 28, py + 47);
+    c.lineTo(px + 26, py + 51);
+    c.lineTo(px + 27, py + 56);
+    c.strokeStyle = '#111d21';
+    c.lineWidth = 3;
+    c.stroke();
+    c.strokeStyle = '#b56b3a';
+    c.lineWidth = 1;
+    c.stroke();
+    c.restore();
+  }
+  c.lineCap = 'butt';
+  c.lineJoin = 'miter';
+}
+export function fallingStone(c, px, py, cell, age, material = 'floor', theme = 'voncano') {
+  if (age >= 0.95) return;
+  const wood = material === 'fragile',
+    heavy = material === 'solid';
+  c.save();
+  c.beginPath();
+  c.roundRect(px + 6, py + 7, 48, 48, 12);
+  c.clip();
+  // Four large pieces first: a whole slab breaks apart, then drops in depth.
+  for (let i = 0; i < 10; i++) {
+    const large = i < 4,
+      delay = large ? i * 0.035 : 0.08 + (i - 4) * 0.025;
+    if (age < delay) continue;
+    const p = Math.min(1, (age - delay) / (0.8 - delay));
+    const size = (large ? (heavy ? 25 : wood ? 22 : 21) : 5 + (i % 3) * 2) * (1 - p * 0.7);
+    const column = large ? i % 2 : (i - 4) % 3;
+    const row = large ? Math.floor(i / 2) : Math.floor((i - 4) / 3);
+    const x = px + (large ? 19 : 13) + column * (large ? 22 : 16) + Math.sin(cell + i * 2) * p * 6;
+    const y = py + (large ? 17 : 18) + row * (large ? 20 : 14) + 42 * p * p;
+    c.save();
+    c.translate(x, y);
+    c.rotate((i % 2 ? 1 : -1) * p * (large ? 0.9 : 2));
+    c.globalAlpha = 1 - Math.max(0, (p - 0.55) / 0.45);
+    const color =
+      theme === 'ice'
+        ? i % 2
+          ? '#b6e3ef'
+          : '#609fbd'
+        : wood
+          ? i % 2
+            ? '#bd8650'
+            : '#875735'
+          : i % 2
+            ? '#596368'
+            : '#3b484d';
+    // Thick underside and a chipped top face make chunks feel substantial.
+    box(
+      c,
+      -size / 2,
+      -size / 2 + size * 0.2,
+      size,
+      size * 0.82,
+      3,
+      theme === 'ice' ? '#315f7c' : wood ? '#573b29' : '#222d33',
+    );
+    c.fillStyle = color;
+    c.beginPath();
+    c.moveTo(-size / 2, -size / 2 + 2);
+    c.lineTo(size * 0.3, -size / 2);
+    c.lineTo(size / 2, -size * 0.22);
+    c.lineTo(size * 0.4, size * 0.3);
+    c.lineTo(-size * 0.4, size * 0.38);
+    c.closePath();
+    c.fill();
+    if (large) {
+      c.strokeStyle = wood ? '#e1b47d' : '#8b9590';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(-size * 0.3, -size * 0.3);
+      c.lineTo(size * 0.2, -size * 0.35);
+      c.stroke();
+      if (wood) box(c, -size * 0.15, -size * 0.4, size * 0.15, size * 0.65, 1, '#d3a06b');
+    }
+    c.restore();
+  }
+  lavaSplash(c, px + 30, py + 46, age - 0.42, 0.8);
+  c.restore();
+}
+export function flame(c, px, py, cell, time, fire, age, width = 15) {
+  const x = px + 30,
+    y = py + 30,
+    pulse = Math.sin(time * 22 + cell * 1.7);
+  c.drawImage(light, x - 48, y - 48);
+  // Connected arms make the blast read as a continuous path, with rounded ends.
+  c.fillStyle = '#e95026';
+  c.beginPath();
+  c.roundRect(x - 24, y - 22, 48, 44, 13);
+  c.fill();
+  if (cell % width > 0 && fire.has(cell - 1)) box(c, px - 2, y - 17, 33, 34, 8, '#f8792c');
+  if (cell % width < width - 1 && fire.has(cell + 1)) box(c, x, y - 17, 33, 34, 8, '#f8792c');
+  if (fire.has(cell - width)) box(c, x - 17, py - 2, 34, 33, 8, '#f8792c');
+  if (fire.has(cell + width)) box(c, x - 17, y, 34, 33, 8, '#f8792c');
+  for (let i = 0; i < 3; i++) {
+    const fx = x + (i - 1) * 13,
+      fy = y + 13 + Math.sin(time * 18 + cell + i) * 3;
+    const height = 24 + 7 * Math.sin(time * 16 + cell * 2 + i * 2);
+    c.fillStyle = i === 1 ? '#ffd779' : '#ffad43';
+    c.beginPath();
+    c.moveTo(fx - 9, fy);
+    c.quadraticCurveTo(fx - 15, fy - 12, fx + 3 + pulse * 3, fy - height);
+    c.quadraticCurveTo(fx + 1, fy - 12, fx + 9, fy);
+    c.quadraticCurveTo(fx, fy + 6, fx - 9, fy);
+    c.fill();
+  }
+  c.fillStyle = '#fff0b0';
+  c.beginPath();
+  c.ellipse(x, y + 6, 8, 11, 0, 0, Math.PI * 2);
+  c.fill();
+  for (let i = 0; i < 2; i++) {
+    const t = (time * 2 + cell * 0.31 + i * 0.5) % 1;
+    c.globalAlpha = 1 - t;
+    c.fillStyle = '#ffd681';
+    c.fillRect(x + (i ? 16 : -15) + pulse * 4, y - 10 - t * 29, 2, 4);
+  }
+  c.globalAlpha = 1;
+  // The initial pressure wave is brief; no fullscreen flashes or screen shake.
+  if (age < 0.18) {
+    c.strokeStyle = '#ffe2a0';
+    c.lineWidth = 2;
+    c.globalAlpha = 1 - age / 0.18;
+    c.beginPath();
+    c.arc(x, y, 8 + age * 130, 0, Math.PI * 2);
+    c.stroke();
+    c.globalAlpha = 1;
+  }
+}
+export function brokenCrate(c, x, y, cell, age, theme = 'voncano') {
+  const colors = {
+    ice: ['#f4fafb', '#c1dce7', '#ffffff', '#edf9fb70'],
+    jungle: ['#aab96a', '#617d43', '#e4dba4', '#b2c28e70'],
+    lab: ['#b9d5e3', '#6c86a9', '#dbf8ff', '#a1c8eb70'],
+  }[theme] ?? ['#d3a06b', '#875735', '#e5c593', '#c5aa8670'];
+  const t = age / 0.55;
+  if (t >= 1) return;
+  c.save();
+  c.globalAlpha = 1 - t;
+  c.strokeStyle = colors[3];
+  c.lineWidth = 5;
+  c.beginPath();
+  c.ellipse(x, y + 13, 12 + t * 21, 5 + t * 8, 0, 0, Math.PI * 2);
+  c.stroke();
+  for (let i = 0; i < 6; i++) {
+    const angle = (i * Math.PI) / 3 + cell * 0.7,
+      distance = 9 + t * (18 + (i % 3) * 5);
+    c.save();
+    c.translate(
+      x + Math.cos(angle) * distance,
+      y + Math.sin(angle) * distance - 26 * Math.sin(t * Math.PI),
+    );
+    c.rotate(angle + t * (i % 2 ? 3 : -3));
+    if (theme === 'lab') {
+      c.fillStyle = colors[i % 2 ? 0 : 1];
+      c.beginPath();
+      c.moveTo(-5, 3);
+      c.lineTo(0, -7);
+      c.lineTo(7, 4);
+      c.closePath();
+      c.fill();
+    } else if (theme === 'ice') {
+      c.fillStyle = colors[i % 2 ? 0 : 1];
+      c.beginPath();
+      c.ellipse(0, 0, 5, i % 2 ? 3 : 4, 0, 0, Math.PI * 2);
+      c.fill();
+    } else box(c, -5, -3, 10, i % 2 ? 5 : 8, 1, colors[i % 2 ? 0 : 1]);
+    c.fillStyle = colors[2];
+    c.fillRect(-3, -2, 6, 1);
+    c.restore();
+  }
+  c.restore();
+}
+
+export function bomb(c, x, y, color, remaining, fuse, age, time) {
+  const pop = Math.min(1, age / 0.18);
+  const scale = pop < 1 ? 0.55 + 0.45 * pop + Math.sin(pop * Math.PI) * 0.16 : 1;
+  c.save();
+  c.translate(x, y);
+  c.fillStyle = '#07121a66';
+  c.beginPath();
+  c.ellipse(0, 16, 16, 5, 0, 0, Math.PI * 2);
+  c.fill();
+  c.scale(scale, scale);
+  box(c, 3, -20, 8, 9, 2, '#697680');
+  c.strokeStyle = '#cba272';
+  c.lineWidth = 3;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.moveTo(7, -20);
+  c.quadraticCurveTo(5, -28, 13, -27);
+  c.stroke();
+  const spark = 1 + Math.sin(time * 32) * 0.3;
+  c.fillStyle = '#ffc46b';
+  c.beginPath();
+  c.arc(13, -27, 3 * spark, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#26313c';
+  c.beginPath();
+  c.arc(0, 0, 17, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = '#101820';
+  c.lineWidth = 2;
+  c.stroke();
+  c.strokeStyle = '#788792';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.arc(-2, -2, 11, 3.6, 4.5);
+  c.stroke();
+  c.strokeStyle = color;
+  c.lineWidth = 3;
+  c.beginPath();
+  c.arc(0, 0, 18, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * remaining) / fuse);
+  c.stroke();
+  c.fillStyle = '#fff0d4';
+  c.font = 'bold 11px system-ui';
+  c.textAlign = 'center';
+  c.fillText(remaining.toFixed(1), 0, 4);
+  c.restore();
+}

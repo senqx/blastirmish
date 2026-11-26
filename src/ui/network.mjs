@@ -1,0 +1,98 @@
+// LAN transport. The host's native C++ process owns simulation and round results.
+export class LanClient {
+  constructor() {
+    this.token = null;
+    this.seat = 0;
+    this.leader = 0;
+    this.events = null;
+    this.heartbeat = null;
+    this.onRoom = () => {};
+    this.onError = () => {};
+    this.lastInput = '';
+    this.lastSent = 0;
+  }
+  async request(path, data = {}) {
+    const response = await fetch(`/api/${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      },
+      body: JSON.stringify(data),
+    });
+    let reply;
+    try {
+      reply = await response.json();
+    } catch {
+      throw new Error('Open the game through the LAN host address to connect.');
+    }
+    if (!response.ok) throw new Error(reply.error || 'Connection failed.');
+    return reply;
+  }
+  async join(nickname) {
+    const reply = await this.request('join', { nickname });
+    this.token = reply.token;
+    this.seat = reply.seat;
+    this.events = new EventSource(`/api/events?token=${encodeURIComponent(this.token)}`);
+    this.events.onmessage = e => {
+      const room = JSON.parse(e.data);
+      this.leader = room.leader;
+      this.onRoom(room);
+    };
+    this.heartbeat = setInterval(
+      () => this.request('ping').catch(e => this.onError(e.message)),
+      2000,
+    );
+    this.events.onerror = () => {
+      this.events?.close();
+      this.onError('Connection to the host was lost. Return to the menu and join again.');
+    };
+    this.leader = reply.room.leader;
+    return reply.room;
+  }
+  input(x, y, bomb = false) {
+    const key = `${x},${y}`,
+      now = performance.now();
+    if (!bomb && key === this.lastInput && now - this.lastSent < 150) return;
+    this.lastInput = key;
+    this.lastSent = now;
+    this.request('input', { x, y, bomb }).catch(e => this.onError(e.message));
+  }
+  async leave() {
+    clearInterval(this.heartbeat);
+    this.heartbeat = null;
+    this.events?.close();
+    this.events = null;
+    if (this.token) await this.request('leave').catch(() => {});
+    this.token = null;
+  }
+}
+export class RemoteArena {
+  constructor(snapshot, client) {
+    this.client = client;
+    this.pending = snapshot;
+    this.sync();
+  }
+  sync() {
+    if (!this.pending) return;
+    Object.assign(this, this.pending);
+    this.fire = new Map(this.pending.fire);
+  }
+  tick() {
+    this.sync();
+  }
+  tile(x, y) {
+    return this.grid[y]?.[x] ?? 'solid';
+  }
+  move(id, x, y) {
+    this.client.input(x, y);
+    return true;
+  }
+  place() {
+    this.client.input(...(this.client.lastInput || '0,0').split(',').map(Number), true);
+    return true;
+  }
+  resetRound() {
+    this.client.request('next').catch(e => this.client.onError(e.message));
+  }
+}

@@ -1,0 +1,1249 @@
+import { paintScene } from './depth.mjs';
+import { RemoteArena } from './network.mjs';
+import { ARENAS, installLobby } from './lobby.mjs';
+import {
+  arenaSurface,
+  arenaScenery,
+  drawMechanisms,
+  themedHazard,
+  themedBlock,
+  drawWind,
+  drawAvalanche,
+  drawIceberg,
+  sacredTree,
+  iceShell,
+  freezingFrost,
+  arenaIcon,
+  drawSwarm,
+  labCore,
+  orbitTile,
+  electricTrail,
+  chemicalBomb,
+  shakingLabTile,
+  chemicalSmoke,
+  portalBlock,
+} from './themes.mjs';
+import { Arena, HEIGHT, key, RULES, WIDTH } from './engine/bridge.mjs';
+import {
+  bomb,
+  brokenCrate,
+  coolingStone,
+  explorer,
+  fallingStone,
+  flame,
+  floatingPickaxe,
+  floorCrack,
+  floorTile,
+  lavaHoles,
+  lavaSplash,
+  lavaSurface,
+  mineBlock,
+  mineCrate,
+  skiMarker,
+} from './visuals.mjs';
+
+const canvas = document.querySelector('#board'),
+  ctx = canvas.getContext('2d', { alpha: false }),
+  colors = ['#5dd9c0', '#f4b565', '#b497f5', '#ee879f'],
+  names = ['You', 'Bot 1', 'Bot 2', 'Bot 3'];
+const layoutNames = {
+  big: 'Big',
+  small: 'Small',
+  open: 'Open',
+};
+let game = null,
+  running = false,
+  paused = false,
+  shownResult = false,
+  last = 0,
+  accumulator = 0;
+let visualTime = 0,
+  revealAt = 0,
+  hazardAt = -Infinity,
+  celebrationAt = -Infinity;
+const eliminations = new Map(),
+  crateBreaks = new Map(),
+  fireBirths = new Map(),
+  floorFalls = new Map();
+const bombMotion = new Map();
+const poses = new Map(),
+  bombBirths = new Map(),
+  cooling = new Map(),
+  floatingTools = new Map();
+let animationDelta = 0;
+const held = new Set();
+let touchDirection = null;
+const elements = new Map();
+const el = id => {
+  if (!elements.has(id)) elements.set(id, document.getElementById(id));
+  return elements.get(id);
+};
+const setText = (id, text) => {
+  const node = el(id);
+  if (node.textContent !== text) node.textContent = text;
+};
+const STEP = RULES.step,
+  TILE = 60,
+  PAD = TILE;
+const VIEW_WIDTH = (WIDTH + 2) * TILE,
+  VIEW_HEIGHT = (HEIGHT + 2) * TILE;
+canvas.width = VIEW_WIDTH;
+canvas.height = VIEW_HEIGHT;
+canvas.parentElement.style.aspectRatio = `${WIDTH + 2}/${HEIGHT + 2}`;
+const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+const reduceMotion = () => motionPreference.matches || el('reduceMotion').checked;
+const terrain = document.createElement('canvas');
+terrain.width = VIEW_WIDTH;
+terrain.height = VIEW_HEIGHT;
+const floorContext = terrain.getContext('2d');
+const BLOCK_TOP = 18,
+  BLOCK_HEIGHT = TILE + 36;
+const blockRows = Array.from({ length: HEIGHT }, () => {
+  const canvas = document.createElement('canvas');
+  canvas.width = VIEW_WIDTH;
+  canvas.height = BLOCK_HEIGHT;
+  return { canvas, context: canvas.getContext('2d') };
+});
+let blockContext = blockRows[0].context;
+floorContext.translate(PAD, PAD);
+let terrainArena = null,
+  terrainRevision = -1,
+  playersSignature = '';
+let matchConfig = null,
+  humanId = 0,
+  remoteClient = null,
+  localPause = false;
+const newMatch = () =>
+  new Arena(Number(el('mapChoice').value), Number(el('botDifficulty').value), matchConfig);
+const escapeText = value =>
+  String(value).replace(
+    /[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+const winnerName = id =>
+  game.teamMode ? `Team ${game.players[id].team === 0 ? 'Mint' : 'Amber'}` : names[id];
+function showMainMenu() {
+  running = false;
+  lobby.leave();
+  remoteClient = null;
+  humanId = 0;
+  game = null;
+  document.body.classList.add('in-menu');
+  canvas.parentElement.style.transform = '';
+  paused = false;
+  revealAt = 0;
+  held.clear();
+  releaseJoystick();
+  el('overlay').hidden = false;
+  el('pauseMenu').hidden = true;
+  lobby.home();
+  document.body.removeAttribute('data-theme');
+}
+const lobby = installLobby({
+  onHome: showMainMenu,
+  onName: name => {
+    names[0] = name;
+    playersSignature = '';
+  },
+  onLaunch: config => {
+    if (config.names)
+      config.names.forEach((name, i) => {
+        names[i] = name || `Bot ${i}`;
+      });
+    humanId = 0;
+    remoteClient = null;
+    matchConfig = config;
+    game = newMatch();
+    start();
+  },
+  onRemote: (room, client) => {
+    humanId = client.seat;
+    remoteClient = client;
+    room.slots.forEach((slot, i) => {
+      names[i] = slot?.name || `Bot ${i}`;
+    });
+    if (!(game instanceof RemoteArena) || game.round !== room.state.round) {
+      game = new RemoteArena(room.state, client);
+      start();
+    } else game.pending = room.state;
+    paused = room.paused || localPause;
+  },
+  onWaiting: () => {
+    running = false;
+    game = null;
+    paused = false;
+    document.body.classList.add('in-menu');
+    el('overlay').hidden = false;
+    el('pauseMenu').hidden = true;
+  },
+  onDisconnect: message => {
+    showMainMenu();
+    setText('resultText', message);
+  },
+});
+el('mainMenu').onclick = showMainMenu;
+el('confirmLeave').onclick = showMainMenu;
+function pausePage(page = '') {
+  el('pauseActions').hidden = !!page;
+  for (const id of ['settingsPanel', 'helpPanel', 'leavePanel']) el(id).hidden = id !== page;
+  el('pauseBack').hidden = !page;
+  setText(
+    'pauseTitle',
+    page === 'settingsPanel'
+      ? 'Settings'
+      : page === 'helpPanel'
+        ? 'How to play'
+        : page === 'leavePanel'
+          ? 'Leave match?'
+          : 'Paused',
+  );
+}
+el('settings').onclick = () => pausePage('settingsPanel');
+el('howToPlay').onclick = () => pausePage('helpPanel');
+el('leaveMatch').onclick = () => pausePage('leavePanel');
+el('pauseBack').onclick = () => pausePage();
+try {
+  el('reduceMotion').checked = localStorage.getItem('blastirmish.reduceMotion') === 'true';
+} catch {}
+el('menuReduceMotion').checked = el('reduceMotion').checked;
+for (const id of ['reduceMotion', 'menuReduceMotion'])
+  el(id).onchange = () => {
+    const value = el(id).checked;
+    el('reduceMotion').checked = value;
+    el('menuReduceMotion').checked = value;
+    document.body.classList.toggle('gentle-motion', value);
+    try {
+      localStorage.setItem('blastirmish.reduceMotion', value);
+    } catch {}
+  };
+document.body.classList.toggle('gentle-motion', el('reduceMotion').checked);
+function start() {
+  pausePage();
+  document.body.dataset.theme = game.arena;
+  document.querySelector('.brand small').textContent = ARENAS.find(
+    a => a.id === game.arena,
+  ).name.toUpperCase();
+  arenaScenery(game.arena, canvas.parentElement);
+  playersSignature = '';
+  document.body.classList.remove('in-menu');
+  poses.clear();
+  bombBirths.clear();
+  bombMotion.clear();
+  cooling.clear();
+  floatingTools.clear();
+  eliminations.clear();
+  crateBreaks.clear();
+  fireBirths.clear();
+  floorFalls.clear();
+  revealAt = 0;
+  hazardAt = -Infinity;
+  celebrationAt = -Infinity;
+  running = true;
+  paused = false;
+  localPause = false;
+  shownResult = false;
+  held.clear();
+  releaseJoystick();
+  accumulator = 0;
+  el('overlay').hidden = true;
+  el('next').disabled = false;
+  canvas.focus();
+}
+el('next').onclick = () => {
+  if (!game) return;
+  if (game.result?.matchOver) {
+    if (remoteClient) {
+      remoteClient.request('next').catch(e => {
+        setText('resultText', e.message);
+      });
+      return;
+    }
+    game = null;
+    document.body.classList.add('in-menu');
+    lobby.returnToLobby();
+    return;
+  }
+  if (game.result) {
+    game.resetRound();
+    if (!remoteClient) start();
+  }
+};
+el('resume').onclick = () => {
+  if (remoteClient) {
+    localPause = false;
+    paused = false;
+    if (remoteClient.seat === remoteClient.leader)
+      remoteClient.request('pause', { paused: false }).catch(e => setText('pauseTitle', e.message));
+    return;
+  }
+  paused = false;
+  canvas.focus();
+};
+el('pause').onclick = () => {
+  if (running) {
+    if (remoteClient) {
+      localPause = !localPause;
+      paused = localPause;
+      pausePage();
+      held.clear();
+      releaseJoystick();
+      remoteClient.input(0, 0);
+      if (remoteClient.seat === remoteClient.leader)
+        remoteClient
+          .request('pause', { paused: localPause })
+          .catch(e => setText('pauseTitle', e.message));
+      return;
+    }
+    paused = !paused;
+    pausePage();
+    releaseJoystick();
+  }
+};
+
+window.addEventListener('keydown', e => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+  if (e.target.tagName === 'BUTTON' && e.key === ' ') return;
+  held.add(e.key.toLowerCase());
+  if (e.key === ' ' && !e.repeat && running && !paused) game.place(humanId);
+  if (['p', 'escape'].includes(e.key.toLowerCase()) && !e.repeat && running) {
+    if (remoteClient) {
+      el('pause').click();
+      return;
+    }
+    if (paused && el('pauseActions').hidden) {
+      pausePage();
+      return;
+    }
+    paused = !paused;
+    pausePage();
+    releaseJoystick();
+  }
+});
+window.addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
+// Phones often hide the page without a window blur, so handle both signals.
+function suspendInput() {
+  held.clear();
+  releaseJoystick();
+  if (running && !remoteClient) paused = true;
+  else if (remoteClient) remoteClient.input(0, 0);
+}
+window.addEventListener('blur', suspendInput);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspendInput();
+});
+const joystick = el('joystick'),
+  stick = el('stick');
+let joystickPointer = null;
+function releaseJoystick() {
+  joystickPointer = null;
+  touchDirection = null;
+  stick.style.transform = '';
+}
+function steerJoystick(e) {
+  const r = joystick.getBoundingClientRect(),
+    radius = r.width * 0.32;
+  const dx = e.clientX - r.left - r.width / 2,
+    dy = e.clientY - r.top - r.height / 2;
+  const length = Math.hypot(dx, dy),
+    ratio = Math.min(1, radius / Math.max(1, length));
+  stick.style.transform = `translate(${dx * ratio}px,${dy * ratio}px)`;
+  touchDirection =
+    length < radius * 0.2
+      ? null
+      : Math.abs(dx) > Math.abs(dy)
+        ? [Math.sign(dx), 0]
+        : [0, Math.sign(dy)];
+}
+joystick.onpointerdown = e => {
+  if (joystickPointer !== null || !running || paused) return;
+  joystickPointer = e.pointerId;
+  joystick.setPointerCapture(e.pointerId);
+  steerJoystick(e);
+  e.preventDefault();
+};
+joystick.onpointermove = e => {
+  if (e.pointerId === joystickPointer) steerJoystick(e);
+};
+joystick.onpointerup =
+  joystick.onpointercancel =
+  joystick.onlostpointercapture =
+    e => {
+      if (e.pointerId === joystickPointer) releaseJoystick();
+    };
+el('touchBomb').onclick = () => {
+  if (running && !paused) game.place(humanId);
+};
+function update(dt) {
+  const axis = (positive, negative) =>
+    Number(positive.some(k => held.has(k))) - Number(negative.some(k => held.has(k)));
+  const input = touchDirection ?? [
+    axis(['d', 'arrowright'], ['a', 'arrowleft']),
+    axis(['s', 'arrowdown'], ['w', 'arrowup']),
+  ];
+  game.move(humanId, ...(paused ? [0, 0] : input));
+  const living = game.players.map(p => p.alive);
+  const oldGrid = game.grid,
+    oldRevision = game.terrainRevision;
+  const oldTime = game.time;
+  game.tick(dt);
+  if (oldTime < RULES.hazardStart && game.time >= RULES.hazardStart) hazardAt = visualTime;
+  if (oldRevision !== game.terrainRevision) {
+    for (let y = game.arena === 'lab' ? 0 : 1; y < HEIGHT - (game.arena === 'lab' ? 0 : 1); y++)
+      for (let x = game.arena === 'lab' ? 0 : 1; x < WIDTH - (game.arena === 'lab' ? 0 : 1); x++) {
+        const before = oldGrid[y][x],
+          after = game.tile(x, y);
+        if (before === 'fragile' && after === 'floor') crateBreaks.set(key(x, y), visualTime);
+        if (before !== 'void' && after === 'void')
+          floorFalls.set(key(x, y), { at: visualTime, material: before });
+      }
+  }
+  for (const cell of game.fire.keys()) {
+    if (!fireBirths.has(cell)) fireBirths.set(cell, { at: visualTime, links: 0 });
+    const neighbors = [cell - WIDTH, cell + 1, cell + WIDTH, cell - 1];
+    const trace = fireBirths.get(cell);
+    for (let d = 0; d < 4; d++) {
+      if ((d === 1 && cell % WIDTH === WIDTH - 1) || (d === 3 && cell % WIDTH === 0)) continue;
+      if (game.fire.has(neighbors[d])) trace.links |= 1 << d;
+    }
+  }
+  for (const [cell, trace] of fireBirths)
+    if (!game.fire.has(cell)) {
+      cooling.set(cell, { at: visualTime, links: trace.links });
+      fireBirths.delete(cell);
+    }
+  for (const p of game.players)
+    if (living[p.id] && !p.alive)
+      eliminations.set(p.id, {
+        x: p.x,
+        y: p.y,
+        at: visualTime,
+        deathX: p.deathX,
+        deathY: p.deathY,
+        blastX: p.blastX,
+        blastY: p.blastY,
+        buried: game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard',
+        fall: game.tile(p.deathX, p.deathY) === 'void',
+      });
+  if (game.result && !shownResult) {
+    shownResult = true;
+    lobby.result();
+    running = false;
+    const r = game.result;
+    el('resultTitle').textContent = r.matchOver
+      ? r.matchWinner === null
+        ? 'Match drawn'
+        : `${winnerName(r.matchWinner)} won the match`
+      : r.winner === null
+        ? 'Round drawn'
+        : `${winnerName(r.winner)} survived`;
+    el('resultText').textContent = r.matchOver
+      ? 'The arena is still. Start a new match for another experiment.'
+      : r.winner === null
+        ? 'No survivors. Nobody scores this round.'
+        : 'The one-second confirmation window is over. One round victory awarded.';
+    el('next').textContent = r.matchOver ? 'Back to lobby' : 'Next round';
+    el('next').disabled = !!remoteClient && remoteClient.seat !== remoteClient.leader;
+    celebrationAt = r.winner === null ? -Infinity : visualTime;
+    revealAt = visualTime + (r.winner === null ? 1.1 : 1.8);
+  }
+}
+function paintRect(context, x, y, w, h, r, fill) {
+  context.fillStyle = fill;
+  context.beginPath();
+  context.roundRect(x, y, w, h, r);
+  context.fill();
+}
+function rect(x, y, w, h, r, fill) {
+  paintRect(ctx, x, y, w, h, r, fill);
+}
+function powerIcon(kind, x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#243247';
+  if (kind === 0) {
+    ctx.fillStyle = '#61d7c0';
+    ctx.beginPath();
+    ctx.moveTo(-6, -11);
+    ctx.lineTo(3, -11);
+    ctx.lineTo(3, -1);
+    ctx.lineTo(10, 3);
+    ctx.quadraticCurveTo(14, 8, 8, 9);
+    ctx.lineTo(-8, 9);
+    ctx.lineTo(-8, 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = '#fff6ce';
+    ctx.beginPath();
+    ctx.moveTo(-5, -4);
+    ctx.lineTo(1, -4);
+    ctx.moveTo(-5, 0);
+    ctx.lineTo(1, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#243247';
+    ctx.beginPath();
+    ctx.moveTo(-13, -4);
+    ctx.lineTo(-10, -4);
+    ctx.moveTo(-14, 1);
+    ctx.lineTo(-11, 1);
+    ctx.stroke();
+  } else if (kind === 1) {
+    ctx.fillStyle = '#ffb45e';
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8,
+        r = i % 2 ? 6 : 13;
+      const px = Math.cos(a) * r,
+        py = Math.sin(a) * r;
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#fff3bd';
+    ctx.beginPath();
+    ctx.arc(0, 0, 4, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    for (const [bx, by] of [
+      [5, -4],
+      [-4, 4],
+    ]) {
+      ctx.strokeStyle = '#243247';
+      ctx.beginPath();
+      ctx.moveTo(bx, by - 7);
+      ctx.quadraticCurveTo(bx + 1, by - 13, bx + 6, by - 10);
+      ctx.stroke();
+      ctx.fillStyle = '#526178';
+      ctx.beginPath();
+      ctx.arc(bx, by, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#dceafa';
+      ctx.beginPath();
+      ctx.arc(bx - 3, by - 3, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+// Cached terrain is split into one floor canvas and one block canvas per row.
+// Lab warnings remove shaking tiles from the cache; they are redrawn live.
+const terrainShaken = () =>
+  new Set(game.arena === 'lab' ? game.warnings.map(([c]) => c) : []);
+const outside = (x, y) => x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT;
+function terrainHoles() {
+  const holes = [];
+  for (let y = -1; y <= HEIGHT; y++)
+    for (let x = -1; x <= WIDTH; x++)
+      if (outside(x, y) || game.tile(x, y) === 'void') holes.push([x, y]);
+  return holes;
+}
+function drawFloorCell(x, y, shaken, damagedIce) {
+  if (outside(x, y) || game.tile(x, y) === 'void' || shaken.has(key(x, y))) return;
+  const px = x * TILE,
+    py = y * TILE;
+  floorTile(floorContext, px, py, x + y, game.arena);
+  if (game.arena === 'ice' && damagedIce.has(key(x, y))) {
+    const hits = damagedIce.get(key(x, y));
+    floorCrack(floorContext, px, py, hits === 1 ? 0.2 : hits === 2 ? 0.45 : 0.75, 'ice');
+  }
+  if (game.tile(x, y) === 'hazard' && game.arena !== 'ice')
+    themedHazard(floorContext, px, py, game.arena, 0);
+}
+function drawBlockRow(y, shaken) {
+  const c = blockRows[y].context;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, VIEW_WIDTH, BLOCK_HEIGHT);
+  c.translate(PAD, BLOCK_TOP - y * TILE);
+  blockContext = c;
+  const centerX = Math.floor(WIDTH / 2),
+    centerY = Math.floor(HEIGHT / 2);
+  for (let x = 0; x < WIDTH; x++) {
+    const tile = game.tile(x, y),
+      px = x * TILE,
+      py = y * TILE;
+    if (tile === 'void' || shaken.has(key(x, y))) continue;
+    // The temple and the Lab core are drawn as large depth-sorted objects.
+    if (game.arena === 'jungle' && Math.abs(x - centerX) <= 2 && Math.abs(y - centerY) <= 1)
+      continue;
+    const labCoreCell =
+      game.arena === 'lab' && Math.abs(x - centerX) <= 1 && Math.abs(y - centerY) <= 1;
+    if (tile === 'solid' && !labCoreCell && !themedBlock(c, px, py, game.arena, false, key(x, y)))
+      mineBlock(c, px, py, key(x, y));
+    if (tile === 'fragile' && !themedBlock(c, px, py, game.arena, true, key(x, y)))
+      mineCrate(c, px, py, key(x, y));
+  }
+}
+function drawTerrain() {
+  const shaken = terrainShaken();
+  const damagedIce = new Map(game.iceDamage ?? []);
+  floorContext.clearRect(-PAD, -PAD, VIEW_WIDTH, VIEW_HEIGHT);
+  floorContext.fillStyle = '#16191f';
+  floorContext.fillRect(-PAD, -PAD, VIEW_WIDTH, VIEW_HEIGHT);
+  for (let y = 0; y < HEIGHT; y++)
+    for (let x = 0; x < WIDTH; x++) drawFloorCell(x, y, shaken, damagedIce);
+  lavaHoles(floorContext, terrainHoles(), game.arena);
+  for (let y = 0; y < HEIGHT; y++) drawBlockRow(y, shaken);
+}
+// Small terrain changes (crates, gates, cracks, collapses and Lab warnings)
+// repaint only nearby cells, in the same order as a full redraw. Hole edges can
+// reach a neighbouring cell, so each changed cell repaints its 3x3 area.
+function repaintTerrainCells(cells) {
+  const shaken = terrainShaken();
+  const damagedIce = new Map(game.iceDamage ?? []);
+  const holes = terrainHoles();
+  for (const c of cells) {
+    const x = c % WIDTH,
+      y = Math.floor(c / WIDTH);
+    floorContext.save();
+    floorContext.beginPath();
+    floorContext.rect((x - 1) * TILE, (y - 1) * TILE, TILE * 3, TILE * 3);
+    floorContext.clip();
+    floorContext.fillStyle = '#16191f';
+    floorContext.fillRect((x - 1) * TILE, (y - 1) * TILE, TILE * 3, TILE * 3);
+    for (let ny = y - 2; ny <= y + 2; ny++)
+      for (let nx = x - 2; nx <= x + 2; nx++) drawFloorCell(nx, ny, shaken, damagedIce);
+    lavaHoles(floorContext, holes, game.arena);
+    floorContext.restore();
+  }
+  for (const y of new Set(cells.map(c => Math.floor(c / WIDTH)))) drawBlockRow(y, shaken);
+}
+// Everything a cached terrain cell depends on, keyed by cell index.
+function terrainSignature() {
+  const shaken = terrainShaken();
+  const ice = new Map(game.iceDamage ?? []);
+  const cells = [];
+  for (let y = 0; y < HEIGHT; y++)
+    for (let x = 0; x < WIDTH; x++) {
+      const c = key(x, y);
+      cells.push(`${game.tile(x, y)}:${ice.get(c) ?? 0}:${shaken.has(c) ? 1 : 0}`);
+    }
+  return cells;
+}
+export function terrainLayersForTest() {
+  return [terrain, ...blockRows.map(row => row.canvas)];
+}
+export function redrawTerrainForTest() {
+  drawTerrain();
+}
+let terrainCells = null;
+const IncrementalTerrainLimit = 12;
+function refreshTerrain() {
+  const warningKey = game.arena === 'lab' ? game.warnings.map(([c]) => c).join(',') : '';
+  const revision = `${game.terrainRevision}|${warningKey}`;
+  if (terrainArena === game && terrainRevision === revision) return;
+  const cells = terrainSignature();
+  const changed =
+    terrainArena === game && terrainCells
+      ? cells.flatMap((value, c) => (value === terrainCells[c] ? [] : [c]))
+      : null;
+  if (changed && changed.length <= IncrementalTerrainLimit) repaintTerrainCells(changed);
+  else drawTerrain();
+  terrainCells = cells;
+  terrainArena = game;
+  terrainRevision = revision;
+}
+function draw() {
+  const scene = [];
+  const at = (depth, paint) => scene.push({ depth, paint });
+  refreshTerrain();
+  if (game.arena === 'voncano') lavaSurface(ctx, VIEW_WIDTH, VIEW_HEIGHT, visualTime);
+  else arenaSurface(ctx, VIEW_WIDTH, VIEW_HEIGHT, visualTime, game.arena);
+  ctx.save();
+  ctx.translate(PAD, PAD);
+  drawIceberg(ctx, game);
+  ctx.restore();
+  ctx.drawImage(terrain, 0, 0);
+  ctx.save();
+  ctx.translate(PAD, PAD);
+  drawMechanisms(ctx, game, visualTime);
+
+  for (const [cell, trace] of cooling) {
+    const age = visualTime - trace.at;
+    if (age >= 3.2 || game.tile(cell % WIDTH, Math.floor(cell / WIDTH)) !== 'floor') {
+      cooling.delete(cell);
+      continue;
+    }
+    if (game.arena === 'lab' && !game.fire.has(cell))
+      electricTrail(
+        ctx,
+        (cell % WIDTH) * 60,
+        Math.floor(cell / WIDTH) * 60,
+        age,
+        trace.links,
+        visualTime,
+      );
+    else if (game.arena !== 'ice' && !game.fire.has(cell))
+      coolingStone(ctx, (cell % WIDTH) * 60, Math.floor(cell / WIDTH) * 60, age, trace.links);
+  }
+  for (const p of game.players) {
+    if (game.arena === 'lab' || p.alive || p.deathX < 0 || game.tile(p.deathX, p.deathY) !== 'void')
+      continue;
+    if (!floatingTools.has(p.id)) floatingTools.set(p.id, eliminations.get(p.id)?.at ?? visualTime);
+    floatingPickaxe(
+      ctx,
+      p.deathX * 60 + 30,
+      p.deathY * 60 + 35,
+      p.id,
+      colors[p.id],
+      visualTime,
+      visualTime - floatingTools.get(p.id),
+      game.arena,
+    );
+  }
+  for (const [c, at] of game.warnings) {
+    if (game.tile(c % WIDTH, Math.floor(c / WIDTH)) === 'void') continue;
+    const progress = Math.max(0, 1 - (at - game.time) / 2);
+    if (game.arena === 'lab') continue;
+    if (game.arena !== 'voncano')
+      themedHazard(
+        ctx,
+        (c % WIDTH) * 60,
+        Math.floor(c / WIDTH) * 60,
+        game.arena,
+        visualTime,
+        progress,
+      );
+    else floorCrack(ctx, (c % WIDTH) * 60, Math.floor(c / WIDTH) * 60, progress, game.arena);
+  }
+  for (let y = 0; y < HEIGHT; y++)
+    at(y * TILE + 30, () => ctx.drawImage(blockRows[y].canvas, -PAD, y * TILE - BLOCK_TOP));
+  if (game.arena === 'jungle') at(480, () => sacredTree(ctx, 7 * 60 + 30, 6 * 60 + 30));
+  if (game.arena === 'lab')
+    for (const [c, deadline] of game.warnings)
+      at(Math.floor(c / WIDTH) * TILE + 30, () =>
+        shakingLabTile(
+          ctx,
+          c,
+          Math.max(0, 1 - (deadline - game.time) / 2),
+          visualTime,
+          game,
+          reduceMotion(),
+        ),
+      );
+  drawWind(ctx, game, visualTime);
+  drawAvalanche(ctx, game, visualTime);
+  for (const [c, fall] of floorFalls) {
+    const age = visualTime - fall.at;
+    if (age >= (game.arena === 'lab' ? 2.2 : 0.95)) {
+      floorFalls.delete(c);
+      continue;
+    }
+    if (game.arena === 'lab') {
+      if (Math.abs((c % WIDTH) - 7) <= 1 && Math.abs(Math.floor(c / WIDTH) - 6) <= 1) continue;
+      const t = age / 2.2,
+        x = (c % WIDTH) * 60 + 30 - 450,
+        y = Math.floor(c / WIDTH) * 60 + 30 - 390;
+      const angle = Math.atan2(y, x) + t * (2.1 + t);
+      at(390 + Math.sin(angle) * Math.hypot(x, y) * (1 - t) ** 1.3, () =>
+        orbitTile(ctx, c, age, fall.material, game),
+      );
+      continue;
+    }
+    fallingStone(
+      ctx,
+      (c % WIDTH) * 60,
+      Math.floor(c / WIDTH) * 60,
+      c,
+      age,
+      fall.material,
+      game.arena,
+    );
+  }
+  if (game.arena === 'lab') {
+    for (const pair of game.portals ?? [])
+      for (const c of pair)
+        if (game.tile(c % WIDTH, Math.floor(c / WIDTH)) === 'floor') {
+          const warning = game.warnings.find(([n]) => n === c),
+            progress = warning ? Math.max(0, 1 - (warning[1] - game.time) / 2) : 0;
+          at(Math.floor(c / WIDTH) * TILE + 55, () => portalBlock(ctx, c, visualTime, true));
+          at(Math.floor(c / WIDTH) * TILE + 30, () => {
+            ctx.save();
+            if (!reduceMotion())
+              ctx.translate(
+                Math.sin(visualTime * 31 + c) * progress * 1.8,
+                -(Math.sin(visualTime * 24 + c) ** 2) * progress * 2,
+              );
+            portalBlock(ctx, c, visualTime);
+            ctx.restore();
+          });
+        }
+    at(450, () => labCore(ctx, game, visualTime));
+  }
+  for (const c of game.fire.keys())
+    at(Math.floor(c / WIDTH) * TILE + 30, () => {
+      if (game.arena === 'lab')
+        chemicalSmoke(
+          ctx,
+          (c % WIDTH) * 60,
+          Math.floor(c / WIDTH) * 60,
+          c,
+          visualTime,
+          visualTime - (fireBirths.get(c)?.at ?? visualTime),
+        );
+      else
+        flame(
+          ctx,
+          (c % WIDTH) * 60,
+          Math.floor(c / WIDTH) * 60,
+          c,
+          visualTime,
+          game.fire,
+          visualTime - (fireBirths.get(c)?.at ?? visualTime),
+          WIDTH,
+        );
+    });
+  for (const [cell, born] of crateBreaks) {
+    const age = visualTime - born;
+    if (age >= 0.55) {
+      crateBreaks.delete(cell);
+      continue;
+    }
+    at(Math.floor(cell / WIDTH) * TILE + 30, () =>
+      brokenCrate(
+        ctx,
+        (cell % WIDTH) * 60 + 30,
+        Math.floor(cell / WIDTH) * 60 + 30,
+        cell,
+        age,
+        game.arena,
+      ),
+    );
+  }
+  const liveBombs = new Set(game.bombs.map(b => b.id));
+  for (const id of bombBirths.keys())
+    if (!liveBombs.has(id)) {
+      bombBirths.delete(id);
+      bombMotion.delete(id);
+    }
+  for (const b of game.bombs) {
+    if (!bombBirths.has(b.id)) bombBirths.set(b.id, visualTime);
+    let bx = b.x,
+      by = b.y;
+    if (game.arena === 'lab') {
+      let pose = bombMotion.get(b.id);
+      if (!pose) {
+        pose = { x: b.x, y: b.y, fromX: b.x, fromY: b.y, at: visualTime };
+        bombMotion.set(b.id, pose);
+      }
+      if (pose.x !== b.x || pose.y !== b.y) {
+        const travel = Math.abs(pose.x - b.x) + Math.abs(pose.y - b.y);
+        pose.wrap = travel > 2 ? { from: pose.x, to: b.x, direction: b.x < pose.x ? 1 : -1 } : null;
+        pose.fromX = travel === 1 ? pose.x : b.x;
+        pose.fromY = travel === 1 ? pose.y : b.y;
+        pose.x = b.x;
+        pose.y = b.y;
+        pose.at = visualTime;
+      }
+      const age = visualTime - pose.at,
+        duration = Math.min(0.65, age + Math.max(0, b.at - game.time));
+      const t = duration > 0 ? Math.min(1, age / duration) : 1;
+      bx = pose.fromX + (pose.x - pose.fromX) * t;
+      by = pose.fromY + (pose.y - pose.fromY) * t;
+      if (pose.wrap && t < 1) {
+        const w = pose.wrap;
+        bx = t < 0.5 ? w.from + w.direction * 1.2 * t : w.to - w.direction * 1.2 * (1 - t);
+      }
+      at(by * TILE + 30, () =>
+        chemicalBomb(
+          ctx,
+          bx * 60 + 30,
+          by * 60 + 31,
+          colors[b.owner],
+          Math.max(0, b.at - game.time),
+          RULES.fuse,
+          visualTime - bombBirths.get(b.id),
+          visualTime,
+        ),
+      );
+    } else
+      at(by * TILE + 30, () =>
+        bomb(
+          ctx,
+          b.x * 60 + 30,
+          b.y * 60 + 31,
+          colors[b.owner],
+          Math.max(0, b.at - game.time),
+          RULES.fuse,
+          visualTime - bombBirths.get(b.id),
+          visualTime,
+        ),
+      );
+  }
+  const drawPlayers = [...game.players].sort(
+    (a, b) => a.y - b.y || Number(a.id === 0) - Number(b.id === 0) || a.id - b.id,
+  );
+  for (const p of drawPlayers) {
+    if (!p.alive) continue;
+    const alpha = running && !paused ? Math.min(1, accumulator / STEP) : 1;
+    let x = (p.previousX + (p.x - p.previousX) * alpha) * 60 + 30;
+    const y = (p.previousY + (p.y - p.previousY) * alpha) * 60 + 28;
+    let pose = poses.get(p.id);
+    if (!pose) {
+      pose = { faceX: 0, faceY: 1, leanX: 0, leanY: 0, pace: 0, phase: 0 };
+      poses.set(p.id, pose);
+    }
+    if (game.arena === 'lab') {
+      const onBelt =
+        game.conveyors.some(([cell]) => cell === key(Math.round(p.x), Math.round(p.y))) &&
+        Math.abs(p.y - Math.round(p.y)) < 0.05;
+      if (!onBelt) delete pose.pushAt;
+      const jump = Math.abs(p.x - (pose.groundX ?? p.x));
+      if (onBelt && jump > 0.35 && jump < 2 && Math.abs(p.y - (pose.groundY ?? p.y)) < 0.01) {
+        pose.pushFrom = pose.drawX ?? x;
+        pose.pushAt = visualTime;
+      }
+      if (pose.pushAt !== undefined) {
+        const t = Math.min(1, (visualTime - pose.pushAt) / 0.65);
+        x = pose.pushFrom + (x - pose.pushFrom) * t;
+        if (t === 1) delete pose.pushAt;
+      }
+      if (onBelt && jump > 2 && Math.abs(p.y - (pose.groundY ?? p.y)) < 0.01) {
+        pose.portal = {
+          from: pose.groundX,
+          to: p.x,
+          direction: p.x < pose.groundX ? 1 : -1,
+          at: visualTime,
+        };
+        delete pose.pushAt;
+      }
+      if (pose.portal) {
+        const t = Math.min(1, (visualTime - pose.portal.at) / 0.4),
+          w = pose.portal;
+        const gx = t < 0.5 ? w.from + w.direction * 1.2 * t : w.to - w.direction * 1.2 * (1 - t);
+        x = gx * 60 + 30;
+        if (t === 1) delete pose.portal;
+      }
+      pose.groundX = p.x;
+      pose.groundY = p.y;
+      pose.drawX = x;
+    }
+    const dx = p.x - p.previousX,
+      dy = p.y - p.previousY;
+    const moving = running && Math.abs(dx) + Math.abs(dy) > 0.0001;
+    if (moving) {
+      pose.faceX = Math.sign(dx);
+      pose.faceY = Math.sign(dy);
+    }
+    const smoothing = Math.min(1, animationDelta * 14);
+    pose.pace += ((moving ? 1 : 0) - pose.pace) * smoothing;
+    pose.leanX += ((moving ? pose.faceX : 0) - pose.leanX) * smoothing;
+    pose.leanY += ((moving ? pose.faceY : 0) - pose.leanY) * smoothing;
+    pose.phase += (animationDelta * 18 * pose.pace * p.speed) / 6.25;
+    const partyAge = visualTime - celebrationAt;
+    pose.happy =
+      !!game.result &&
+      game.result.winner !== null &&
+      game.players[game.result.winner].team === p.team;
+    pose.jump =
+      pose.happy && !reduceMotion() && partyAge < 1.35
+        ? Math.sin(((partyAge % 0.45) / 0.45) * Math.PI) * 12
+        : 0;
+    if (pose.happy) {
+      pose.faceX = 0;
+      pose.faceY = 1;
+      pose.leanX = 0;
+      pose.pace = 0;
+    }
+    const inTemple = game.arena === 'jungle' && Math.abs(p.x - 7) < 1.5 && Math.abs(p.y - 6) < 1.5;
+    if (inTemple) continue;
+    at(y + 2, () => {
+      ctx.save();
+      explorer(ctx, x, y, p.id, colors[p.id], visualTime, pose, false, game.arena);
+      if (p.frozen) iceShell(ctx, x, y, p.breakIce / 1.2);
+      else if (game.arena === 'ice') freezingFrost(ctx, x, y, p.stillFor, visualTime);
+      ctx.restore();
+      if (p.id === humanId) {
+        ctx.fillStyle = '#c3f8ea';
+        ctx.beginPath();
+        ctx.moveTo(x, y - 27 - pose.jump);
+        ctx.lineTo(x - 4, y - 34 - pose.jump);
+        ctx.lineTo(x + 4, y - 34 - pose.jump);
+        ctx.fill();
+      }
+    });
+  }
+  if (
+    game.gemTrial &&
+    game.gemCell >= 0 &&
+    game.tile(game.gemCell % WIDTH, Math.floor(game.gemCell / WIDTH)) === 'floor'
+  ) {
+    const x = (game.gemCell % WIDTH) * 60 + 30,
+      y = Math.floor(game.gemCell / WIDTH) * 60 + 24 + Math.sin(visualTime * 3) * 3;
+    at(Math.floor(game.gemCell / WIDTH) * 60 + 30, () => {
+      ctx.fillStyle = '#86f5c7';
+      ctx.strokeStyle = '#e0ffdf';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 15);
+      ctx.lineTo(x + 12, y);
+      ctx.lineTo(x, y + 15);
+      ctx.lineTo(x - 12, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    });
+  }
+  for (const item of game.pickups) {
+    if (game.fire.has(key(item.x, item.y))) continue;
+    const x = item.x * 60 + 30,
+      y = item.y * 60 + 30;
+    at(y, () => {
+      rect(x - 15, y - 15, 30, 30, 7, '#e8e3b7');
+      powerIcon(item.kind, x, y);
+    });
+  }
+  paintScene(scene);
+  // A quick squash-and-pop, with a fading ring and colored sparks.
+  for (const [id, e] of eliminations) {
+    const age = visualTime - e.at;
+    if (game.arena === 'jungle' && Math.abs(e.x - 7) < 1.5 && Math.abs(e.y - 6) < 1.5) continue;
+    if (e.buried) {
+      if (age > 0.8) eliminations.delete(id);
+      continue;
+    }
+    const flight = !e.fall && e.blastX >= 0 && !reduceMotion();
+    let t = age / (e.fall ? 1.05 : flight ? 1.35 : 0.6);
+    if (t >= 1) {
+      eliminations.delete(id);
+      continue;
+    }
+    let x = e.x * 60 + 30,
+      y = e.y * 60 + 28;
+    if (flight) {
+      let dx = e.x - e.blastX,
+        dy = e.y - e.blastY;
+      if (Math.hypot(dx, dy) < 0.01) {
+        dx = id % 2 ? 1 : -1;
+        dy = -0.4;
+      }
+      const length = Math.hypot(dx, dy),
+        progress = Math.min(1, age);
+      x += (dx / length) * 150 * (1 - (1 - progress) ** 2);
+      y += (dy / length) * 150 * (1 - (1 - progress) ** 2) - Math.sin(progress * Math.PI) * 55;
+      if (age < 1) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(progress * Math.PI * 3 * Math.sign(dx || 1));
+        explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
+        ctx.restore();
+        continue;
+      }
+    }
+    const pop = flight ? (age - 1) / 0.35 : t;
+    if (e.fall && game.arena === 'lab') {
+      const phase = Math.min(1, age / 1.05),
+        cx = (WIDTH / 2) * 60,
+        cy = (HEIGHT / 2) * 60;
+      const angle = Math.atan2(y - cy, x - cx) + phase * 2.7,
+        dist = Math.hypot(x - cx, y - cy) * (1 - phase);
+      ctx.save();
+      ctx.translate(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist);
+      ctx.rotate(phase * 4);
+      ctx.scale(1 - phase * 0.95, 1 - phase * 0.95);
+      ctx.globalAlpha = 1 - phase;
+      explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
+      ctx.restore();
+      continue;
+    }
+    if (e.fall) {
+      const sink = Math.min(1, age / 0.65),
+        px = e.deathX * 60,
+        py = e.deathY * 60;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(px + 7, py + 8, 46, 46, 12);
+      ctx.clip();
+      if (sink < 1) {
+        ctx.save();
+        ctx.globalAlpha = 1 - Math.max(0, (sink - 0.55) / 0.45);
+        ctx.translate(x + (px + 30 - x) * sink, y + sink * 24);
+        ctx.rotate(sink * 0.3);
+        ctx.scale(1 - sink * 0.65, 1 - sink * 0.65);
+        explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
+        ctx.restore();
+      }
+      if (game.arena === 'voncano') lavaSplash(ctx, px + 30, py + 43, age - 0.4, 1);
+      ctx.restore();
+      continue;
+    }
+    t = pop;
+    ctx.save();
+    ctx.globalAlpha = 1 - pop;
+    ctx.strokeStyle = colors[id];
+    ctx.lineWidth = 3 * (1 - t);
+    ctx.beginPath();
+    ctx.arc(x, y, 10 + t * 28, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4,
+        r = 12 + t * 32;
+      ctx.fillStyle = i % 2 ? colors[id] : '#fff0bc';
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r - t * 8, 3 * (1 - t) + 1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (t < 0.5) {
+      ctx.translate(x, y - 18 * Math.sin(t * Math.PI));
+      ctx.rotate(t * 3);
+      const scale = 1 - t * 2;
+      ctx.scale(scale, scale);
+      explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
+    }
+    ctx.restore();
+  }
+  // Persistent markers stay readable above fire and snow, below the temple roof.
+  for (const p of game.players)
+    if (!p.alive && p.deathX >= 0 && game.tile(p.deathX, p.deathY) !== 'void') {
+      if (game.arena === 'jungle' && Math.abs(p.deathX - 7) < 1.5 && Math.abs(p.deathY - 6) < 1.5)
+        continue;
+      if (game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard') {
+        skiMarker(ctx, p.deathX * 60 + 30, p.deathY * 60 + 30, colors[p.id], visualTime);
+        continue;
+      }
+      const x = p.deathX * 60 + 30,
+        y = p.deathY * 60 + 30;
+      ctx.lineCap = 'round';
+      for (const [width, color] of [
+        [6, '#10232cbb'],
+        [3, colors[p.id]],
+      ]) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x - 7, y - 7);
+        ctx.lineTo(x + 7, y + 7);
+        ctx.moveTo(x + 7, y - 7);
+        ctx.lineTo(x - 7, y + 7);
+        ctx.stroke();
+      }
+    }
+  if (game.arena === 'jungle') drawSwarm(ctx, game, visualTime);
+  ctx.restore();
+}
+function updateHud() {
+  setText('pauseLabel', paused ? 'Resume' : 'Pause');
+  el('pauseMenu').hidden = !(paused && running);
+  el('pause').setAttribute('aria-label', paused ? 'Resume game' : 'Pause game');
+  const arenaInfo = ARENAS.find(a => a.id === game.arena);
+  setText('round', `${arenaInfo.name} · ${layoutNames[game.layout]} · ${game.round} / 7`);
+  el('hazardAlert').querySelector('strong').textContent = arenaInfo.hazard;
+  const from =
+    game.wind?.[0] > 0
+      ? 'WEST'
+      : game.wind?.[0] < 0
+        ? 'EAST'
+        : game.wind?.[1] > 0
+          ? 'NORTH'
+          : 'SOUTH';
+  el('hazardAlert').querySelector('span').textContent =
+    game.arena === 'ice'
+      ? `Avalanche approaching from the ${from.toLowerCase()}!`
+      : arenaInfo.message;
+
+  const collapse = game.time >= RULES.hazardStart;
+  const duration = collapse ? RULES.roundLimit - RULES.hazardStart : RULES.hazardStart;
+  const remaining = Math.max(
+    0,
+    Math.ceil((collapse ? RULES.roundLimit : RULES.hazardStart) - game.time),
+  );
+  setText(
+    'timer',
+    `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(
+      2,
+      '0',
+    )}`,
+  );
+  setText(
+    'timerPhase',
+    collapse && game.arena === 'ice'
+      ? `SNOW FROM ${from}`
+      : collapse
+        ? 'SAFE TIME LEFT'
+        : 'UNTIL HAZARD',
+  );
+  el('clock').classList.toggle('danger', collapse);
+  el('clock').classList.toggle('urgent', remaining <= 10);
+  el('clock').style.setProperty('--remaining', `${(remaining / duration) * 100}%`);
+  const hazardAge = visualTime - hazardAt;
+  el('hazardAlert').hidden =
+    !((game.arena === 'ice' && game.time >= 95 && game.time < 100) || hazardAge < 3) ||
+    !!game.result;
+  const quake =
+    game.arena === 'voncano' && hazardAge < 0.85 && !game.result ? 1 - hazardAge / 0.85 : 0;
+  const reducedMotion = reduceMotion();
+  canvas.style.transform = '';
+  canvas.parentElement.style.transform =
+    quake && !reducedMotion
+      ? `translate(${Math.sin(hazardAge * 91) * quake * 4}px,${
+          Math.sin(hazardAge * 73) * quake * 3
+        }px)`
+      : '';
+  const signature = game.players.map(p => Number(p.alive)).join('') + ':' + game.scores.join(',');
+  if (signature !== playersSignature) {
+    el('players').innerHTML = game.players
+      .filter(p => p.active)
+      .map(
+        p =>
+          `<div class="player ${p.alive ? '' : 'is-out'}" style="--color:${colors[p.id]}"><span class="player-name">${escapeText(names[p.id])}${game.teamMode ? ` · ${p.team === 0 ? 'Mint' : 'Amber'}` : ''}${p.alive ? '' : ' · out'}</span><span class="round-pips" aria-label="${game.scores[p.id]} of 3 round wins">${[0, 1, 2].map(i => `<i class="${i < game.scores[p.id] ? 'earned' : ''}"></i>`).join('')}</span><span class="score-count">${game.scores[p.id]} / 3</span></div>`,
+      )
+      .join('');
+    playersSignature = signature;
+  }
+  const you = game.players[humanId];
+  const active = game.bombs.filter(b => b.owner === humanId).length;
+  setText('speedLevel', 'LV ' + (1 + Math.ceil(Math.max(0, you.speed - 6.25) - 1e-9)));
+  setText('speedValue', Math.round((you.speed / 6.25) * 100) + '%');
+  setText('blastLevel', 'LV ' + (you.range - 2));
+  setText('blastValue', you.range + ' tiles');
+  setText('bombLevel', 'LV ' + you.capacity);
+  setText('bombValue', you.capacity - active + ' / ' + you.capacity);
+  el('touchBomb').disabled = !running || paused || !you.alive || active >= you.capacity;
+}
+export function renderFrame(now) {
+  const delta = Math.max(0, Math.min(0.1, (now - last) / 1000 || 0));
+  last = now;
+  animationDelta = paused ? 0 : delta;
+  if (!paused) visualTime += delta;
+  if (revealAt && visualTime >= revealAt) {
+    el('overlay').hidden = false;
+    revealAt = 0;
+  }
+  if (running && (!paused || remoteClient)) {
+    accumulator += delta;
+    const steps = Math.floor((accumulator + 1e-10) / STEP);
+    if (steps > 0) {
+      update(steps * STEP);
+      accumulator = Math.max(0, accumulator - steps * STEP);
+    }
+  } else accumulator = 0;
+  if (game) {
+    draw();
+    updateHud();
+  }
+}
+function frame(now) {
+  renderFrame(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+showMainMenu();
+document.querySelectorAll('[data-arena]').forEach(b => {
+  b.querySelector('.arena-preview').innerHTML = arenaIcon(ARENAS[Number(b.dataset.arena)].id);
+});
+for (const id of ['next', 'hostPlay', 'multiplayer', 'lanPlay']) el(id).disabled = false;
+const finishOpening = () => {
+  el('opening').hidden = true;
+  document.body.dataset.ready = 'true';
+};
+el('skipOpening').onclick = finishOpening;
+setTimeout(finishOpening, reduceMotion() ? 250 : 1100);
+if (new URLSearchParams(location.search).has('connect')) {
+  el('lanPlay').click();
+  history.replaceState(null, '', location.pathname);
+}

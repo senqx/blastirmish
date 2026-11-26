@@ -1,0 +1,16 @@
+# Build outputs (recreate with CMake and scripts/build_app.py)
+/build-*/
+/dist/
+
+# Local checkpoint archives; Git history replaces them
+/checkpoints/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors and OS files
+.DS_Store
+*.swp
+.vscode/
+.idea/

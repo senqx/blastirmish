@@ -1,0 +1,153 @@
+import { connectBrowser } from './cdp.mjs';
+const b = await connectBrowser('http://127.0.0.1:18801', 'build-browser/menu');
+try {
+  await b.send('Page.enable');
+  await b.send('Runtime.enable');
+  await b.send('Network.enable');
+  await b.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await b.send('Page.navigate', { url: 'about:blank' });
+  await b.delay(200);
+  b.errors.length = 0;
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 1200,
+    height: 900,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
+  await b.send('Page.navigate', { url: 'http://127.0.0.1:18810' });
+  await b.wait("document.body?.dataset.ready==='true'");
+  await b.js(
+    "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.info=()=>fetch('/api/info').then(r=>r.json());})()",
+  );
+  await b.assert(
+    "document.querySelector('#opening').hidden && !document.querySelector('#homePanel').hidden && !document.querySelector('#playMenu').hidden",
+    'Logo opening finishes at the main menu',
+  );
+  await b.assert(
+    "(()=>{const button=document.querySelector('#playMenu'),r=button.getBoundingClientRect();return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));})()",
+    'Foreground Play button is visible and receives pointer input',
+  );
+  await b.assert(
+    "getComputedStyle(document.querySelector('.stage')).visibility==='hidden' && getComputedStyle(document.querySelector('.menu-backdrop')).display!=='none'",
+    'Menu has its own animated background and no arena',
+  );
+  await b.screenshot('main-menu.png');
+  await b.js("document.querySelector('#menuSettings').click()");
+  await b.assert(
+    "!document.querySelector('#menuSettingsPanel').hidden",
+    'Settings opens from the main menu',
+  );
+  await b.js("document.querySelector('#menuReduceMotion').click()");
+  await b.assert(
+    "document.querySelector('#menuReduceMotion').checked===document.querySelector('#reduceMotion').checked",
+    'Main and pause settings share the motion preference',
+  );
+  await b.js(
+    "document.querySelector('#flowBack').click();document.querySelector('#playMenu').click()",
+  );
+  await b.assert(
+    "!document.querySelector('#playPanel').hidden && !document.querySelector('#hostPlay').disabled",
+    'Play opens a separate scene with three routes',
+  );
+  await b.screenshot('play-options.png');
+  await b.js(
+    "(()=>{const original=window.fetch;window.fetch=async(...args)=>{if(args[0]==='/api/info')await new Promise(r=>setTimeout(r,250));return original(...args);};window.restoreFetch=()=>window.fetch=original;document.querySelector('#hostPlay').click();document.querySelector('#nickname').value='Cancelled';document.querySelector('#nicknameForm').requestSubmit();document.querySelector('#flowBack').click();})()",
+  );
+  await b.delay(500);
+  await b.assert(
+    "!document.querySelector('#playPanel').hidden && document.querySelector('#lobbyPanel').hidden",
+    'Back cancels a pending host entry without reopening the lobby',
+  );
+  await b.js('restoreFetch()');
+  await b.js(
+    "document.querySelector('#hostPlay').click();document.querySelector('#nickname').value='Explorer';document.querySelector('#nicknameForm').requestSubmit()",
+  );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.assert(
+    "document.querySelectorAll('.lobby-slot.occupied').length===1",
+    'Host creates a lobby with three empty slots',
+  );
+  await b.assert(
+    '(async()=>!(await info()).engineRunning)()',
+    'Creating a host lobby does not start a native game engine',
+  );
+  await b.js("document.querySelector('#botPlus').click()");
+  await b.wait("!document.querySelector('#chooseMap').disabled");
+  await b.js(
+    "document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click()",
+  );
+  await b.wait(
+    "readState()?.players.filter(p=>p.active).length===2 && !document.body.classList.contains('in-menu')",
+  );
+  await b.assert(
+    '(async()=>!(await info()).engineRunning)()',
+    'Host plus bots starts offline without a native multiplayer engine',
+  );
+  await b.js(
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click();document.querySelector('#nickname').value='Solo';document.querySelector('#nicknameForm').requestSubmit()",
+  );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.assert(
+    "document.querySelectorAll('.lobby-slot.occupied').length===4 && document.querySelector('#botCount').textContent==='3'",
+    'Play vs bots creates an offline lineup automatically',
+  );
+  await b.js(
+    "document.querySelector('[data-mode=teams]').click();document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click()",
+  );
+  await b.wait("readState()?.teamMode===true && !document.body.classList.contains('in-menu')");
+  await b.assert(
+    '(async()=>!(await info()).engineRunning)()',
+    'Offline team battle also stays offline',
+  );
+  await b.js(
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#connectPlay').click()",
+  );
+  await b.wait("!document.querySelector('#refreshServers').disabled");
+  await b.assert(
+    "document.querySelector('#serverList').children.length===0",
+    'LAN search handles no open lobbies',
+  );
+  await b.js(
+    "(async()=>{window.peer=await fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname:'Nearby host'})}).then(r=>r.json());document.querySelector('#refreshServers').click();})()",
+  );
+  await b.wait("document.querySelector('#serverList').children.length===1");
+  await b.assert(
+    "document.querySelector('#serverList').textContent.includes('Nearby host')",
+    'LAN discovery lists a real advertised lobby',
+  );
+  await b.screenshot('discovery.png');
+  await b.js(
+    "document.querySelector('#serverList button').click();document.querySelector('#nickname').value='Guest';document.querySelector('#nicknameForm').requestSubmit()",
+  );
+  await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
+  await b.assert(
+    "document.querySelector('#chooseMap').disabled",
+    'Connecting joins as a guest and waits for the leader',
+  );
+  await b.js(
+    "document.querySelector('#flowBack').click();(async()=>fetch('/api/leave',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+peer.token},body:'{}'}))()",
+  );
+  await b.delay(400);
+  await b.js("document.querySelector('#flowBack').click()");
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await b.screenshot('phone-main-menu.png');
+  await b.assert(
+    "document.documentElement.scrollWidth<=390 && document.querySelector('#playMenu').getBoundingClientRect().height>=60",
+    'Phone main menu fits with large touch targets',
+  );
+  await b.js("document.querySelector('#playMenu').click()");
+  await b.screenshot('phone-play-options.png');
+  await b.assert(
+    "document.querySelector('#botPlay').getBoundingClientRect().bottom<844",
+    'All three play routes fit on a phone',
+  );
+  if (b.errors.length) throw Error(b.errors.join('\n'));
+  console.log('Main menu, offline play and LAN discovery checks passed');
+} finally {
+  b.close();
+}

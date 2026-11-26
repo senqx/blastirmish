@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#141b23" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Blastirmish</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icon.svg" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body class="in-menu">
+    <div id="opening" class="opening" aria-label="Blastirmish">
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <circle cx="37" cy="46" r="24" fill="#6de0bd" />
+        <path
+          d="M42 22q0-15 17-13M57 3l3 10 10-3"
+          fill="none"
+          stroke="#ffd18d"
+          stroke-width="5"
+          stroke-linecap="round"
+        /></svg
+      ><strong>BLASTIRMISH</strong><button id="skipOpening">Skip intro</button>
+    </div>
+    <div class="menu-backdrop" aria-hidden="true">
+      <div class="ambient-burst burst-a"></div>
+      <div class="ambient-burst burst-b"></div>
+      <div class="ambient-burst burst-c"></div>
+      <svg class="ambient-toy toy-a" viewBox="0 0 80 90">
+        <rect x="14" y="16" width="52" height="56" rx="22" fill="#68cfb7" />
+        <rect x="24" y="39" width="32" height="24" rx="10" fill="#cda27f" />
+        <path d="M30 48h4m12 0h4" stroke="#19313e" stroke-width="5" />
+        <rect x="33" y="11" width="17" height="15" rx="5" fill="#ffe4a0" /></svg
+      ><svg class="ambient-toy toy-b" viewBox="0 0 80 90">
+        <rect x="14" y="16" width="52" height="56" rx="22" fill="#d6a363" />
+        <rect x="24" y="39" width="32" height="24" rx="10" fill="#cda27f" />
+        <path d="M30 48h4m12 0h4" stroke="#19313e" stroke-width="5" />
+        <rect x="33" y="11" width="17" height="15" rx="5" fill="#ffe4a0" /></svg
+      ><span class="ambient-bomb"></span>
+    </div>
+    <main class="game-shell">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M7 26 23 7M5 11Q17 1 28 14M6 12 11 7M23 9 27 14" /></svg
+          ><span>BLASTIRMISH<small>VONCANO</small></span>
+        </div>
+        <div class="round-info">
+          <span id="round"></span>
+          <div id="clock" class="clock">
+            <svg class="alarm-icon" viewBox="0 0 40 40" aria-hidden="true">
+              <path
+                d="M7 12Q1 5 9 3L16 7M24 7 31 3Q39 5 33 12"
+                fill="#edb36c"
+                stroke="#322b27"
+                stroke-width="2"
+              />
+              <circle cx="20" cy="22" r="13" fill="#ffe0a0" stroke="#b87946" stroke-width="3" />
+              <path
+                d="M20 14v9l6 3M10 33l-3 4M30 33l3 4"
+                fill="none"
+                stroke="#4a3c33"
+                stroke-width="3"
+                stroke-linecap="round"
+              /></svg
+            ><small id="timerPhase">UNTIL COLLAPSE</small><strong id="timer">01:40</strong>
+          </div>
+        </div>
+        <button id="pause" class="menu-button" aria-label="Pause game">
+          <svg class="pause-icon" viewBox="0 0 32 32" aria-hidden="true">
+            <rect x="8" y="6" width="6" height="20" rx="3" />
+            <rect x="18" y="6" width="6" height="20" rx="3" /></svg
+          ><span id="pauseLabel">Pause</span>
+        </button>
+      </header>
+      <section id="players" class="scoreboard" aria-label="Round victories"></section>
+      <section class="stage" aria-label="Game arena">
+        <div class="board-frame">
+          <svg
+            class="volcano-backdrop"
+            viewBox="0 0 1020 960"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <g transform="scale(1 1.0666667)">
+              <defs>
+                <clipPath id="crater-lake" clipPathUnits="objectBoundingBox">
+                  <path
+                    d="M.10 .02 Q.50 -.01 .90 .02 Q.98 .035 .98 .14 L.98 .86 Q.98 .96 .90 .98 Q.50 1.01 .10 .98 Q.02 .96 .02 .86 L.02 .14 Q.02 .035 .10 .02Z"
+                  />
+                </clipPath>
+                <linearGradient id="crater-rock" x2="0" y2="1">
+                  <stop stop-color="#4b4541" />
+                  <stop offset="1" stop-color="#202a2c" />
+                </linearGradient>
+              </defs>
+              <g class="volcano-flanks" stroke-linejoin="round">
+                <path
+                  fill="#121d23"
+                  d="M32 790 191 889 439 869 660 888 878 872 1004 756 976 836 863 933 667 949 440 933 196 951 54 850Z"
+                />
+                <path
+                  fill="#2d3536"
+                  d="M32 790 191 889 439 869 660 888 878 872 863 920 667 935 440 918 196 935 54 840Z"
+                />
+                <path
+                  fill="#1d282d"
+                  d="M978 105 1013 294 989 531 1004 756 976 836 976 560 995 314Z"
+                />
+                <g fill="none" stroke="#142126" stroke-width="8">
+                  <path
+                    d="M191 889 203 932M439 869 451 916M660 888 670 935M878 872 863 920M989 531 978 558"
+                  />
+                </g>
+                <path
+                  fill="none"
+                  stroke="#6b4834"
+                  stroke-width="4"
+                  d="M235 893 255 911 247 928M719 888 733 909 725 933"
+                />
+              </g>
+              <path
+                fill="#303637"
+                d="M54 99 167 31 369 14 591 25 837 21 978 105 1013 294 989 531 1004 756 878 872 660 888 439 869 191 889 32 790 12 579 31 336Z"
+              />
+              <path
+                fill="url(#crater-rock)"
+                d="M66 94 187 47 375 36 606 45 831 43 960 120 989 307 964 553 975 741 856 846 653 865 432 844 198 863 58 766 36 575 53 339Z"
+              />
+              <g fill="none" stroke-linecap="round">
+                <path
+                  stroke="#17242a"
+                  stroke-width="14"
+                  d="M186 50 216 113M370 36 394 112M829 44 796 120M975 314 913 345M972 554 913 574M849 850 794 777M441 850 463 790M62 755 131 695M48 340 116 369"
+                />
+                <path
+                  stroke="#a84e2c"
+                  stroke-width="10"
+                  d="M71 621 96 658 67 712 96 758 125 776M921 130 947 178 935 213M239 851 275 831 308 842"
+                />
+                <path
+                  stroke="#ed8b3f"
+                  stroke-width="3"
+                  d="M71 621 96 658 67 712 96 758 125 776M921 130 947 178 935 213M239 851 275 831 308 842"
+                />
+              </g>
+              <g fill="#6d6151">
+                <path
+                  d="m108 115 28-21 33 7-15 26zM840 78l37 6 14 28-36-2zM942 667l20 25-5 33-26-19zM346 862l26-25 41 8-17 18z"
+                />
+              </g>
+              <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path
+                  stroke="#242d2e"
+                  stroke-width="9"
+                  d="M274 44 261 72 277 104M607 47 626 68 611 108M92 177 114 194 96 231M958 396 939 426 958 454M689 857 707 833 692 804M160 820 166 794 143 781"
+                />
+                <path
+                  stroke="#9b4b2d"
+                  stroke-width="8"
+                  d="M271 44 276 64 259 77 266 102M607 48 622 65 612 88 629 107M969 460 949 480 960 505 943 533M483 851 510 831 523 851M89 271 107 289 91 319"
+                />
+                <path
+                  stroke="#ef9c48"
+                  stroke-width="2.5"
+                  d="M271 44 276 64 259 77 266 102M607 48 622 65 612 88 629 107M969 460 949 480 960 505 943 533M483 851 510 831 523 851M89 271 107 289 91 319M276 64 295 73M960 505 977 514M107 289 125 283"
+                />
+                <path
+                  stroke="#8d7860"
+                  stroke-width="3"
+                  opacity=".6"
+                  d="M206 55 234 58M474 49 527 52M721 53 754 57M72 443 82 474M950 611 958 638M778 837 812 824M301 849 335 839M104 768 129 788"
+                />
+              </g>
+              <g fill="#4f4c45" stroke="#766a56" stroke-width="2">
+                <path
+                  d="m176 68 15-8 12 11-6 15-19-2zM563 64l18-4 11 14-17 9-15-9zM888 782l17-14 17 6-4 17-20 7zM85 551l14-7 12 13-9 16-18-6zM548 846l16-14 18 3 5 14-20 13z"
+                />
+              </g>
+              <g fill="#d5a063" opacity=".65">
+                <circle cx="321" cy="59" r="3" />
+                <circle cx="338" cy="66" r="2" />
+                <circle cx="891" cy="91" r="3" />
+                <circle cx="927" cy="573" r="2" />
+                <circle cx="920" cy="589" r="3" />
+                <circle cx="389" cy="835" r="2" />
+                <circle cx="397" cy="846" r="3" />
+              </g>
+            </g></svg
+          ><svg
+            class="crater-underlay"
+            viewBox="0 0 1020 900"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M102 18 Q510 -9 918 18 Q999.6 31.5 999.6 126 L999.6 774 Q999.6 864 918 882 Q510 909 102 882 Q20.4 864 20.4 774 L20.4 126 Q20.4 31.5 102 18Z"
+              fill="none"
+              stroke="#253532"
+              stroke-width="24"
+            /></svg
+          ><canvas
+            id="board"
+            width="1020"
+            height="900"
+            tabindex="0"
+            aria-label="Four-player mining arena. WASD or arrow keys to move. Space to place a bomb."
+          ></canvas
+          ><svg
+            class="crater-lip"
+            viewBox="0 0 1020 900"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="crater-inner-back" x1="0" y1="0" x2="0" y2="1">
+                <stop stop-color="#52605c" />
+                <stop offset=".45" stop-color="#354443" />
+                <stop offset="1" stop-color="#1b2b2e" />
+              </linearGradient>
+              <linearGradient id="crater-inner-left" x1="0" x2="1">
+                <stop stop-color="#253637" />
+                <stop offset="1" stop-color="#15262b" />
+              </linearGradient>
+            </defs>
+            <defs>
+              <linearGradient
+                id="inner-side-shadow"
+                gradientUnits="userSpaceOnUse"
+                x1="20"
+                y1="0"
+                x2="50"
+                y2="0"
+              >
+                <stop stop-color="#7c8870" stop-opacity=".28" />
+                <stop offset=".45" stop-color="#253734" stop-opacity=".08" />
+                <stop offset="1" stop-color="#071b20" stop-opacity=".85" />
+              </linearGradient>
+              <linearGradient
+                id="inner-east-shadow"
+                gradientUnits="userSpaceOnUse"
+                x1="1000"
+                y1="0"
+                x2="979"
+                y2="0"
+              >
+                <stop stop-color="#637565" stop-opacity=".16" />
+                <stop offset="1" stop-color="#06181e" stop-opacity=".85" />
+              </linearGradient>
+              <linearGradient
+                id="inner-back-shadow"
+                gradientUnits="userSpaceOnUse"
+                x1="0"
+                y1="10"
+                x2="0"
+                y2="75"
+              >
+                <stop stop-color="#a0a387" stop-opacity=".12" />
+                <stop offset=".4" stop-color="#172a28" stop-opacity="0" />
+                <stop offset="1" stop-color="#0b2024" stop-opacity=".5" />
+              </linearGradient>
+              <clipPath id="inner-rock-mask">
+                <path
+                  clip-rule="evenodd"
+                  d="M102 18 Q510 -9 918 18 Q999.6 31.5 999.6 126 L999.6 774 Q999.6 864 918 882 Q510 909 102 882 Q20.4 864 20.4 774 L20.4 126 Q20.4 31.5 102 18Z M113 65 L154 60 190 63 224 54 273 58 309 51 356 55 397 49 450 54 486 48 535 53 578 48 619 55 664 51 704 58 749 53 791 62 837 57 875 65 908 65 Q953 75 969 106 L981 122 986 145 L981 218 986 271 979 315 985 361 981 426 987 474 981 533 986 591 981 652 986 709 986 755 Q986 857 918 882 Q510 909 102 882 Q47 857 47 755 L43 708 48 653 42 600 48 552 43 498 49 449 43 395 48 346 42 295 47 240 43 195 47 145 L55 119 Q67 80 113 65Z"
+                />
+              </clipPath>
+            </defs>
+            <g class="crater-inner-walls" clip-path="url(#inner-rock-mask)">
+              <path
+                fill="#253532"
+                fill-rule="evenodd"
+                d="M102 18 Q510 -9 918 18 Q999.6 31.5 999.6 126 L999.6 774 Q999.6 864 918 882 Q510 909 102 882 Q20.4 864 20.4 774 L20.4 126 Q20.4 31.5 102 18Z M113 65 L154 60 190 63 224 54 273 58 309 51 356 55 397 49 450 54 486 48 535 53 578 48 619 55 664 51 704 58 749 53 791 62 837 57 875 65 908 65 Q953 75 969 106 L981 122 986 145 L981 218 986 271 979 315 985 361 981 426 987 474 981 533 986 591 981 652 986 709 986 755 Q986 857 918 882 Q510 909 102 882 Q47 857 47 755 L43 708 48 653 42 600 48 552 43 498 49 449 43 395 48 346 42 295 47 240 43 195 47 145 L55 119 Q67 80 113 65Z"
+              />
+              <path fill="url(#crater-inner-back)" d="M0 0H1020V146H0Z" />
+              <path fill="#52605a" d="M92 18 187 15 168 35 121 41 89 79 54 118 31 102 54 51Z" />
+              <path fill="#3b4946" d="M187 15 293 8 273 36 223 48 190 66 168 35Z" />
+              <path fill="#5a645a" d="M293 8 398 6 370 27 327 35 309 55 273 36Z" />
+              <path fill="#384744" d="M398 6 485 4 466 32 450 59 409 41 370 27Z" />
+              <path fill="#526057" d="M485 4 602 7 578 28 531 34 486 53 466 32Z" />
+              <path fill="#3b4946" d="M602 7 691 11 664 38 619 61 578 28Z" />
+              <path fill="#546158" d="M691 11 789 13 749 36 704 63 664 38Z" />
+              <path fill="#394844" d="M789 13 872 15 852 38 791 67 749 36Z" />
+              <path fill="#4f5d54" d="M872 15 957 30 977 71 957 88 908 71 852 38Z" />
+              <path
+                fill="#344440"
+                d="M26 143 53 116 43 191 27 221 38 270 53 298 27 314Z M26 365 52 347 42 393 29 415 48 461 27 487Z M27 550 49 535 43 592 29 615 47 655 28 683Z"
+              />
+              <path
+                fill="#33413e"
+                d="M996 143 977 125 986 209 998 229 980 278 998 306Z M998 363 982 352 985 408 997 436 981 472 998 501Z M998 586 982 575 987 633 998 657 982 698 998 721Z"
+              />
+              <g fill="none" stroke="#233330" stroke-width="2" opacity=".65">
+                <path
+                  d="M187 15 168 35 180 54M398 6 370 27 378 40M602 7 578 28 591 43M872 15 852 38 863 51M28 221 38 270M998 436 981 472"
+                />
+              </g>
+              <g fill="none" stroke="#798073" stroke-width="1.5" opacity=".3">
+                <path
+                  d="M94 34 121 41 157 37M327 35 352 30M531 34 564 31M749 36 771 29M908 41 932 51"
+                />
+              </g>
+              <path fill="url(#inner-side-shadow)" d="M0 135H65V900H0Z" />
+              <path fill="url(#inner-east-shadow)" d="M965 135H1020V900H965Z" />
+              <path fill="url(#inner-back-shadow)" d="M0 0H1020V135H0Z" />
+            </g>
+            <path
+              id="lake-shore"
+              d="M102 18 Q510 -9 918 18 Q999.6 31.5 999.6 126 L999.6 774 Q999.6 864 918 882 Q510 909 102 882 Q20.4 864 20.4 774 L20.4 126 Q20.4 31.5 102 18Z"
+              fill="none"
+              stroke="none"
+            />
+          </svg>
+        </div>
+      </section>
+      <section class="attributes" aria-label="Your attributes">
+        <div class="attribute">
+          <svg class="stat-icon speed-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#67e5c5" d="M18 7h13v16l11 6q4 2 3 8H13V23h5Z" />
+            <path fill="#d5fff0" d="m17 20-10-6 2 10-7-2 5 10h10Z" />
+            <path
+              d="M18 15h10m-10 6h10M13 37h30"
+              fill="none"
+              stroke="#244750"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+          </svg>
+          <div>
+            <span>SPEED <small id="speedLevel">LV 1</small></span
+            ><strong id="speedValue">100%</strong>
+          </div>
+        </div>
+        <div class="attribute">
+          <svg class="stat-icon blast-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#ffd16b" d="m24 3 5 12 14-5-7 13 9 10-14-1-7 13-5-12-15 4 7-13-8-9 14 1Z" />
+            <path fill="#fff4c7" d="m24 15 3 6 7-1-5 5 2 7-7-4-5 4 1-7-5-5 7 1Z" />
+          </svg>
+          <div>
+            <span>BLAST <small id="blastLevel">LV 1</small></span
+            ><strong id="blastValue">3 tiles</strong>
+          </div>
+        </div>
+        <div class="attribute">
+          <svg class="stat-icon capacity-icon" viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="31" cy="23" r="12" fill="#9ca5f5" />
+            <circle cx="18" cy="31" r="13" fill="#cad0ff" />
+            <path
+              d="M19 18q0-9 8-9M32 11q0-7 7-7"
+              fill="none"
+              stroke="#ffe2a0"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+            <path
+              d="M11 27q0-4 4-5"
+              fill="none"
+              stroke="#fff"
+              stroke-width="3"
+              stroke-linecap="round"
+            />
+          </svg>
+          <div>
+            <span>BOMBS <small id="bombLevel">LV 1</small></span
+            ><strong id="bombValue">1 / 1</strong>
+          </div>
+        </div>
+      </section>
+      <section class="controls" aria-label="Touch controls">
+        <div id="joystick" class="dpad joystick" role="group" aria-label="Movement joystick">
+          <div class="joystick-ring"></div>
+          <div id="stick" class="joystick-stick">
+            <svg viewBox="0 0 40 40" aria-hidden="true">
+              <path d="m20 7-4 5h8zM20 33l-4-5h8zM7 20l5-4v8zM33 20l-5-4v8z" />
+            </svg>
+          </div>
+        </div>
+        <div class="action-control">
+          <button id="touchBomb" aria-label="Place bomb">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <circle cx="23" cy="29" r="15" />
+              <path d="M26 14q0-10 10-8m-1-5 1 7 7-1M16 24l-2 4" /></svg
+            ><span>BOMB</span></button
+          ><small>LEAVE AN ESCAPE ROUTE</small>
+        </div>
+      </section>
+      <div class="keyboard-hint">WASD / ARROWS · SPACE TO PLACE · P TO PAUSE</div>
+      <div id="hazardAlert" class="hazard-alert" role="status" hidden>
+        <strong>GROUND UNSTABLE</strong><span>Keep moving · the mine is collapsing!</span>
+      </div>
+      <section id="overlay" class="screen-overlay">
+        <div class="menu-card flow-card">
+          <span class="menu-eyebrow" id="flowEyebrow">SMALL ARENAS. BIG TROUBLE.</span>
+          <h1 id="resultTitle">Blastirmish</h1>
+          <p id="resultText">Outsmart your rivals—and the arena.</p>
+          <div id="homePanel">
+            <button id="playMenu" class="primary hero-button">
+              <span>Play</span
+              ><svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="m11 6 16 10-16 10Z" />
+              </svg></button
+            ><button id="menuSettings" class="secondary hero-button">Settings</button>
+          </div>
+          <div id="playPanel" hidden>
+            <div class="play-options">
+              <button id="hostPlay" class="primary play-option">
+                <strong>Host & play</strong
+                ><small>Create a lobby · invite friends or add bots</small></button
+              ><button id="connectPlay" class="secondary play-option">
+                <strong>Connect</strong><small>Find a lobby on your local network</small></button
+              ><button id="botPlay" class="secondary play-option">
+                <strong>Play vs bots</strong><small>Offline · just you and the bots</small>
+              </button>
+            </div>
+          </div>
+          <div id="menuSettingsPanel" hidden>
+            <label class="motion-setting"
+              ><input id="menuReduceMotion" type="checkbox" /> Reduce motion</label
+            >
+            <p>Gentler menu animation and less screen shake.</p>
+            <div class="controls-guide">
+              <strong>Controls</strong>
+              <p>
+                Move with WASD or arrow keys. Space places a bomb. On mobile, use the joystick and
+                bomb button.
+              </p>
+            </div>
+          </div>
+          <div id="discoveryPanel" hidden>
+            <div class="discovery-heading">
+              <strong>Nearby lobbies</strong
+              ><button id="refreshServers" class="secondary">Refresh</button>
+            </div>
+            <p id="discoveryStatus" role="status">Looking for lobbies…</p>
+            <div id="serverList"></div>
+            <form id="connectAddressForm">
+              <label for="connectAddress">JOIN BY ADDRESS</label
+              ><input
+                id="connectAddress"
+                placeholder="192.168.1.20:18810"
+                autocomplete="off"
+              /><button class="secondary" type="submit">Open lobby</button>
+            </form>
+          </div>
+          <div id="nicknamePanel" hidden>
+            <form id="nicknameForm">
+              <label for="nickname">YOUR NICKNAME</label
+              ><input
+                id="nickname"
+                name="nickname"
+                maxlength="20"
+                autocomplete="off"
+                placeholder="What should we call you?"
+                required
+              /><small>Guest play. Your nickname stays in this session—no account needed.</small
+              ><button id="enterLobby" class="primary" type="submit">Enter lobby</button>
+            </form>
+          </div>
+          <div id="onlinePanel" hidden>
+            <button id="findMatch" class="primary" disabled>Find a match · coming later</button
+            ><button id="onlineHost" class="secondary">Host a lobby</button>
+            <p>
+              Public matchmaking is not available yet. For LAN play, open this game through the
+              host’s local address and choose LAN.
+            </p>
+          </div>
+          <div id="lobbyPanel" hidden>
+            <div class="lobby-heading">
+              <span id="lobbyCount">1 / 4 players</span
+              ><span id="lobbyBadge" class="guest-badge">LOCAL LOBBY</span>
+            </div>
+            <p id="hostAddress" class="host-address" hidden></p>
+            <div class="config-label">GAME MODE</div>
+            <div class="choice-buttons" role="group" aria-label="Game mode">
+              <button data-mode="ffa">Free for all</button
+              ><button data-mode="teams">Team battle · 2 vs 2</button>
+            </div>
+            <select id="gameMode" hidden>
+              <option value="ffa">Free for all</option>
+              <option value="teams">Teams</option>
+            </select>
+            <div id="lobbySlots"></div>
+            <div id="botControls" class="bot-counter">
+              <span><strong>Bots</strong><small>Fill available slots</small></span>
+              <div>
+                <button id="botMinus" aria-label="Remove one bot">−</button
+                ><output id="botCount" aria-label="Number of bots">0</output
+                ><button id="botPlus" aria-label="Add one bot">+</button>
+              </div>
+            </div>
+            <div id="difficultyControls">
+              <div class="config-label">BOT DIFFICULTY</div>
+              <div class="choice-buttons" role="group" aria-label="Bot difficulty">
+                <button data-difficulty="0">Easy</button><button data-difficulty="1">Medium</button
+                ><button data-difficulty="2">Hard</button>
+              </div>
+            </div>
+            <select id="botDifficulty" hidden>
+              <option value="0">Easy</option>
+              <option value="1" selected>Medium</option>
+              <option value="2">Hard</option>
+            </select>
+            <p id="lobbyHint" role="status"></p>
+            <button id="chooseMap" class="primary">Choose arena</button>
+          </div>
+          <div id="mapPanel" hidden>
+            <div id="mapPicker">
+              <label for="arenaChoice">ARENA</label>
+              <div class="arena-cards" role="group" aria-label="Choose an arena">
+                <button class="arena-card selected" data-arena="0">
+                  <span class="arena-preview preview-voncano"></span><strong>Voncano</strong
+                  ><small>Lava & collapsing rock</small></button
+                ><button class="arena-card" data-arena="1">
+                  <span class="arena-preview preview-jungle"></span><strong>Wildgrove</strong
+                  ><small>Plates & vine gates</small></button
+                ><button class="arena-card" data-arena="2">
+                  <span class="arena-preview preview-ice"></span><strong>Frostfall</strong
+                  ><small>Slippery & breakable ice</small></button
+                ><button class="arena-card" data-arena="3">
+                  <span class="arena-preview preview-lab"></span><strong>Lab</strong
+                  ><small>Conveyors & black hole</small>
+                </button>
+              </div>
+              <select id="arenaChoice" hidden>
+                <option value="0">Voncano</option>
+                <option value="1">Wildgrove</option>
+                <option value="2">Frostfall</option>
+                <option value="3">Lab</option></select
+              ><label for="mapChoice">LAYOUT</label
+              ><select id="mapChoice">
+                <option value="0">Big · 13 × 11</option>
+                <option value="1">Small · 9 × 7</option>
+                <option value="2">Open · 13 × 11, fewer obstacles</option></select
+              ><label id="gemTrialOption" hidden class="gem-trial"
+                ><input id="gemTrial" type="checkbox" /> Experimental gem race · collect the gem
+                during the swarm to win</label
+              >
+              <p id="arenaDescription">
+                Stay clear of lava. At 1:40, fractures begin swallowing the island.
+              </p>
+              <small>Map and layout stay fixed for the full match.</small>
+            </div>
+            <button id="launchMatch" class="primary">Start match</button>
+          </div>
+          <button id="next" class="primary" hidden disabled>Next round</button
+          ><button id="multiplayer" class="secondary" hidden disabled>Multiplayer</button
+          ><button id="lanPlay" hidden>Play over LAN</button
+          ><button id="flowBack" class="secondary" hidden>Back</button
+          ><button id="mainMenu" class="secondary" hidden>Main menu</button
+          ><small>FIRST TO 3 WINS · 7 ROUNDS MAX</small>
+        </div>
+      </section>
+      <section id="pauseMenu" class="screen-overlay" hidden>
+        <div class="menu-card">
+          <span class="menu-eyebrow">TAKE A BREATHER</span>
+          <h2 id="pauseTitle">Paused</h2>
+          <div id="pauseActions">
+            <button id="resume" class="primary">Resume</button
+            ><button id="settings" class="secondary">Settings</button
+            ><button id="howToPlay" class="secondary">How to play</button
+            ><button id="leaveMatch" class="secondary leave-match">Leave match</button>
+          </div>
+          <div id="settingsPanel" hidden>
+            <label class="motion-setting"
+              ><input id="reduceMotion" type="checkbox" /> Reduce animation and screen shake</label
+            >
+            <p>
+              Keyboard: WASD or arrows to move, Space to place a bomb. On mobile, use the joystick
+              and bomb button.
+            </p>
+          </div>
+          <div id="helpPanel" hidden>
+            <p>
+              Place bombs, break crates, collect upgrades, and keep an escape route. Your opponents
+              can use your explosions too!
+            </p>
+            <p>
+              Collapse starts at 1:40. No safe ground remains at 2:40. First to three round wins
+              takes the match, with seven rounds maximum.
+            </p>
+          </div>
+          <div id="leavePanel" hidden>
+            <p>Leave this match? Your current match progress will be lost.</p>
+            <button id="confirmLeave" class="secondary leave-match">Leave match</button>
+          </div>
+          <button id="pauseBack" class="primary" hidden>Back</button>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="game.mjs"></script>
+  </body>
+</html>
