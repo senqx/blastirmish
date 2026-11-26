@@ -28,16 +28,12 @@ void Arena::resetRound() {
   hazardCells.clear();
   iceHits.fill(0);
   gemCell = -1;
-  gateAt.fill(0);
-  gateOpen.fill(false);
-  for (auto &s : swarms)
-    s = {double(Width / 2), double(Height / 2)};
   conveyors.fill(0);
   portals.clear();
   playerPortalExit.fill(-1);
-  plates.clear();
-  gates.clear();
-  gatesOpenUntil = 0;
+  doors.clear();
+  spikes.clear();
+  nextFloodAt = HazardStart;
   nextConveyorAt = .65;
   const int inset = layout == Layout::Small ? 2 : 0;
   const int left = 1 + inset, right = Width - 2 - inset;
@@ -87,52 +83,8 @@ void Arena::resetRound() {
           grid[y][x] = Solid;
           hazardCells.push_back({cell(x, y), 0});
         }
-  if (theme == Theme::Jungle) {
-    // Mirrored stone corridors with timed doorways.
-    for (int y = top; y <= bottom; ++y)
-      for (int x = left; x <= right; ++x) {
-        const int sx = std::min(x, Width - 1 - x), sy = std::min(y, Height - 1 - y);
-        const unsigned pattern = (sx * 17 + sy * 31) % 11;
-        if (grid[y][x] == Solid && pattern % 3 != 0)
-          grid[y][x] = Floor;
-        if (grid[y][x] == Fragile && pattern < 5)
-          grid[y][x] = Floor;
-        if (y == top + 2 || y == bottom - 2)
-          grid[y][x] = (x == left || x == right) ? Floor : Solid;
-        if ((x == left + 1 || x == right - 1) && y >= top + 1 && y <= bottom - 1 && y != Height / 2)
-          grid[y][x] = Solid;
-        // A five-by-three temple with four doorways and a walkable interior.
-        if (std::abs(x - Width / 2) <= 2 && std::abs(y - Height / 2) <= 1) {
-          const bool wall = std::abs(y - Height / 2) == 1 && x != Width / 2;
-          grid[y][x] = wall ? Solid : Floor;
-        }
-      }
-    for (int c : {cell(left + 1, Height / 2), cell(right - 1, Height / 2), cell(Width / 2, top + 1),
-                  cell(Width / 2, bottom - 1)})
-      grid[c / Width][c % Width] = Floor;
-  }
-  if (theme == Theme::Jungle) {
-    plates = {cell(5, 4), cell(9, 4), cell(5, 8), cell(9, 8)};
-    gates = {cell(5, 6),
-             cell(9, 6),
-             cell(left + 2, top + 2),
-             cell(right - 2, top + 2),
-             cell(left + 2, bottom - 2),
-             cell(right - 2, bottom - 2),
-             cell(Width / 2, top + 2),
-             cell(Width / 2, bottom - 2),
-             cell(left + 1, top + 1),
-             cell(right - 1, top + 1),
-             cell(left + 1, bottom - 1),
-             cell(right - 1, bottom - 1)};
-    for (int c : plates)
-      grid[c / Width][c % Width] = Floor;
-    for (int c : gates) {
-      grid[c / Width][c % Width] = Solid;
-      gateAt[c] = 4 + random() * 5;
-    }
-  }
-
+  if (theme == Theme::Jungle)
+    buildTemple();
   if (theme == Theme::Lab) {
     for (int y = Height / 2 - 1; y <= Height / 2 + 1; ++y)
       for (int x = Width / 2 - 1; x <= Width / 2 + 1; ++x)
@@ -195,8 +147,6 @@ void Arena::resetRound() {
                      [&](int a, int b) { return priority(a) < priority(b); });
   }
   hazardCells.clear();
-  if (theme == Theme::Jungle)
-    return;
   std::array<double, Width> snowOffset{};
   if (theme == Theme::Ice)
     for (auto &offset : snowOffset)
@@ -218,7 +168,11 @@ void Arena::resetRound() {
     if (theme == Theme::Ice) {
       phase = (snowPosition(order[i]) - snowFirst) / (snowLast - snowFirst);
     }
-    const double start = theme == Theme::Ice ? HazardStart : HazardStart + warningDuration();
+    // The temple flood spreads on its own; this schedule only guarantees that
+    // walls and sealed rooms are also submerged by the round limit.
+    const double start = theme == Theme::Ice      ? HazardStart
+                         : theme == Theme::Jungle ? HazardStart + 25
+                                                  : HazardStart + warningDuration();
     const bool core = theme == Theme::Lab && std::abs(order[i] % Width - Width / 2) <= 1 &&
                       std::abs(order[i] / Width - Height / 2) <= 1;
     hazardCells.push_back({order[i], core ? HazardStart : start + (RoundLimit - start) * phase});
@@ -229,12 +183,6 @@ void Arena::resetRound() {
 
 double Arena::warningDuration() const {
   return 2.;
-}
-double Arena::swarmRadius() const {
-  if (time < HazardStart)
-    return 0;
-  const double phase = std::clamp((time - HazardStart) / (RoundLimit - HazardStart), 0., 1.);
-  return .45 + .7 * phase + 20 * std::pow(phase, 8);
 }
 double Arena::windStrength() const {
   if (theme != Theme::Ice || time < HazardStart)

@@ -374,7 +374,7 @@ try {
   await forceResult({ winner: 0, matchOver: false });
   await b.js('window.startLocal()');
   await b.wait(
-    "!document.querySelector('#overlay').hidden && document.querySelector('#next').textContent.startsWith('Next round ·')",
+    "!document.querySelector('#overlay').hidden && document.querySelector('#nextRound').textContent.startsWith('Next round in') && document.querySelector('#rematch').hidden",
   );
   await restoreTick();
   await b.wait(
@@ -389,11 +389,11 @@ try {
     "!document.querySelector('#overlay').hidden && document.querySelector('#resultTitle').textContent==='You win the match!'",
   );
   await b.assert(
-    "document.querySelector('#next').textContent==='Rematch' && !document.querySelector('#toLobby').hidden && !document.querySelector('#mainMenu').hidden",
+    "!document.querySelector('#rematch').hidden && document.querySelector('#nextRound').hidden && !document.querySelector('#toLobby').hidden && !document.querySelector('#mainMenu').hidden",
     'A finished match offers rematch, lobby and main menu',
   );
   await restoreTick();
-  await b.click('#next');
+  await b.click('#rematch');
   await b.wait("document.querySelector('#overlay').hidden");
   await b.wait('readState().time > .1');
   await b.assert(

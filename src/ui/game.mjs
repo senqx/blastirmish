@@ -1,5 +1,6 @@
 import { paintScene } from './depth.mjs';
 import { RemoteArena } from './network.mjs';
+import { templeDoor } from './temple.mjs';
 import { ARENAS, installLobby } from './lobby.mjs';
 import {
   arenaSurface,
@@ -14,7 +15,6 @@ import {
   iceShell,
   freezingFrost,
   arenaIcon,
-  drawSwarm,
   labCore,
   orbitTile,
   electricTrail,
@@ -186,8 +186,9 @@ const lobby = installLobby({
       game = new RemoteArena(room.state, client);
       start();
     } else game.pending = room.state;
-    // The LAN host holds the simulation during the countdown; mirror its timer.
+    // The LAN host holds the countdown and starts the next round; mirror its timers.
     startsAt = visualTime + (room.countdown ?? 0);
+    advanceAt = room.nextRoundIn > 0 ? visualTime + room.nextRoundIn : 0;
     paused = room.paused || localPause;
   },
   onWaiting: leaveMatch,
@@ -311,34 +312,30 @@ function showResult(result) {
         : 'First to three round wins takes the match.',
     );
   }
-  // Offline matches end with a rematch; LAN matches return to the shared lobby.
-  el('next').hidden = result.matchOver && !!remoteClient;
+  // Rounds continue on their own. Offline matches end with a rematch; LAN
+  // matches return everyone to the shared lobby, chosen by the leader.
+  el('rematch').hidden = !result.matchOver || !!remoteClient;
   el('toLobby').hidden = !result.matchOver;
+  el('toLobby').disabled = !isLeader();
   el('mainMenu').hidden = false;
-  el('next').disabled = el('toLobby').disabled = !isLeader();
-  setText(
-    'next',
-    result.matchOver ? 'Rematch' : isLeader() ? 'Next round' : 'Waiting for the leader…',
-  );
+  el('nextRound').hidden = result.matchOver;
+  setText('nextRound', 'Next round coming up');
   celebrationAt = result.winner === null ? -Infinity : visualTime;
   revealAt = visualTime + (result.winner === null ? 1.1 : 1.8);
-  advanceAt = !result.matchOver && isLeader() ? revealAt + AUTO_ADVANCE : 0;
+  advanceAt = !result.matchOver && !remoteClient ? revealAt + AUTO_ADVANCE : 0;
 }
 function nextRound() {
   advanceAt = 0;
-  if (!game?.result || game.result.matchOver) return;
   game.resetRound();
-  if (!remoteClient) start();
+  start();
 }
-el('next').onclick = () => {
-  if (!game?.result) return;
-  if (!game.result.matchOver) return nextRound();
+el('rematch').onclick = () => {
   game = newMatch(matchConfig);
   start();
 };
 el('toLobby').onclick = () => {
   if (remoteClient)
-    return remoteClient.request('next').catch(e => setText('resultText', e.message));
+    return remoteClient.request('lobby').catch(e => setText('resultText', e.message));
   leaveMatch();
   lobby.returnToLobby();
 };
@@ -492,7 +489,10 @@ function update(dt) {
         blastX: p.blastX,
         blastY: p.blastY,
         buried: game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard',
-        fall: game.tile(p.deathX, p.deathY) === 'void',
+        // Lava, space and the temple's poison water swallow a player.
+        fall:
+          game.tile(p.deathX, p.deathY) === 'void' ||
+          (game.arena === 'jungle' && game.tile(p.deathX, p.deathY) === 'hazard'),
       });
   if (game.result && !shownResult) showResult(game.result);
 }
@@ -608,6 +608,7 @@ function drawBlockRow(y, shaken) {
   c.translate(PAD, BLOCK_TOP - y * TILE);
   const centerX = Math.floor(WIDTH / 2),
     centerY = Math.floor(HEIGHT / 2);
+  const doors = new Map((game.doors ?? []).map(([cell, kind]) => [cell, kind]));
   for (let x = 0; x < WIDTH; x++) {
     const tile = game.tile(x, y),
       px = x * TILE,
@@ -616,6 +617,10 @@ function drawBlockRow(y, shaken) {
     // The temple and the Lab core are drawn as large depth-sorted objects.
     if (game.arena === 'jungle' && Math.abs(x - centerX) <= 2 && Math.abs(y - centerY) <= 1)
       continue;
+    if (tile === 'solid' && doors.has(key(x, y))) {
+      templeDoor(c, px, py, doors.get(key(x, y)));
+      continue;
+    }
     const labCoreCell =
       game.arena === 'lab' && Math.abs(x - centerX) <= 1 && Math.abs(y - centerY) <= 1;
     if (tile === 'solid' && !labCoreCell && !themedBlock(c, px, py, game.arena, false, key(x, y)))
@@ -1168,7 +1173,6 @@ function draw() {
         ctx.stroke();
       }
     }
-  if (game.arena === 'jungle') drawSwarm(ctx, game, visualTime);
   ctx.restore();
 }
 function updateHud() {
@@ -1260,8 +1264,9 @@ export function renderFrame(now) {
     revealAt = 0;
   }
   if (advanceAt && !revealAt) {
-    if (visualTime >= advanceAt) nextRound();
-    else setText('next', `Next round · ${Math.ceil(advanceAt - visualTime)}`);
+    const left = advanceAt - visualTime;
+    if (left <= 0 && !remoteClient) nextRound();
+    else setText('nextRound', `Next round in ${Math.max(1, Math.ceil(left))}`);
   }
   // Offline rounds wait for the countdown; a LAN host holds its own simulation.
   if (running && (!paused || remoteClient) && (remoteClient || visualTime >= startsAt)) {

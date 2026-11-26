@@ -15,13 +15,13 @@ double Arena::danger(int x, int y, int observer) const {
       (observed(observer, x, y) && fire.count(cell(x, y))))
     return 10;
   double value = 0;
-  if (theme == Theme::Jungle && time >= HazardStart)
-    for (const auto &s : swarms)
-      value = std::max(value, 3 / std::max(.15, std::hypot(x - s.x, y - s.y) - swarmRadius()));
+  if (floodFront(x, y))
+    value = std::max(value, 3 / std::max(.15, nextFloodAt - time));
+  for (const auto &trap : spikes)
+    if (trap.cell == cell(x, y) && spikeState(trap) != SpikeState::Down)
+      value = std::max(value, spikeState(trap) == SpikeState::Raised ? 10. : 3.);
   for (std::size_t i = consumed; i < hazardCells.size(); ++i) {
     const auto &h = hazardCells[i];
-    if (theme == Theme::Jungle)
-      break;
     if (h.at - warningDuration() > time)
       break;
     if (h.cell == cell(x, y))
@@ -82,10 +82,10 @@ BotPolicy::Observation Arena::botObservation(int id, int x, int y, int distance)
   f[10] = (p.capacity - active) / 3.f;
   f[11] = time / RoundLimit;
   // Only announced collapse warnings are observations. No hidden future order.
+  if (floodFront(x, y))
+    f[12] = std::clamp(float(1 - (nextFloodAt - time) / warningDuration()), 0.f, 1.f);
   for (std::size_t i = consumed; i < hazardCells.size(); ++i) {
     const auto &h = hazardCells[i];
-    if (theme == Theme::Jungle)
-      break;
     if (h.at - warningDuration() > time)
       break;
     if (h.cell == cell(x, y))

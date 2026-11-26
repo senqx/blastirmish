@@ -27,9 +27,10 @@ Lobby → arena → [3-2-1 countdown → round → result] × up to 7 → match 
 - The countdown holds the simulation, so nobody moves before "GO!". The LAN
   host holds its native simulation for the same three seconds and pauses the
   countdown while the room is paused.
-- Round results appear after the winner's celebration. The next round starts
-  automatically after five seconds; **Next round** skips the wait. Over LAN only
-  the leader advances, and guests see that they are waiting for the leader.
+- Round results appear after the winner's celebration, with a "Next round in
+  5" countdown; there is no button to press. Over LAN, the host starts the next
+  round itself (6.8 seconds after the result, the same timing as offline), so it
+  does not depend on any one browser. A paused room holds the countdown.
 - Offline matches end with **Rematch**, which keeps the lineup, arena, layout
   and difficulty. LAN matches return everyone to the shared lobby.
 - Escape and the Android back button pause a match, close pause sub-pages, and

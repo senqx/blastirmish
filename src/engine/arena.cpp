@@ -141,7 +141,7 @@ void Arena::step(double dt, bool enableBots) {
   if (enableBots)
     bots();
   if (theme == Theme::Jungle)
-    updateJungleGates();
+    updateDoors();
   for (auto &p : players) {
     if (!p.alive)
       continue;
@@ -348,8 +348,8 @@ void Arena::step(double dt, bool enableBots) {
   bombs.erase(
       std::remove_if(bombs.begin(), bombs.end(), [&](auto b) { return exploded.count(b.id); }),
       bombs.end());
-  if (theme == Theme::Jungle && time >= HazardStart)
-    moveSwarms(dt);
+  if (theme == Theme::Jungle)
+    spreadFlood();
   consumeHazards();
   for (auto &p : players) {
     // Center occupancy, rather than body overlap, decides a fall.
@@ -363,9 +363,9 @@ void Arena::step(double dt, bool enableBots) {
     if (lethal && std::abs(p.y - (std::floor(p.y) + .5)) < 1e-9)
       lethal = unsafe(centerX, int(std::floor(p.y))) && unsafe(centerX, int(std::ceil(p.y)));
     const bool fell = lethal;
-    if (theme == Theme::Jungle && time >= HazardStart)
-      for (const auto &s : swarms)
-        lethal |= std::hypot(p.x - s.x, p.y - s.y) < swarmRadius();
+    // Raised temple spikes impale anyone standing over their tile.
+    if (theme == Theme::Jungle && spikesRaised(cell(centerX, centerY)))
+      lethal = true;
     bool hasCause = false;
     FireDamage lethalCause{};
     if (fell && tile(centerX, centerY) == Void && theme == Theme::Ice &&

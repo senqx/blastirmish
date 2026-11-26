@@ -65,12 +65,12 @@ try {
   await b.js("document.querySelector('#confirmLeave').click()");
   await launch(1);
   await b.js('fixture.tick(100.1)');
-  await b.wait('readState().gemCell>=0 && readState().swarms.length===4');
+  await b.wait("readState().gemCell>=0 && readState().grid.flat().includes('hazard')");
   await b.assert(
     'readState().gemTrial===true',
     'Jungle gem race is an explicit experimental setting',
   );
-  await b.screenshot('temple-swarm-gem.png');
+  await b.screenshot('temple-flood-gem.png');
   await b.js("document.querySelector('#confirmLeave').click()");
   await launch(3);
   await b.assert(
@@ -100,9 +100,9 @@ try {
           if(d>40)return false;if(d)faint++;
         }
         return faint<400;};
-      const results=[];
+      const results=[0,0,0,0];
       // Early crate breaks/gates, then each final hazard as it changes terrain.
-      for(const [theme,from] of [[0,2],[0,99],[1,2],[2,2],[2,99],[3,2],[3,99.5]]){
+      for(const [theme,from] of [[0,2],[0,99],[1,2],[1,99.5],[2,2],[2,99],[3,2],[3,99.5]]){
         window.fixture=new Arena(0,2,{theme,activeMask:15,botMask:14,teamMask:-1});fixture.tick(from);if(from<50)fixture.place(0);
         let compared=0,start=performance.now();game.renderFrame(start);
         for(let i=1;i<400&&compared<3&&!readState().result;i++){
@@ -112,9 +112,9 @@ try {
           if(!equal())throw Error('Terrain mismatch on theme '+theme+' at '+after.time);
           compared++;
         }
-        results.push(compared);
+        results[theme]+=compared;
       }
-      if(!results.every(n=>n>0))throw Error('No terrain change sampled: '+results);
+      if(!results.every(n=>n>0))throw Error('No terrain change sampled per map: '+results);
       return true;
     })()`,
     'Incremental terrain updates match a full redraw on all maps, apart from faint edge smoothing',

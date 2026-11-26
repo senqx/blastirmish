@@ -1,3 +1,4 @@
+import { drawTempleFloor, poisonWater } from './temple.mjs';
 import { floorTile } from './visuals.mjs';
 // Shared geometry and theme accents; gameplay mechanisms come from C++ snapshots.
 export function arenaSurface(c, w, h, time, theme) {
@@ -162,46 +163,7 @@ export function drawMechanisms(c, game, time) {
     c.stroke();
     c.restore();
   }
-  for (const cell of game.plates ?? []) {
-    const x = (cell % 15) * 60 + 30,
-      y = Math.floor(cell / 15) * 60 + 27;
-    if (game.tile(cell % 15, Math.floor(cell / 15)) === 'void') continue;
-    c.fillStyle = '#86c783';
-    c.beginPath();
-    c.ellipse(x, y, 15, 10, 0, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = '#28533f';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.moveTo(x - 8, y + 3);
-    c.quadraticCurveTo(x, y - 7, x + 8, y + 1);
-    c.stroke();
-  }
-  for (const [cell, , opening] of game.gateWarnings ?? []) {
-    const x = (cell % 15) * 60,
-      y = Math.floor(cell / 15) * 60;
-    c.strokeStyle = opening ? '#b8ed99' : '#ffd38d';
-    c.globalAlpha = 0.45 + 0.35 * Math.sin(time * 9) ** 2;
-    c.lineWidth = 3;
-    c.beginPath();
-    c.roundRect(x + 3, y + 3, 54, 54, 7);
-    c.stroke();
-    c.globalAlpha = 1;
-  }
-  // Open gates retain a threshold marker; closed gates are rendered over blocks.
-  for (const cell of game.gates ?? []) {
-    if (game.tile(cell % 15, Math.floor(cell / 15)) !== 'floor') continue;
-    const x = (cell % 15) * 60,
-      y = Math.floor(cell / 15) * 60;
-    c.strokeStyle = '#8bc488';
-    c.lineWidth = 4;
-    c.beginPath();
-    c.moveTo(x + 6, y + 18);
-    c.lineTo(x + 6, y + 42);
-    c.moveTo(x + 54, y + 18);
-    c.lineTo(x + 54, y + 42);
-    c.stroke();
-  }
+  if (game.arena === 'jungle') drawTempleFloor(c, game, time);
 }
 
 // Solid ground hazards are distinct from holes: ivy and electrical discharge.
@@ -215,27 +177,7 @@ export function themedHazard(c, x, y, theme, time, progress = 1) {
     c.fillStyle = '#eff8fa';
     c.fillRect(0, 0, 60, 60);
   } else if (theme === 'jungle') {
-    c.fillStyle = '#52694155';
-    c.fillRect(1, 1, 58, 58);
-    for (let i = 0; i < 5; i++) {
-      const px = 8 + i * 10 + Math.sin(time * 4 + i + x) * 4,
-        py = 12 + ((i * 17) % 37) + Math.cos(time * 5 + i + y) * 4;
-      c.fillStyle = '#def0bd99';
-      c.beginPath();
-      c.ellipse(px - 3, py - 3, 4, 2, Math.sin(time * 30), 0, Math.PI * 2);
-      c.ellipse(px + 3, py - 3, 4, 2, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#e9bd49';
-      c.beginPath();
-      c.ellipse(px, py, 5, 3, 0, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = '#3a3a25';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(px, py - 2);
-      c.lineTo(px, py + 2);
-      c.stroke();
-    }
+    poisonWater(c, 0, 0);
   } else {
     // The floor remains usable throughout the warning; show its imminent pull.
     c.strokeStyle = '#c1a6ff';
@@ -799,15 +741,64 @@ export function drawIceberg(c, game) {
   c.restore();
 }
 
+// Map cards: one small vector diorama per arena, sharing framing and lighting
+// (light from the upper left, a soft ground shadow, one hazard accent each).
+const ARENA_ICONS = {
+  volcano: `
+    <circle cx="56" cy="20" r="9" fill="#9aa3a466"/><circle cx="68" cy="12" r="7" fill="#9aa3a455"/><circle cx="96" cy="16" r="8" fill="#9aa3a444"/>
+    <path d="M14 94 54 30h52l40 64Z" fill="#46525a"/>
+    <path d="M14 94 54 30h14L52 94Z" fill="#6a767c"/>
+    <path d="M106 30H94l22 64h30Z" fill="#2f3a42"/>
+    <ellipse cx="80" cy="30" rx="27" ry="7" fill="#273138"/>
+    <ellipse cx="80" cy="31" rx="19" ry="4.5" fill="#ffc35f"/>
+    <path d="M72 34c-3 13 8 19 1 32s7 17 4 28M92 34c5 11-4 17 5 29" fill="none" stroke="#e5633a" stroke-width="7" stroke-linecap="round"/>
+    <path d="M72 34c-3 13 8 19 1 32s7 17 4 28M92 34c5 11-4 17 5 29" fill="none" stroke="#ffd786" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M30 80l10-5 5 7M115 70l9 5-3 7" fill="none" stroke="#8d9a98" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="62" cy="22" r="2.5" fill="#ffb35c"/><circle cx="100" cy="24" r="2" fill="#ff8c4c"/><circle cx="84" cy="8" r="2" fill="#ffcf73"/>`,
+  jungle: `
+    <circle cx="22" cy="56" r="20" fill="#2f5a3a"/><circle cx="38" cy="44" r="16" fill="#4a7d45"/>
+    <circle cx="138" cy="54" r="21" fill="#2f5a3a"/><circle cx="124" cy="42" r="15" fill="#4a7d45"/>
+    <path d="M26 90h108V78H26Z" fill="#56664a"/>
+    <path d="M38 78h84V65H38Z" fill="#6a7a56"/>
+    <path d="M50 65h60V52H50Z" fill="#7e8f66"/>
+    <path d="M62 52h36V40H62Z" fill="#93a479"/>
+    <path d="M58 40h44l-7-12H65Z" fill="#a8b88a"/>
+    <path d="M26 78h108M38 65h84M50 52h60" stroke="#c5cfa2" stroke-width="2"/>
+    <path d="M70 90V74q10-10 20 0v16Z" fill="#14271f"/>
+    <path d="M73 33q7-5 14 0-7 5-14 0Z" fill="#7fe0d0"/><circle cx="80" cy="33" r="1.8" fill="#14271f"/>
+    <path d="M44 66q-4 10 2 16M116 66q4 9-2 15M60 53q-3 8 2 12" fill="none" stroke="#3f7a3a" stroke-width="3" stroke-linecap="round"/>
+    <path d="M10 94q12-5 24 0t24 0 24 0 24 0 24 0 20 0v8H10Z" fill="#4e8a3e"/>
+    <path d="M18 95q8-3 16 0M70 96q10-4 20 0M120 95q8-3 16 0" fill="none" stroke="#b6e07a" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="52" cy="99" r="2" fill="#b6e07a"/><circle cx="104" cy="98" r="1.6" fill="#b6e07a"/>`,
+  ice: `
+    <path d="M8 96q16-6 32 0t32 0 32 0 32 0 16 0v8H8Z" fill="#3a7fa3"/>
+    <path d="M18 78 40 52l74-2 30 26-20 20H40Z" fill="#5f9fbd"/>
+    <path d="M18 78 40 52l74-2 30 26-22 8H42Z" fill="#d7f0f6"/>
+    <path d="M42 84h80l-6 12H40Z" fill="#9dd0e2"/>
+    <path d="M36 66 58 26l22 40Z" fill="#7fbcd4"/><path d="M58 26 67 46 58 42 49 49Z" fill="#f7ffff"/>
+    <path d="M68 66 94 16l30 50Z" fill="#66a7c3"/><path d="M94 16 108 40 97 36 88 43 81 40Z" fill="#f7ffff"/>
+    <path d="M120 40q16-6 30 4-12-2-22 6Z" fill="#ffffffcc"/><path d="M128 52q12-3 22 3" stroke="#ffffffaa" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <circle cx="140" cy="34" r="3" fill="#fff"/><circle cx="150" cy="42" r="2" fill="#fff"/>
+    <path d="M56 88l6 3-3 5M106 86l-6 8" stroke="#4b8ba7" stroke-width="2" fill="none"/>`,
+  lab: `
+    <path d="M18 86V30h124v56Z" fill="#3e5672"/>
+    <path d="M18 30 30 18h100l12 12Z" fill="#7f9bb0"/>
+    <path d="M26 36h108v42H26Z" fill="#8aa8bd"/>
+    <path d="M32 40h28v10H32ZM100 40h28v10h-28Z" fill="#284d6b"/>
+    <path d="M36 44h20M104 44h20" stroke="#c1eeee" stroke-width="2.5"/>
+    <ellipse cx="80" cy="76" rx="30" ry="9" fill="#344d68"/>
+    <path d="M54 74V56q0-26 52 0v18q-26 14-52 0Z" fill="#c3eef355" stroke="#d2f6f7" stroke-width="2"/>
+    <circle cx="80" cy="58" r="11" fill="#0b1018"/>
+    <ellipse cx="80" cy="58" rx="20" ry="6" fill="none" stroke="#9fd8e0" stroke-width="2.5"/>
+    <path d="M64 58q16-12 32 0" stroke="#e7fbff" stroke-width="1.5" fill="none"/>
+    <path d="M8 92h144" stroke="#223a52" stroke-width="12"/>
+    <path d="M10 91h140" stroke="#8fb5c8" stroke-width="3"/>
+    <path d="m22 88 6 4-6 4m18-8 6 4-6 4m78-8 6 4-6 4m18-8 6 4-6 4" stroke="#a7e8df" stroke-width="2" fill="none"/>
+    <path d="M40 66h5v7l7 11q2 5-5 5H38q-7 0-4-5l6-11Z" fill="#cde6ee" stroke="#57758e" stroke-width="2"/>
+    <path d="m37 81-2 4h16l-2-4" fill="#6dc9ae"/>`,
+};
 export function arenaIcon(theme) {
-  const base = '<ellipse cx="80" cy="96" rx="68" ry="8" fill="#101c3344"/>';
-  const art = {
-    volcano: `<path d="M15 89 51 25h56l37 64Z" fill="#4b5b64"/><path d="m15 89 39-52 12 47Z" fill="#72818a"/><path d="m87 32 20-7 37 64-37-7Z" fill="#303f4d"/><ellipse cx="79" cy="28" rx="28" ry="8" fill="#263947"/><ellipse cx="79" cy="29" rx="20" ry="5" fill="#ffcc76"/><path d="m68 32-5 17 12 9-4 16 15 17M91 32l8 19-8 12 14 21" fill="none" stroke="#ee8354" stroke-width="8" stroke-linejoin="round"/><path d="m68 34-3 15 13 9-4 14 13 17" fill="none" stroke="#ffdb8a" stroke-width="3"/><path d="M29 76l14-6 4 8m66-14 9 6-4 7" fill="none" stroke="#93a19e" stroke-width="3"/><path d="M69 19q-12-10-3-15m20 15q13-6 6-15" fill="none" stroke="#b7c2c26b" stroke-width="9" stroke-linecap="round"/><circle cx="61" cy="10" r="3" fill="#ffbc6a"/><circle cx="103" cy="14" r="2" fill="#e99158"/><ellipse cx="79" cy="94" rx="42" ry="4" fill="#e7814b66"/>`,
-    ice: `<path d="M15 70 36 46 115 44 145 69 126 97 42 100Z" fill="#66a6c1"/><path d="M15 70 36 46 115 44 145 69 124 79 43 80Z" fill="#d5eff5"/><path d="M43 80 82 73 126 97 42 100Z" fill="#9ed0e1"/><path d="M82 73 124 79 145 69 126 97Z" fill="#4787a9"/><path d="M35 61 57 24 78 61Z" fill="#80bdd3"/><path d="M57 24 66 45 57 41 48 48Z" fill="#f6ffff"/><path d="M66 62 91 16 121 62Z" fill="#6baac4"/><path d="M91 16 105 40 94 36 85 43 79 40Z" fill="#f7ffff"/><path d="M34 69Q80 60 122 68" stroke="#f0fcff" stroke-width="3" fill="none"/><path d="M52 86 58 89 55 95M108 82 101 91" stroke="#4b8ba7" stroke-width="2" fill="none"/><path d="M8 94Q23 100 36 94M132 98Q145 103 154 96" stroke="#a5ddec" stroke-width="3" fill="none"/>`,
-    jungle: `<path d="M35 88V43h90v45" fill="#637456"/><path d="m28 43 16-14h72l16 14Z" fill="#9aa67a"/><path d="M45 44h70v38H45Z" fill="#849367"/><path d="M67 84V55q13-14 26 0v29" fill="#233e35"/><path d="M51 47v31m57-31v31" stroke="#b9be8d" stroke-width="5"/><path d="M52 39h56" stroke="#ced2a5" stroke-width="3"/><path d="M59 87h43m-49 6h56m-62 6h68" stroke="#849872" stroke-width="5"/><path d="M24 90V47m115 43V44" stroke="#6b543b" stroke-width="9"/><circle cx="23" cy="35" r="19" fill="#3e714a"/><circle cx="37" cy="27" r="17" fill="#59904f"/><circle cx="130" cy="29" r="23" fill="#4c8848"/><circle cx="144" cy="44" r="14" fill="#366b44"/><path d="M48 32q-6 22 2 27t-3 27M112 33q11 16 2 33" stroke="#476b36" stroke-width="4" fill="none"/><path d="M50 60h9m45 6h8m-63 6h8" stroke="#52694e" stroke-width="2"/>`,
-    lab: `<path d="M17 88V24h126v64" fill="#425a77"/><path d="m17 24 12-11h102l12 11" fill="#829db1"/><path d="M24 29h112v50H24Z" fill="#8caabf"/><path d="M30 33h100v9H30Z" fill="#274c6c"/><path d="M35 36h17m10 0h20m10 0h29" stroke="#c1eeee" stroke-width="3"/><path d="M35 55v28m90-28v28" stroke="#56718e" stroke-width="11"/><ellipse cx="80" cy="78" rx="29" ry="11" fill="#3c5773"/><path d="M55 74V60q0-35 50 0v14q-25 16-50 0Z" fill="#b1ebed66" stroke="#c6f3f2" stroke-width="2"/><circle cx="80" cy="62" r="10" fill="#4e99ad"/><ellipse cx="80" cy="62" rx="17" ry="7" fill="none" stroke="#c3e9ec" stroke-width="2"/><path d="M10 91h140" stroke="#243c55" stroke-width="13"/><path d="M12 90h136" stroke="#91b7ca" stroke-width="3"/><path d="m20 86 6 4-6 4m17-8 6 4-6 4m80-8 6 4-6 4m17-8 6 4-6 4" stroke="#a7e8df" stroke-width="2" fill="none"/><path d="M39 61h6v8l8 13q2 6-6 6H35q-7 0-4-6l8-13Z" fill="#c8e5ed" stroke="#57758e" stroke-width="2"/><path d="m35 78-2 5h18l-3-5" fill="#6dc9ae"/>`,
-  }[theme];
-  return `<svg viewBox="0 0 160 110" aria-hidden="true">${base}${art}</svg>`;
+  return `<svg viewBox="0 0 160 110" aria-hidden="true"><ellipse cx="80" cy="100" rx="70" ry="7" fill="#0a141c55"/>${ARENA_ICONS[theme]}</svg>`;
 }
 export function sacredTree(c, x, y) {
   c.save();
@@ -925,54 +916,6 @@ export function iceShell(c, x, y, progress) {
   c.restore();
 }
 
-// Four engine-driven flying swarms; bounded rendering cost.
-export function drawSwarm(c, game, time) {
-  if (game.arena !== 'jungle') return;
-  c.save();
-  for (const [sx, sy, r] of game.swarms ?? []) {
-    const x = sx * 60 + 30,
-      y = sy * 60 + 30,
-      radius = r * 60;
-    const glow = c.createRadialGradient(x, y, 0, x, y, radius);
-    glow.addColorStop(0, '#d8bc4655');
-    glow.addColorStop(1, '#d8bc4600');
-    c.fillStyle = glow;
-    c.beginPath();
-    c.arc(x, y, radius, 0, Math.PI * 2);
-    c.fill();
-    for (let i = 0; i < 20; i++) {
-      const a = i * 2.4 + time * (0.6 + (i % 3) * 0.13) + Math.sin(time * 1.7 + i) * 0.45,
-        d =
-          (0.25 + 0.65 * Math.sqrt((i + 0.5) / 20)) *
-          (0.88 + 0.12 * Math.sin(time * 2.3 + i * 1.7)) *
-          radius;
-      const bx = x + Math.cos(a) * d,
-        by = y + Math.sin(a) * d;
-      c.fillStyle = '#f1efcaaa';
-      c.beginPath();
-      c.ellipse(bx - 3, by - 3, 4, 2, Math.sin(time * 28 + i), 0, Math.PI * 2);
-      c.ellipse(bx + 3, by - 3, 4, 2, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#e6bd4a';
-      c.beginPath();
-      c.ellipse(bx, by, 5, 3, 0, 0, Math.PI * 2);
-      c.fill();
-      c.strokeStyle = '#343825';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(bx, by - 2);
-      c.lineTo(bx, by + 2);
-      c.stroke();
-      c.fillStyle = '#343825';
-      c.beginPath();
-      c.arc(bx + 4, by, 2, 0, Math.PI * 2);
-      c.fill();
-    }
-  }
-  c.restore();
-}
-
-// Animation uses the authoritative collapse schedule; orbiting debris is cosmetic.
 export function labCore(c, game, time) {
   const active = game.time >= 100,
     phase = Math.max(0, Math.min(1, (game.time - 100) / 60));

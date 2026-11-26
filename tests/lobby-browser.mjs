@@ -18,7 +18,7 @@ try {
   await b.wait("document.body?.dataset.ready==='true'");
   await b.js("(async()=>window.readState=(await import('/engine/bridge.mjs')).readState)()");
   await b.assert(
-    "document.querySelector('#next').hidden",
+    "document.querySelector('#rematch').hidden",
     'Main menu has no redundant bot shortcut',
   );
   await b.click('#playMenu');
@@ -103,8 +103,8 @@ try {
   await b.click('#launchMatch');
   await b.wait('readState().time>.1');
   await b.assert(
-    "readState().arena==='jungle' && readState().plates.length===4 && readState().gates.length===12",
-    'Jungle exposes pressure plates and gates',
+    "readState().arena==='jungle' && [0,1,2].every(kind=>readState().doors.some(d=>d[1]===kind)) && readState().spikes.length>0",
+    'Wildgrove exposes timed, plate and sensor doors plus spike traps',
   );
   await b.screenshot('jungle.png');
   await b.click('#pause');

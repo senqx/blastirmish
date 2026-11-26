@@ -92,7 +92,4 @@ export class RemoteArena {
     this.client.input(...(this.client.lastInput || '0,0').split(',').map(Number), true);
     return true;
   }
-  resetRound() {
-    this.client.request('next').catch(e => this.client.onError(e.message));
-  }
 }

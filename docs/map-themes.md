@@ -7,7 +7,7 @@ A round can end earlier through elimination; the final-death confirmation remain
 | Arena | Setting | Final hazard |
 | --- | --- | --- |
 | Volcano | Rocky volcanic crater and underground lava | Random fractures favor exposed edges; ground falls into lava. |
-| Wildgrove | Temple maze and jungle canopy | Flying swarms emerge from a central temple and hunt living players. Their reach grows until nobody can survive at 160 seconds. |
+| Wildgrove | Temple maze and jungle canopy | At 100 seconds poison water fills the temple, then spreads one tile every 1.6 seconds through open floor. Closed doors and crates hold it back. From 125 seconds everything left floods from the center outward, so nothing is dry at 160 seconds. |
 | Frostfall | Polar water, icebergs and coastal ice | Wind chooses a random cardinal direction each round and grows stronger after 100 seconds, pushing players along open lanes without damaging terrain. An avalanche approaches from outside and advances with staggered lanes from the upwind edge at 100 seconds and buries the entire arena by 160 seconds. Its direction is announced five seconds before arrival. Walls shelter players from wind but cannot stop the snow. Longer movement coasting applies throughout the round. The first three separate fire exposures progressively crack the ice; the fourth collapses it into water. Continuous fire and overlapping chain explosions count as one exposure. Solid blocks are immune; ice beneath destroyed crates can crack. |
 | Lab | Research building with a glass-covered core | At 100 seconds containment fails: the full 3×3 core is swallowed instantly, then a black hole consumes tiles nearest-first. Debris orbits into it. |
 
@@ -34,20 +34,28 @@ The first three separate explosions crack ice flooring; a fourth collapses it in
 
 ## Wildgrove temple and gem trial
 
-All three layouts are symmetric stone mazes with timed passages and no bushes. A larger five-by-three central temple has four
-entrances and a walkable interior that fully conceals players and effects. Neural
-observations and fallback bot decisions exclude hidden opponents, their bombs,
-interior fire and pickups. Bots retain knowledge of their own bombs. Twelve
-passage gates open and close on randomized 4–9 second intervals. A 1.5-second pulsing
-warning announces changes; gates wait if a player, bomb or flame occupies the doorway.
-Four pressure plates also hold gates open for three seconds. Four flying swarms pursue
-living players during the final minute, ignoring walls and growing in reach. Terrain
-stays intact. Characters have swept rugged hair, colored headbands and large machetes.
+Each layout is a symmetric stone maze: corridors between pillars, rooms with
+random crates, and a five-by-three temple in the middle whose interior fully
+conceals players and effects (bots cannot see inside either). The maze has three
+kinds of doors, each marked with its own emblem:
+
+| Door | Emblem | Behavior |
+| --- | --- | --- |
+| Timed | Hourglass | Opens or closes every 4–9 seconds; pulses for 1.5 seconds before changing |
+| Plate | Leaf | Opens for four seconds when someone steps on its leaf plate. The plate is on one side only, so it is a one-way shortcut |
+| Sensor | Eye | Open only while someone stands next to it on the eye's side. The temple's side doors are sensors that let players out, never in |
+
+Every door starts closed and never closes on a player, bomb or flame. Spike
+traps cycle every five seconds: a one-second rumble with an orange outline, then
+deadly spikes for 0.8 seconds. The final hazard is a poison flood (see the table
+above): it defuses bombs and puts out fire on the tiles it covers, so closing
+yourself behind a door buys time but not safety. Characters have swept rugged
+hair, colored headbands and large machetes.
 
 An optional **Experimental gem race** checkbox appears only for Wildgrove. At the
-start of the swarm, a gem appears at one of four clear sites. Collecting it on safe
+start of the flood, a gem appears at one of four clear outer sites. Collecting it on safe
 floor wins the round; simultaneous collection by opposing sides produces a draw.
-Flying swarms can intercept players approaching the gem. This rule is mechanically tested but needs human
+The spreading water can cut off the route to it. This rule is mechanically tested but needs human
 playtesting for balance; it is disabled by default.
 
 Map cards use original vector volcano, temple, iceberg and laboratory illustrations.

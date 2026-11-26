@@ -12,9 +12,9 @@ export const ARENAS = [
     id: 'jungle',
     name: 'Wildgrove',
     description:
-      'Enter the central temple to hide. Twelve stone gates open and close: watch their warning glow. Leaf plates hold gates open. At 1:40, flying swarms emerge from the central temple and hunt players.',
-    hazard: 'ANCIENT TRAP',
-    message: 'The temple has released hunting swarms!',
+      'A temple maze. Hourglass doors open and close on their own, leaf plates open their door for a few seconds, and eye doors open only as you approach from their side. Spikes rise from the floor after a warning rumble. At 1:40, poison water pours out of the temple and spreads through open corridors; closed doors hold it back for a while.',
+    hazard: 'TEMPLE FLOOD',
+    message: 'Poison water is pouring out of the temple!',
   },
   {
     id: 'ice',
@@ -113,7 +113,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     page = next;
     const info = PAGES[next];
     for (const [key, { panel }] of Object.entries(PAGES)) el(panel).hidden = key !== next;
-    for (const id of ['next', 'toLobby', 'mainMenu']) el(id).hidden = true;
+    for (const id of ['rematch', 'nextRound', 'toLobby', 'mainMenu']) el(id).hidden = true;
     el('flowBack').hidden = next === 'home';
     document.querySelector('.flow-card').classList.toggle('lobby-view', next === 'lobby');
     document.body.dataset.menuPage = next;

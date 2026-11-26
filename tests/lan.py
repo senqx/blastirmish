@@ -38,6 +38,10 @@ try:
     state = reply["state"]
     assert state["arena"] == "ice" and sum(p["active"] for p in state["players"]) == 2
     assert state["players"][0]["alive"] and not state["players"][2]["alive"]
+    assert reply["countdown"] > 2
+    call("input", {"bomb": True}, h)
+    assert not call("input", {}, h)["room"]["state"]["bombs"], "No bombs before GO"
+    time.sleep(reply["countdown"] + 0.2)  # The round starts after the countdown.
     call("input", {"x": -1, "y": 0, "seat": 0}, g)
     time.sleep(0.15)
     state = call("input", {"x": 0, "y": 0}, g)["room"]["state"]
@@ -129,3 +133,40 @@ finally:
 print(
     "PASS human-only leadership transfer, stable seats, authority revocation and succession"
 )
+
+# The host advances rounds itself; check the timing rules without a full round.
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location(
+    "serve_lan", Path(__file__).resolve().parents[1] / "scripts/serve_lan.py"
+)
+serve_lan = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(serve_lan)
+room = serve_lan.Room(None)
+commands = []
+room.command = lambda text: commands.append(text) or True
+room.phase = "game"
+room.slots = [{"kind": "human"}, {"kind": "human"}, None, None]
+room.state = {"result": {"matchOver": False}}
+room.advance(100.0, 0.05)
+room.advance(100.0 + serve_lan.ROUND_BREAK - 0.1, 0.05)
+assert not commands, "The result stays on screen for the whole break"
+room.paused = True
+room.advance(100.0 + serve_lan.ROUND_BREAK, 1.0)
+room.paused = False
+room.advance(100.0 + serve_lan.ROUND_BREAK + 0.5, 0.05)
+assert not commands, "Pausing holds the next-round countdown"
+room.advance(100.0 + serve_lan.ROUND_BREAK + 1.1, 0.05)
+assert commands == ["next"] and room.result_at is None and room.phase == "game"
+room.state = {"result": {"matchOver": False}}
+room.slots = [{"kind": "human"}, None, None, None]
+room.advance(200.0, 0.05)
+room.advance(200.0 + serve_lan.ROUND_BREAK, 0.05)
+assert room.phase == "lobby", "Too few players left returns the room to the lobby"
+room.phase = "game"
+room.state = {"result": {"matchOver": True}}
+room.advance(300.0, 0.05)
+room.advance(400.0, 0.05)
+assert room.phase == "game", "A finished match waits for the leader"
+print("PASS automatic next round, paused countdown and lobby fallback")

@@ -8,6 +8,8 @@ from urllib.parse import urlparse, parse_qs
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = threading.RLock()
 ROUND_INTRO = 3.0  # Seconds of "3, 2, 1" before each round, matching offline play.
+# Seconds from a round result to the next round: celebration, then a countdown.
+ROUND_BREAK = 6.8
 
 
 class Room:
@@ -28,6 +30,7 @@ class Room:
         self.paused = False
         self.starts_at = 0.0
         self.countdown_left = 0.0
+        self.result_at = None
 
     def command(self, text):
         if self.engine is None:
@@ -56,11 +59,39 @@ class Room:
             "state": self.state,
             "paused": self.paused,
             "countdown": round(max(0.0, self.starts_at - time.monotonic()), 2),
+            "nextRoundIn": (
+                round(max(0.0, self.result_at + ROUND_BREAK - time.monotonic()), 2)
+                if self.result_at is not None
+                else 0
+            ),
             "revision": self.revision,
         }
 
     def begin_round(self):
         self.starts_at = time.monotonic() + ROUND_INTRO
+        self.result_at = None
+
+    def enough_players(self):
+        return sum(s is not None for s in self.slots) >= (
+            4 if self.mode == "teams" else 2
+        )
+
+    def advance(self, now, elapsed):
+        """Start the next round automatically once the result has been shown."""
+        result = self.state and self.state["result"]
+        if self.phase != "game" or not result or result["matchOver"]:
+            return
+        if self.result_at is None:
+            self.result_at = now
+        elif self.paused:
+            self.result_at += elapsed
+        elif now >= self.result_at + ROUND_BREAK:
+            if self.enough_players():
+                self.command("next")
+                self.begin_round()
+            else:
+                self.phase = "lobby"
+            self.revision += 1
 
     def set_paused(self, paused):
         # Freeze the round countdown while paused.
@@ -131,6 +162,7 @@ class Room:
                     and not self.state["result"]
                 ):
                     self.command(f"tick {min(.1,now-previous)}")
+                self.advance(now, now - previous)
             previous = now
 
 
@@ -364,7 +396,8 @@ class Handler(SimpleHTTPRequestHandler):
                         if x not in (-1, 0, 1) or y not in (-1, 0, 1):
                             raise ValueError("Invalid movement.")
                         ROOM.command(f"move {seat} {x} {y}")
-                        if data.get("bomb"):
+                        # Nobody can place bombs before the countdown's "GO!".
+                        if data.get("bomb") and time.monotonic() >= ROOM.starts_at:
                             ROOM.command(f"bomb {seat}")
                 elif not host:
                     raise ValueError("Only the host can change the lobby or match.")
@@ -437,19 +470,15 @@ class Handler(SimpleHTTPRequestHandler):
                     ROOM.paused = False
                     ROOM.begin_round()
                     ROOM.revision += 1
-                elif path == "/api/next":
-                    if not ROOM.state or not ROOM.state["result"]:
-                        raise ValueError("The round is still running.")
-                    if ROOM.state["result"]["matchOver"] or sum(
-                        s is not None for s in ROOM.slots
-                    ) < (4 if ROOM.mode == "teams" else 2):
-                        ROOM.phase = "lobby"
-                        ROOM.paused = False
-                        ROOM.revision += 1
-                    else:
-                        ROOM.command("next")
-                        ROOM.begin_round()
-                        ROOM.revision += 1
+                elif path == "/api/lobby":
+                    # Rounds continue automatically; a finished match returns to the lobby.
+                    if not ROOM.state or not (ROOM.state["result"] or {}).get(
+                        "matchOver"
+                    ):
+                        raise ValueError("The match is still running.")
+                    ROOM.phase = "lobby"
+                    ROOM.paused = False
+                    ROOM.revision += 1
                 elif path == "/api/pause":
                     ROOM.set_paused(bool(data.get("paused")))
                     ROOM.revision += 1

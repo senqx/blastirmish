@@ -22,10 +22,10 @@ needs at least two participants; 2v2 needs exactly two on each side. The lobby
 leader chooses the arena and layout, which stay fixed for the whole match.
 
 Every round starts with a 3-2-1 countdown. After a round, the result shows
-briefly and the next round begins automatically after five seconds, or at once
-with **Next round**. A finished match offers **Rematch** (same lineup and
-arena), **Back to lobby**, and **Main menu**. Over LAN, the leader controls
-continuing and returning to the lobby, and the host runs the same countdown.
+with a "Next round in 5" countdown, and the next round starts on its own. A
+finished match offers **Rematch** (same lineup and arena), **Back to lobby**,
+and **Main menu**. Over LAN, the host runs both countdowns, and the leader
+takes everyone back to the lobby after the match.
 
 Escape and the Android back button pause a match, close pause sub-pages, and
 step back through menus. Losing focus or hiding the page pauses offline play,
@@ -55,7 +55,7 @@ mirrors across both axes. Details are in [arena themes](docs/map-themes.md).
 | Arena | Mechanics | Final hazard |
 | --- | --- | --- |
 | Volcano | Open lava edge; players fall when their center crosses a hole | Ground fractures and drops into lava, favoring exposed edges |
-| Wildgrove | Timed stone gates, pressure plates, a temple that hides players | Swarms leave the temple and hunt players |
+| Wildgrove | Temple maze: timed doors, one-way plate and sensor doors, spike traps, a temple that hides players | Poison water floods out of the temple through open corridors; closed doors hold it back |
 | Frostfall | Slippery ice, wind, protective ice shell after five seconds still, cracking floor | An avalanche from a random, announced direction |
 | Lab | Looping conveyors with edge portals; flasks push players along the belt | The core becomes a black hole and swallows the lab |
 
@@ -78,14 +78,14 @@ example `python3 -m http.server 8080 --directory dist/app`.
 The LAN host serves one room over HTTP and server-sent events. It advertises
 lobbies over UDP port 37088, sends snapshots at 20 Hz, and simulates at 120 Hz.
 Inputs are tied to guest sessions. The leader controls setup, pause, and the
-next round; leadership passes to another human if the leader leaves. There is
+return to the lobby; leadership passes to another human if the leader leaves. There is
 no public matchmaking, client prediction, or reconnection into a running match.
 
 ## Project layout
 
 ```text
 src/engine/arena.cpp       Core rules: movement, bombs, explosions, elimination, scoring
-src/engine/maps.cpp        Map mechanisms: gates, swarms, ice, conveyors, portals, hazards
+src/engine/maps.cpp        Map mechanisms: temple doors, spikes and flood, ice, conveyors, portals, hazards
 src/engine/layout.cpp      Round setup, symmetric layouts, final-hazard schedules
 src/engine/bots.cpp        Bot perception and control (rule-based and neural)
 src/engine/state_json.cpp  Snapshots for the browser and LAN clients

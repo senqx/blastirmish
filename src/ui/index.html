@@ -500,7 +500,7 @@
                   ><small>Lava & collapsing rock</small></button
                 ><button class="arena-card" data-arena="1">
                   <span class="arena-preview preview-jungle"></span><strong>Wildgrove</strong
-                  ><small>Plates & vine gates</small></button
+                  ><small>Doors, spikes & poison flood</small></button
                 ><button class="arena-card" data-arena="2">
                   <span class="arena-preview preview-ice"></span><strong>Frostfall</strong
                   ><small>Slippery & breakable ice</small></button
@@ -516,7 +516,7 @@
                 <option value="2">Open · 13 × 11, fewer obstacles</option></select
               ><label id="gemTrialOption" hidden class="gem-trial"
                 ><input id="gemTrial" type="checkbox" /> Experimental gem race · collect the gem
-                during the swarm to win</label
+                during the flood to win</label
               >
               <p id="arenaDescription">
                 Stay clear of lava. At 1:40, fractures begin swallowing the island.
@@ -525,7 +525,8 @@
             </div>
             <button id="launchMatch" class="primary">Start match</button>
           </div>
-          <button id="next" class="primary" hidden>Next round</button
+          <p id="nextRound" class="next-round" role="status" hidden></p>
+          <button id="rematch" class="primary" hidden>Rematch</button
           ><button id="toLobby" class="secondary" hidden>Back to lobby</button
           ><button id="flowBack" class="secondary" hidden>Back</button
           ><button id="mainMenu" class="secondary" hidden>Main menu</button

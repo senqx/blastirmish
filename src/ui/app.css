@@ -653,6 +653,13 @@ button:focus-visible {
   font-size: 11px;
   color: #ffe3c2;
 }
+.next-round {
+  margin: 4px 0 14px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #ffe0a0;
+}
 /* Round start: a large, readable "3, 2, 1, GO!" over the arena. */
 .round-countdown {
   position: absolute;

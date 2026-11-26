@@ -56,19 +56,35 @@ struct Result {
   bool matchOver = false;
   int matchWinner = -1;
 };
+// Wildgrove temple mechanisms.
+enum class DoorKind { Timed, Plate, Sensor };
+struct Door {
+  int cell;
+  DoorKind kind;
+  int trigger = -1; // Plate or sensor cell; doors open only from that side.
+  bool open = false;
+  double toggleAt = 0, openUntil = 0;
+};
+struct SpikeTrap {
+  int cell;
+  double offset;
+};
+enum class SpikeState { Down, Rising, Raised };
 class Arena {
   std::mt19937 rng;
   double random();
   bool canOccupy(int id, double x, double y) const;
   void step(double dt, bool enableBots);
   // Map mechanisms, implemented in maps.cpp.
-  void updateJungleGates();
+  void buildTemple();
+  void updateDoors();
+  void spreadFlood();
+  void submerge(int cell);
   bool holdIce(Player &p, bool driven, double dt);
   void carryOnConveyor(Player &p, double dt);
   void updateFreezing(Player &p, double startX, double startY, double dt);
   void transportLab(double dt);
   void collapseCrackedIce();
-  void moveSwarms(double dt);
   void consumeHazards();
   bool resolveGemTrial();
 
@@ -103,15 +119,14 @@ public:
   std::vector<std::array<int, 2>> portals;
   std::array<int, 4> playerPortalExit{{-1, -1, -1, -1}};
   int portalDestination(int cell) const;
-  std::vector<int> plates, gates;
-  double gatesOpenUntil = 0, nextConveyorAt = .65;
-  std::array<double, Width * Height> gateAt{};
-  std::array<bool, Width * Height> gateOpen{};
-  struct Swarm {
-    double x, y;
-  };
-  std::array<Swarm, 4> swarms{};
-  double swarmRadius() const;
+  double nextConveyorAt = .65;
+  std::vector<Door> doors;
+  std::vector<SpikeTrap> spikes;
+  SpikeState spikeState(const SpikeTrap &trap) const;
+  bool spikesRaised(int cell) const;
+  // Poison water spreads from the temple through open floor one step at a time.
+  double nextFloodAt = HazardStart;
+  bool floodFront(int x, int y) const;
   int windDirection = 0;
   bool gemTrial = false;
   int gemCell = -1;

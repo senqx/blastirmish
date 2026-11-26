@@ -48,17 +48,24 @@ std::string Arena::json() const {
   bool warningFirst = true;
   for (std::size_t i = consumed; i < hazardCells.size(); ++i) {
     const auto &h = hazardCells[i];
-    if (theme == Theme::Jungle)
-      break;
     if (h.at - warningDuration() > time)
       break;
-    if (tile(h.cell % Width, h.cell / Width) == Void)
+    if (tile(h.cell % Width, h.cell / Width) == Void ||
+        tile(h.cell % Width, h.cell / Width) == Hazard)
       continue;
     if (!warningFirst)
       o << ',';
     warningFirst = false;
     o << '[' << h.cell << ',' << h.at << ']';
   }
+  for (int y = 0; y < Height; ++y)
+    for (int x = 0; x < Width; ++x)
+      if (floodFront(x, y)) {
+        if (!warningFirst)
+          o << ',';
+        warningFirst = false;
+        o << '[' << cell(x, y) << ',' << nextFloodAt << ']';
+      }
   o << "],\"portals\":[";
   for (std::size_t i = 0; i < portals.size(); ++i) {
     if (i)
@@ -129,38 +136,17 @@ std::string Arena::json() const {
       beltFirst = false;
       o << '[' << c << ',' << conveyors[c] << ']';
     }
-  o << "],\"plates\":[";
-  for (std::size_t i = 0; i < plates.size(); ++i) {
-    if (i)
-      o << ',';
-    o << plates[i];
+  // Doors: [cell, kind (0 timed, 1 plate, 2 sensor), trigger, next timed change or -1].
+  o << "],\"doors\":[";
+  for (std::size_t i = 0; i < doors.size(); ++i) {
+    const auto &d = doors[i];
+    o << (i ? "," : "") << '[' << d.cell << ',' << int(d.kind) << ',' << d.trigger << ','
+      << (d.kind == DoorKind::Timed ? d.toggleAt : -1.) << ']';
   }
-  o << "],\"gates\":[";
-  for (std::size_t i = 0; i < gates.size(); ++i) {
-    if (i)
-      o << ',';
-    o << gates[i];
-  }
-  o << "],\"gateWarnings\":[";
-  bool firstGate = true;
-  for (int c : gates) {
-    const double at =
-        !gateOpen[c] && time < gatesOpenUntil ? std::min(gateAt[c], gatesOpenUntil) : gateAt[c];
-    if (at - time <= 1.5) {
-      if (!firstGate)
-        o << ',';
-      firstGate = false;
-      o << '[' << c << ',' << at << ',' << (grid[c / Width][c % Width] == Solid ? "true" : "false")
-        << ']';
-    }
-  }
-  o << "],\"swarms\":[";
-  if (theme == Theme::Jungle && time >= HazardStart)
-    for (int i = 0; i < 4; ++i) {
-      if (i)
-        o << ',';
-      o << '[' << swarms[i].x << ',' << swarms[i].y << ',' << swarmRadius() << ']';
-    }
+  // Spike traps: [cell, state (0 down, 1 rising, 2 raised)].
+  o << "],\"spikes\":[";
+  for (std::size_t i = 0; i < spikes.size(); ++i)
+    o << (i ? "," : "") << '[' << spikes[i].cell << ',' << int(spikeState(spikes[i])) << ']';
   o << "],\"confirmation\":";
   if (confirmId < 0)
     o << "null";

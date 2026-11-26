@@ -13,7 +13,7 @@ every connected client.
 | Module | Responsibility |
 | --- | --- |
 | `arena.cpp` | Fixed-step loop, movement, bombs, explosions, eliminations, victory |
-| `maps.cpp` | Map mechanisms: gates, swarms, ice shells and cracks, conveyors, portals, final hazards |
+| `maps.cpp` | Map mechanisms: temple doors, spikes and flood, ice shells and cracks, conveyors, portals, final hazards |
 | `layout.cpp` | Round reset, mirrored layouts, hazard schedules |
 | `bots.cpp` | Danger estimation, observations, rule and neural bot control |
 | `state_json.cpp` | Snapshot format shared by WebAssembly and LAN clients |

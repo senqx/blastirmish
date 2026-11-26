@@ -6,29 +6,169 @@
 #include <vector>
 // Map-specific mechanisms. The shared rules call these from Arena::step.
 namespace skirmish {
-void Arena::updateJungleGates() {
-  for (const auto &p : players)
-    if (p.alive && std::find(plates.begin(), plates.end(),
-                             cell(tileCoordinate(p.x), tileCoordinate(p.y))) != plates.end())
-      gatesOpenUntil = time + 3;
-  for (int c : gates) {
-    if (tile(c % Width, c / Width) == Void || tile(c % Width, c / Width) == Hazard)
-      continue;
-    bool occupied = fire.count(c);
+// Wildgrove: a mirrored temple maze. Quadrant rows are the top-left corner
+// (x 0-7, y 0-6); the other three corners mirror it across both axes.
+//   # wall   . floor   , room (random crate)   ^ spike trap   p pressure plate
+//   T timed door   P plate door (opened by its nearest plate)
+//   v sensor door opened from its north side   < sensor door opened from its east side
+// Space keeps the layout's generic cell (the void around the Small island).
+static const char *const TempleBig[] = {"########", "#..,,,T,", "#.###v#.", "#pP,.^#.",
+                                        "#.#^###T", "#,.,###.", "#.#T.<.."};
+static const char *const TempleSmall[] = {"        ", "        ", "  ######", "  #.P^T,",
+                                          "  #p###T", "  #,###.", "  #.^<.."};
+static const char *const TempleOpen[] = {"########", "#..,,,T,", "#.#,#v#.", "#pP,.^..",
+                                         "#.#^###T", "#,.,###.", "#.#T.<.."};
+constexpr double DoorWarning = 1.5, PlateHold = 4, SensorReach = .75, FloodStep = 1.6;
+constexpr double SpikeCycle = 5, SpikeRise = 3.2, SpikeRaise = 4.2;
+
+void Arena::buildTemple() {
+  const auto &quadrant = layout == Layout::Big     ? TempleBig
+                         : layout == Layout::Small ? TempleSmall
+                                                   : TempleOpen;
+  const double crates = layout == Layout::Open ? .3 : .5;
+  const auto symbol = [&](int x, int y) {
+    return quadrant[std::min(y, Height - 1 - y)][std::min(x, Width - 1 - x)];
+  };
+  const auto spawn = [&](int x, int y) {
     for (const auto &p : players)
-      occupied |= p.alive && overlapsTile(p.x, p.y, c % Width, c / Width);
+      if (std::abs(p.x - x) + std::abs(p.y - y) <= 1)
+        return true;
+    return false;
+  };
+  std::vector<int> plateCells;
+  for (int y = 0; y < Height; ++y)
+    for (int x = 0; x < Width; ++x) {
+      const int sx = std::min(x, Width - 1 - x), sy = std::min(y, Height - 1 - y);
+      const char c = symbol(x, y);
+      if (c == ' ')
+        continue;
+      if (sx != x || sy != y) {
+        if (c != 'T' && c != 'P' && c != 'v' && c != '<')
+          grid[y][x] = grid[sy][sx]; // Mirror crates rolled in the top-left quadrant.
+      } else
+        grid[y][x] = c == '#'                                        ? Solid
+                     : c == ',' && !spawn(x, y) && random() < crates ? Fragile
+                                                                     : Floor;
+      const int mx = x <= Width / 2 ? 1 : -1, my = y <= Height / 2 ? 1 : -1;
+      if (c == 'p')
+        plateCells.push_back(cell(x, y));
+      if (c == '^')
+        spikes.push_back({cell(x, y), double((sx * 7 + sy * 3) % 5)});
+      if (c == 'T')
+        doors.push_back({cell(x, y), DoorKind::Timed, -1, false, 4 + random() * 5});
+      if (c == 'P')
+        doors.push_back({cell(x, y), DoorKind::Plate});
+      if (c == 'v')
+        doors.push_back({cell(x, y), DoorKind::Sensor, cell(x, y - my)});
+      if (c == '<')
+        doors.push_back({cell(x, y), DoorKind::Sensor, cell(x + mx, y)});
+    }
+  for (auto &door : doors) {
+    grid[door.cell / Width][door.cell % Width] = Solid; // Every door starts closed.
+    if (door.kind == DoorKind::Sensor)
+      grid[door.trigger / Width][door.trigger % Width] = Floor; // Never blocked by a crate.
+    if (door.kind != DoorKind::Plate)
+      continue;
+    const auto distance = [&](int c) {
+      return std::abs(c % Width - door.cell % Width) + std::abs(c / Width - door.cell / Width);
+    };
+    door.trigger = *std::min_element(plateCells.begin(), plateCells.end(),
+                                     [&](int a, int b) { return distance(a) < distance(b); });
+  }
+}
+
+SpikeState Arena::spikeState(const SpikeTrap &trap) const {
+  const double phase = std::fmod(time + trap.offset, SpikeCycle);
+  return phase >= SpikeRaise  ? SpikeState::Raised
+         : phase >= SpikeRise ? SpikeState::Rising
+                              : SpikeState::Down;
+}
+bool Arena::spikesRaised(int c) const {
+  return std::any_of(spikes.begin(), spikes.end(), [&](const SpikeTrap &trap) {
+    return trap.cell == c && tile(c % Width, c / Width) == Floor &&
+           spikeState(trap) == SpikeState::Raised;
+  });
+}
+
+// Doors stay open while anything stands in the doorway.
+void Arena::updateDoors() {
+  const auto near = [&](int c, double reach) {
+    return std::any_of(players.begin(), players.end(), [&](const Player &p) {
+      return p.alive && std::hypot(p.x - c % Width, p.y - c / Width) < reach;
+    });
+  };
+  for (auto &door : doors) {
+    const int c = door.cell, x = c % Width, y = c / Width;
+    if (tile(x, y) == Void || tile(x, y) == Hazard)
+      continue;
+    switch (door.kind) {
+    case DoorKind::Timed:
+      if (time >= door.toggleAt) {
+        door.open = !door.open;
+        door.toggleAt = time + 4 + random() * 5;
+      }
+      break;
+    case DoorKind::Plate:
+      if (near(door.trigger, .5))
+        door.openUntil = time + PlateHold;
+      door.open = time < door.openUntil;
+      break;
+    case DoorKind::Sensor:
+      door.open = near(door.trigger, SensorReach);
+      break;
+    }
+    bool occupied = fire.count(c) || near(c, .5 + Radius);
     for (const auto &b : bombs)
       occupied |= cell(b.x, b.y) == c;
-    if (time >= gateAt[c]) {
-      gateOpen[c] = !gateOpen[c];
-      gateAt[c] = time + 4 + random() * 5;
-    }
-    const Tile desired = gateOpen[c] || time < gatesOpenUntil || occupied ? Floor : Solid;
-    if (grid[c / Width][c % Width] != desired) {
-      grid[c / Width][c % Width] = desired;
+    const Tile desired = door.open || occupied ? Floor : Solid;
+    if (grid[y][x] != desired) {
+      grid[y][x] = desired;
       ++terrainRevision;
     }
   }
+}
+
+// Open floor next to the poison water floods at the next step.
+bool Arena::floodFront(int x, int y) const {
+  if (theme != Theme::Jungle || tile(x, y) != Floor || time < HazardStart - warningDuration())
+    return false;
+  if (nextFloodAt <= HazardStart) // The first wave fills the temple itself.
+    return insideTemple(x, y);
+  for (int d = 0; d < 4; ++d)
+    if (tile(x + dx[d], y + dy[d]) == Hazard)
+      return true;
+  return false;
+}
+void Arena::spreadFlood() {
+  if (time + 1e-9 < nextFloodAt)
+    return;
+  std::vector<int> flooding;
+  for (int y = 0; y < Height; ++y)
+    for (int x = 0; x < Width; ++x)
+      if (floodFront(x, y))
+        flooding.push_back(cell(x, y));
+  nextFloodAt += FloodStep;
+  for (int c : flooding)
+    submerge(c);
+  if (!flooding.empty())
+    ++terrainRevision;
+}
+// A tile lost to the final hazard: lava or space below, or water and snow over it.
+void Arena::submerge(int c) {
+  grid[c / Width][c % Width] = theme == Theme::Volcano || theme == Theme::Lab ? Void : Hazard;
+  conveyors[c] = 0;
+  if (theme == Theme::Lab || theme == Theme::Jungle) {
+    bombs.erase(std::remove_if(bombs.begin(), bombs.end(),
+                               [&](const Bomb &b) { return cell(b.x, b.y) == c; }),
+                bombs.end());
+    fire.erase(c);
+    fireDamage.erase(c);
+    fireOwners.erase(c);
+    fireSources.erase(c);
+  }
+  pickups.erase(
+      std::remove_if(pickups.begin(), pickups.end(), [&](auto p) { return cell(p.x, p.y) == c; }),
+      pickups.end());
 }
 
 bool Arena::holdIce(Player &p, bool driven, double dt) {
@@ -199,62 +339,31 @@ void Arena::collapseCrackedIce() {
     }
 }
 
-void Arena::moveSwarms(double dt) {
-  for (std::size_t i = 0; i < swarms.size(); ++i) {
-    auto &s = swarms[i];
-    const Player *target = nullptr;
-    double nearest = 1e9;
-    // Flying hunters ignore walls, while terrain and gates stay intact.
-    for (int k = 0; k < 4; ++k) {
-      const auto &p = players[(k + int(i)) % 4];
-      if (!p.alive)
-        continue;
-      double d = std::hypot(p.x - s.x, p.y - s.y);
-      if (d < nearest) {
-        nearest = d;
-        target = &p;
-      }
-    }
-    if (target && nearest > 0) {
-      const double travel = std::min(nearest, (1.25 + .8 * (time - HazardStart) / 60) * dt);
-      s.x += (target->x - s.x) * travel / nearest;
-      s.y += (target->y - s.y) * travel / nearest;
-    }
-  }
-}
-
 void Arena::consumeHazards() {
   bool terrainChanged = false;
   while (consumed < int(hazardCells.size()) && hazardCells[consumed].at <= time + 1e-9) {
     const int c = hazardCells[consumed++].cell;
-    if (theme == Theme::Jungle)
+    if (tile(c % Width, c / Width) == Void || tile(c % Width, c / Width) == Hazard)
       continue;
-    grid[c / Width][c % Width] = (theme == Theme::Volcano || theme == Theme::Lab) ? Void : Hazard;
+    submerge(c);
     terrainChanged = true;
-    if (theme == Theme::Lab) {
-      conveyors[c] = 0;
-      bombs.erase(std::remove_if(bombs.begin(), bombs.end(),
-                                 [&](const Bomb &b) { return cell(b.x, b.y) == c; }),
-                  bombs.end());
-      fire.erase(c);
-      fireDamage.erase(c);
-      fireOwners.erase(c);
-      fireSources.erase(c);
-    }
-    pickups.erase(
-        std::remove_if(pickups.begin(), pickups.end(), [&](auto p) { return cell(p.x, p.y) == c; }),
-        pickups.end());
   }
   if (terrainChanged)
     ++terrainRevision;
 }
 
 bool Arena::resolveGemTrial() {
-  if (gemCell < 0 && consumed < 2) {
+  if (gemCell < 0) {
+    // The gem appears on an open outer site as the flood begins.
     const int inset = layout == Layout::Small ? 2 : 0;
-    const int choices[] = {cell(2 + inset, Height / 2), cell(Width - 3 - inset, Height / 2),
-                           cell(Width / 2, 2 + inset), cell(Width / 2, Height - 3 - inset)};
-    gemCell = choices[rng() % 4];
+    std::vector<int> sites;
+    for (int c : {cell(1 + inset, Height / 2), cell(Width - 2 - inset, Height / 2),
+                  cell(Width / 2, 1 + inset), cell(Width / 2, Height - 2 - inset)})
+      if (tile(c % Width, c / Width) == Floor)
+        sites.push_back(c);
+    if (sites.empty())
+      return false;
+    gemCell = sites[rng() % sites.size()];
   }
   if (gemCell >= 0 && tile(gemCell % Width, gemCell / Width) == Floor) {
     std::set<int> collectors;
