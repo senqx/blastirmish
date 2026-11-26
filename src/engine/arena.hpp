@@ -13,7 +13,8 @@ constexpr double Fuse = 2.5, FireDuration = .65, Confirmation = 1, HazardStart =
                  RoundLimit = 160;
 enum Tile { Floor, Solid, Fragile, Void, Hazard };
 enum class Layout { Big, Small, Open };
-enum class Theme { Volcano, Jungle, Ice, Lab };
+enum class Theme { Volcano, Jungle, Ice, Lab, Classic, Desert };
+constexpr int ThemeCount = 6;
 enum class Difficulty { Easy, Normal, Hard };
 enum Power { Speed, Range, Capacity };
 struct Player {
@@ -56,14 +57,10 @@ struct Result {
   bool matchOver = false;
   int matchWinner = -1;
 };
-// Wildgrove temple mechanisms.
-enum class DoorKind { Timed, Plate, Sensor };
+// Wildgrove temple mechanisms. A one-way door opens only while someone stands
+// next to it on its trigger side, so it can be passed in one direction.
 struct Door {
-  int cell;
-  DoorKind kind;
-  int trigger = -1; // Plate or sensor cell; doors open only from that side.
-  bool open = false;
-  double toggleAt = 0, openUntil = 0;
+  int cell, trigger;
 };
 struct SpikeTrap {
   int cell;

@@ -453,7 +453,7 @@ class Handler(SimpleHTTPRequestHandler):
                     layout = int(data.get("layout", 0))
                     level = int(data.get("level", 1))
                     if (
-                        theme not in range(4)
+                        theme not in range(6)
                         or layout not in range(3)
                         or level not in range(3)
                     ):

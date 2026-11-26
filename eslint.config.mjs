@@ -14,6 +14,8 @@ export default [
       'no-unreachable': 'error',
       'no-dupe-keys': 'error',
       'no-redeclare': 'error',
+      // A shadowed name once broke rendering: `at` (time) hid the depth-queue `at`.
+      'no-shadow': 'error',
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },

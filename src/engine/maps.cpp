@@ -8,17 +8,19 @@
 namespace skirmish {
 // Wildgrove: a mirrored temple maze. Quadrant rows are the top-left corner
 // (x 0-7, y 0-6); the other three corners mirror it across both axes.
-//   # wall   . floor   , room (random crate)   ^ spike trap   p pressure plate
-//   T timed door   P plate door (opened by its nearest plate)
-//   v sensor door opened from its north side   < sensor door opened from its east side
+//   # wall   . floor   , room (random crate)   ^ spike trap
+//   > < v  one-way door you can pass in the arrow's direction: it opens while
+//          someone stands on the tile behind the arrow (mirrored with the map)
 // Space keeps the layout's generic cell (the void around the Small island).
-static const char *const TempleBig[] = {"########", "#..,,,T,", "#.###v#.", "#pP,.^#.",
-                                        "#.#^###T", "#,.,###.", "#.#T.<.."};
-static const char *const TempleSmall[] = {"        ", "        ", "  ######", "  #.P^T,",
-                                          "  #p###T", "  #,###.", "  #.^<.."};
-static const char *const TempleOpen[] = {"########", "#..,,,T,", "#.#,#v#.", "#pP,.^..",
-                                         "#.#^###T", "#,.,###.", "#.#T.<.."};
-constexpr double DoorWarning = 1.5, PlateHold = 4, SensorReach = .75, FloodStep = 1.6;
+// The doors make a loop: corners -> top/bottom corridors -> centre column ->
+// temple (enter north/south) -> side exits -> back to the corners.
+static const char *const TempleBig[] = {"########", "#..,,,>,", "#.#####.", "#..,.^#.",
+                                        "#.#^###v", "#,.,###.", "#.#..<.."};
+static const char *const TempleSmall[] = {"        ", "        ", "  ######", "  #..^>,",
+                                          "  #.###v", "  #,###.", "  #.^<.."};
+static const char *const TempleOpen[] = {"########", "#..,,,>,", "#.#,#.#.", "#..,.^..",
+                                         "#.#^###v", "#,.,###.", "#.#..<.."};
+constexpr double DoorReach = .75, FloodStep = 1.6;
 constexpr double SpikeCycle = 5, SpikeRise = 3.2, SpikeRaise = 4.2;
 
 void Arena::buildTemple() {
@@ -26,54 +28,38 @@ void Arena::buildTemple() {
                          : layout == Layout::Small ? TempleSmall
                                                    : TempleOpen;
   const double crates = layout == Layout::Open ? .3 : .5;
-  const auto symbol = [&](int x, int y) {
-    return quadrant[std::min(y, Height - 1 - y)][std::min(x, Width - 1 - x)];
-  };
   const auto spawn = [&](int x, int y) {
     for (const auto &p : players)
       if (std::abs(p.x - x) + std::abs(p.y - y) <= 1)
         return true;
     return false;
   };
-  std::vector<int> plateCells;
   for (int y = 0; y < Height; ++y)
     for (int x = 0; x < Width; ++x) {
       const int sx = std::min(x, Width - 1 - x), sy = std::min(y, Height - 1 - y);
-      const char c = symbol(x, y);
+      const char c = quadrant[sy][sx];
       if (c == ' ')
         continue;
-      if (sx != x || sy != y) {
-        if (c != 'T' && c != 'P' && c != 'v' && c != '<')
-          grid[y][x] = grid[sy][sx]; // Mirror crates rolled in the top-left quadrant.
-      } else
+      if (sx != x || sy != y)
+        grid[y][x] = grid[sy][sx]; // Mirror the top-left quadrant, crates included.
+      else
         grid[y][x] = c == '#'                                        ? Solid
                      : c == ',' && !spawn(x, y) && random() < crates ? Fragile
                                                                      : Floor;
+      // Arrows point away from the centre lines in the top-left quadrant.
       const int mx = x <= Width / 2 ? 1 : -1, my = y <= Height / 2 ? 1 : -1;
-      if (c == 'p')
-        plateCells.push_back(cell(x, y));
       if (c == '^')
         spikes.push_back({cell(x, y), double((sx * 7 + sy * 3) % 5)});
-      if (c == 'T')
-        doors.push_back({cell(x, y), DoorKind::Timed, -1, false, 4 + random() * 5});
-      if (c == 'P')
-        doors.push_back({cell(x, y), DoorKind::Plate});
-      if (c == 'v')
-        doors.push_back({cell(x, y), DoorKind::Sensor, cell(x, y - my)});
-      if (c == '<')
-        doors.push_back({cell(x, y), DoorKind::Sensor, cell(x + mx, y)});
+      else if (c == 'v')
+        doors.push_back({cell(x, y), cell(x, y - my)});
+      else if (c == '<')
+        doors.push_back({cell(x, y), cell(x + mx, y)});
+      else if (c == '>')
+        doors.push_back({cell(x, y), cell(x - mx, y)});
     }
-  for (auto &door : doors) {
-    grid[door.cell / Width][door.cell % Width] = Solid; // Every door starts closed.
-    if (door.kind == DoorKind::Sensor)
-      grid[door.trigger / Width][door.trigger % Width] = Floor; // Never blocked by a crate.
-    if (door.kind != DoorKind::Plate)
-      continue;
-    const auto distance = [&](int c) {
-      return std::abs(c % Width - door.cell % Width) + std::abs(c / Width - door.cell / Width);
-    };
-    door.trigger = *std::min_element(plateCells.begin(), plateCells.end(),
-                                     [&](int a, int b) { return distance(a) < distance(b); });
+  for (const auto &door : doors) {
+    grid[door.cell / Width][door.cell % Width] = Solid;       // Doors start closed.
+    grid[door.trigger / Width][door.trigger % Width] = Floor; // Never blocked by a crate.
   }
 }
 
@@ -90,37 +76,22 @@ bool Arena::spikesRaised(int c) const {
   });
 }
 
-// Doors stay open while anything stands in the doorway.
+// A one-way door is open while someone is next to it on the trigger side, and
+// it never closes on a player, bomb or flame in the doorway.
 void Arena::updateDoors() {
   const auto near = [&](int c, double reach) {
     return std::any_of(players.begin(), players.end(), [&](const Player &p) {
       return p.alive && std::hypot(p.x - c % Width, p.y - c / Width) < reach;
     });
   };
-  for (auto &door : doors) {
+  for (const auto &door : doors) {
     const int c = door.cell, x = c % Width, y = c / Width;
     if (tile(x, y) == Void || tile(x, y) == Hazard)
       continue;
-    switch (door.kind) {
-    case DoorKind::Timed:
-      if (time >= door.toggleAt) {
-        door.open = !door.open;
-        door.toggleAt = time + 4 + random() * 5;
-      }
-      break;
-    case DoorKind::Plate:
-      if (near(door.trigger, .5))
-        door.openUntil = time + PlateHold;
-      door.open = time < door.openUntil;
-      break;
-    case DoorKind::Sensor:
-      door.open = near(door.trigger, SensorReach);
-      break;
-    }
-    bool occupied = fire.count(c) || near(c, .5 + Radius);
+    bool open = near(door.trigger, DoorReach) || near(c, .5 + Radius) || fire.count(c);
     for (const auto &b : bombs)
-      occupied |= cell(b.x, b.y) == c;
-    const Tile desired = door.open || occupied ? Floor : Solid;
+      open |= cell(b.x, b.y) == c;
+    const Tile desired = open ? Floor : Solid;
     if (grid[y][x] != desired) {
       grid[y][x] = desired;
       ++terrainRevision;
@@ -153,11 +124,14 @@ void Arena::spreadFlood() {
   if (!flooding.empty())
     ++terrainRevision;
 }
-// A tile lost to the final hazard: lava or space below, or water and snow over it.
+// A tile lost to the final hazard: lava, space or sand below; water or snow over
+// it; or, in Classic, a wall dropped onto it.
 void Arena::submerge(int c) {
-  grid[c / Width][c % Width] = theme == Theme::Volcano || theme == Theme::Lab ? Void : Hazard;
+  grid[c / Width][c % Width] = theme == Theme::Classic                         ? Solid
+                               : theme == Theme::Jungle || theme == Theme::Ice ? Hazard
+                                                                               : Void;
   conveyors[c] = 0;
-  if (theme == Theme::Lab || theme == Theme::Jungle) {
+  if (theme != Theme::Volcano && theme != Theme::Ice) {
     bombs.erase(std::remove_if(bombs.begin(), bombs.end(),
                                [&](const Bomb &b) { return cell(b.x, b.y) == c; }),
                 bombs.end());

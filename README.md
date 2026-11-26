@@ -49,15 +49,17 @@ get a joystick and a bomb button; portrait and landscape layouts are supported.
 
 ## Arenas
 
-Each arena has Big (13 × 11), Small (9 × 7) and Open layouts. Starting terrain
+Six arenas each have Big (13 × 11), Small (9 × 7) and Open layouts. Starting terrain
 mirrors across both axes. Details are in [arena themes](docs/map-themes.md).
 
 | Arena | Mechanics | Final hazard |
 | --- | --- | --- |
 | Volcano | Open lava edge; players fall when their center crosses a hole | Ground fractures and drops into lava, favoring exposed edges |
-| Wildgrove | Temple maze: timed doors, one-way plate and sensor doors, spike traps, a temple that hides players | Poison water floods out of the temple through open corridors; closed doors hold it back |
+| Classic | Only stone pillars and brick blocks | Walls drop one at a time in a spiral from a random corner and crush anyone beneath |
+| Wildgrove | Temple maze with one-way doors and spike traps; the temple hides players | Poison water floods out of the temple through open corridors; closed doors hold it back |
 | Frostfall | Slippery ice, wind, protective ice shell after five seconds still, cracking floor | An avalanche from a random, announced direction |
 | Lab | Looping conveyors with edge portals; flasks push players along the belt | The core becomes a black hole and swallows the lab |
+| Dunes | Sandstone pillars and clay jars; desert nomad characters | A sandworm swallows whole rows and columns, alternating sides from the edges inward |
 
 ## Build and run
 
@@ -86,6 +88,7 @@ no public matchmaking, client prediction, or reconnection into a running match.
 ```text
 src/engine/arena.cpp       Core rules: movement, bombs, explosions, elimination, scoring
 src/engine/maps.cpp        Map mechanisms: temple doors, spikes and flood, ice, conveyors, portals, hazards
+src/ui/classic.mjs, dunes.mjs, temple.mjs   Art for Classic, Dunes and Wildgrove
 src/engine/layout.cpp      Round setup, symmetric layouts, final-hazard schedules
 src/engine/bots.cpp        Bot perception and control (rule-based and neural)
 src/engine/state_json.cpp  Snapshots for the browser and LAN clients

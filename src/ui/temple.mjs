@@ -1,74 +1,42 @@
-// Wildgrove temple visuals: doors, their triggers, spike traps and the poison flood.
+// Wildgrove temple visuals: one-way doors, spike traps and the poison flood.
 const WIDTH = 15;
-const DOOR_COLORS = ['#e7c46a', '#8fd47a', '#7fe0d0']; // timed, plate, sensor
+const ARROW = '#e7c46a';
 const origin = cell => [(cell % WIDTH) * 60, Math.floor(cell / WIDTH) * 60];
+// Direction a one-way door lets players through: from its trigger side onward.
+export const doorDirection = (cell, trigger) => [
+  Math.sign((cell % WIDTH) - (trigger % WIDTH)),
+  Math.sign(Math.floor(cell / WIDTH) - Math.floor(trigger / WIDTH)),
+];
 function box(c, x, y, w, h, r, fill) {
   c.fillStyle = fill;
   c.beginPath();
   c.roundRect(x, y, w, h, r);
   c.fill();
 }
-
-// Carved symbols: an hourglass (timed), a leaf (plate) and an eye (sensor).
-function emblem(c, kind, x, y, scale = 1, glow = false) {
+function arrow(c, x, y, [dx, dy], size, fill) {
   c.save();
   c.translate(x, y);
-  c.scale(scale, scale);
-  c.lineJoin = c.lineCap = 'round';
-  c.fillStyle = glow ? DOOR_COLORS[kind] : '#2b3a2c';
-  c.strokeStyle = DOOR_COLORS[kind];
-  c.lineWidth = 2.2;
+  c.rotate(Math.atan2(dy, dx));
+  c.fillStyle = fill;
   c.beginPath();
-  if (kind === 0) {
-    c.moveTo(-6, -8);
-    c.lineTo(6, -8);
-    c.lineTo(-6, 8);
-    c.lineTo(6, 8);
-    c.closePath();
-  } else if (kind === 1) c.ellipse(0, 0, 9, 5, -0.6, 0, Math.PI * 2);
-  else {
-    c.moveTo(-10, 0);
-    c.quadraticCurveTo(0, -9, 10, 0);
-    c.quadraticCurveTo(0, 9, -10, 0);
-  }
+  c.moveTo(size, 0);
+  c.lineTo(-size * 0.6, -size * 0.8);
+  c.lineTo(-size * 0.25, 0);
+  c.lineTo(-size * 0.6, size * 0.8);
+  c.closePath();
   c.fill();
-  c.stroke();
-  if (kind === 1) {
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.moveTo(-6, 4);
-    c.lineTo(6, -4);
-    c.stroke();
-  } else if (kind === 2) {
-    c.fillStyle = glow ? '#16302b' : DOOR_COLORS[2];
-    c.beginPath();
-    c.arc(0, 0, 3, 0, Math.PI * 2);
-    c.fill();
-  }
   c.restore();
 }
 
-// A closed stone door at block height, drawn into the cached block rows.
-export function templeDoor(c, x, y, kind) {
+// A closed one-way stone door at block height, drawn into the cached block rows.
+export function templeDoor(c, x, y, direction) {
   c.save();
   c.translate(x, y);
   box(c, 5, 12, 50, 44, 8, '#101e2566');
-  box(c, 4, -2, 13, 56, 4, '#3d4b37');
-  box(c, 43, -2, 13, 56, 4, '#3d4b37');
-  box(c, 4, -8, 13, 42, 4, '#7d8a63');
-  box(c, 43, -8, 13, 42, 4, '#7d8a63');
-  box(c, 15, 0, 30, 52, 3, '#2f3d2f');
-  box(c, 15, -4, 30, 38, 3, '#5d6c4c');
-  c.strokeStyle = '#46553c';
-  c.lineWidth = 2;
-  c.beginPath();
-  for (const gy of [6, 26]) {
-    c.moveTo(18, gy);
-    c.lineTo(42, gy);
-  }
-  c.stroke();
-  box(c, 2, -12, 56, 9, 4, '#9aa67a');
-  emblem(c, kind, 30, 16, 0.85);
+  box(c, 6, 1, 48, 53, 6, '#2f3d2f');
+  box(c, 6, -6, 48, 44, 6, '#6a7957');
+  box(c, 11, -1, 38, 34, 4, '#56664a');
+  arrow(c, 30, 16, direction, 11, ARROW);
   c.restore();
 }
 
@@ -135,39 +103,13 @@ function spikeTrap(c, x, y, state, time) {
 // Floor-level temple mechanisms, redrawn every frame.
 export function drawTempleFloor(c, game, time) {
   const tileAt = cell => game.tile(cell % WIDTH, Math.floor(cell / WIDTH));
-  for (const [cell, kind, trigger, toggleAt] of game.doors ?? []) {
-    if (tileAt(cell) === 'hazard') continue;
+  for (const [cell, trigger] of game.doors ?? []) {
+    if (tileAt(cell) !== 'floor') continue;
+    // An open doorway keeps a faint arrow so its direction stays readable.
     const [x, y] = origin(cell);
-    const opened = tileAt(cell) === 'floor';
-    if (opened) {
-      // An open doorway leaves its posts as grooves in the floor.
-      c.fillStyle = DOOR_COLORS[kind];
-      c.globalAlpha = 0.75;
-      c.fillRect(x + 3, y + 14, 5, 32);
-      c.fillRect(x + 52, y + 14, 5, 32);
-      c.globalAlpha = 1;
-    }
-    if (kind === 0 && toggleAt - game.time <= 1.5) {
-      c.strokeStyle = opened ? '#ffd38d' : '#f3e19a';
-      c.globalAlpha = 0.45 + 0.4 * Math.sin(time * 9) ** 2;
-      c.lineWidth = 3;
-      c.beginPath();
-      c.roundRect(x + 3, y + 3, 54, 54, 7);
-      c.stroke();
-      c.globalAlpha = 1;
-    }
-    if (trigger < 0 || tileAt(trigger) !== 'floor') continue;
-    const [tx, ty] = origin(trigger);
-    if (kind === 1) {
-      box(c, tx + 12, ty + 15, 36, 26, 12, opened ? '#4b6a3c' : '#3a4c33');
-      box(c, tx + 14, ty + 14, 32, 22, 10, opened ? '#a3d17c' : '#86b56c');
-    } else {
-      c.fillStyle = '#2a3a3355';
-      c.beginPath();
-      c.ellipse(tx + 30, ty + 30, 16, 11, 0, 0, Math.PI * 2);
-      c.fill();
-    }
-    emblem(c, kind, tx + 30, ty + 26, 0.9, opened);
+    c.globalAlpha = 0.55;
+    arrow(c, x + 30, y + 30, doorDirection(cell, trigger), 10, ARROW);
+    c.globalAlpha = 1;
   }
   for (const [cell, state] of game.spikes ?? []) {
     if (tileAt(cell) !== 'floor') continue;

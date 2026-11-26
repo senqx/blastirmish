@@ -16,7 +16,7 @@ Tile Arena::tile(int x, int y) const {
   return x < 0 || y < 0 || x >= Width || y >= Height ? Solid : grid[y][x];
 }
 bool Arena::configureMatch(int themeId, int activeMask, int botMask, int teamMask) {
-  if (themeId < 0 || themeId > 3 || activeMask < 0 || activeMask > 15 || botMask < 0 ||
+  if (themeId < 0 || themeId >= ThemeCount || activeMask < 0 || activeMask > 15 || botMask < 0 ||
       botMask > 15 || !(activeMask & 1) || (botMask & 1) || (botMask & ~activeMask) ||
       teamMask < -1 || teamMask > 15)
     return false;
@@ -365,6 +365,9 @@ void Arena::step(double dt, bool enableBots) {
     const bool fell = lethal;
     // Raised temple spikes impale anyone standing over their tile.
     if (theme == Theme::Jungle && spikesRaised(cell(centerX, centerY)))
+      lethal = true;
+    // Classic: a wall that drops onto a player's tile crushes them.
+    if (theme == Theme::Classic && tile(centerX, centerY) == Solid)
       lethal = true;
     bool hasCause = false;
     FireDamage lethalCause{};

@@ -118,7 +118,7 @@ export async function connectBrowser(
       clickCount: 1,
     });
   }
-  async function key(key, code = key, modifiers = 0) {
+  async function key(name, code = name, modifiers = 0) {
     const windowsVirtualKeyCode = {
       Enter: 13,
       ' ': 32,
@@ -126,17 +126,14 @@ export async function connectBrowser(
       Escape: 27,
       Delete: 46,
       Backspace: 8,
-    }[key];
-    const params = { key, code, modifiers, windowsVirtualKeyCode };
+    }[name];
+    const params = { key: name, code, modifiers, windowsVirtualKeyCode };
     await send('Input.dispatchKeyEvent', {
       type: 'keyDown',
       ...params,
-      text: key === 'Enter' ? '\r' : key === ' ' ? ' ' : undefined,
+      text: name === 'Enter' ? '\r' : name === ' ' ? ' ' : undefined,
     });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...params });
-  }
-  async function pin(id, port, out) {
-    await click(`[data-pin="${id}:${port}:${out}"] .pin-dot`);
   }
   async function screenshot(name) {
     const r = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
@@ -156,7 +153,6 @@ export async function connectBrowser(
     click,
     mouse,
     key,
-    pin,
     screenshot,
     errors,
     on,

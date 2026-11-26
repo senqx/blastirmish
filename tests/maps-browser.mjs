@@ -17,7 +17,7 @@ try {
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
   await b.assert(
-    "document.querySelectorAll('.arena-preview svg').length===4",
+    "document.querySelectorAll('.arena-preview svg').length===6",
     'Every map has a corresponding vector icon',
   );
   await b.assert(
@@ -100,9 +100,9 @@ try {
           if(d>40)return false;if(d)faint++;
         }
         return faint<400;};
-      const results=[0,0,0,0];
+      const results=[0,0,0,0,0,0];
       // Early crate breaks/gates, then each final hazard as it changes terrain.
-      for(const [theme,from] of [[0,2],[0,99],[1,2],[1,99.5],[2,2],[2,99],[3,2],[3,99.5]]){
+      for(const [theme,from] of [[0,2],[0,99],[1,2],[1,99.5],[2,2],[2,99],[3,2],[3,99.5],[4,99],[5,99]]){
         window.fixture=new Arena(0,2,{theme,activeMask:15,botMask:14,teamMask:-1});fixture.tick(from);if(from<50)fixture.place(0);
         let compared=0,start=performance.now();game.renderFrame(start);
         for(let i=1;i<400&&compared<3&&!readState().result;i++){
@@ -167,8 +167,8 @@ try {
     'Black-hole near rings remain visible in front of the dark center',
   );
   await b.assert(
-    `(async()=>{const {paintScene}=await import('/depth.mjs');const v=await import('/visuals.mjs');const {themedBlock}=await import('/themes.mjs');for(const theme of ['volcano','ice','jungle','lab'])for(const fragile of [false,true]){const make=()=>{const a=document.createElement('canvas');a.width=140;a.height=220;return a.getContext('2d');};const north=make(),south=make(),scene=make();const block=(c,y)=>{if(!themedBlock(c,40,y,theme,fragile,1))(fragile?v.mineCrate:v.mineBlock)(c,40,y,1);};block(north,40);block(south,90);paintScene([{depth:120,paint:()=>block(scene,90)},{depth:70,paint:()=>block(scene,40)}]);const n=north.getImageData(0,0,140,220).data,q=south.getImageData(0,0,140,220).data,r=scene.getImageData(0,0,140,220).data;let overlap=0;for(let i=0;i<n.length;i+=4)if(n[i+3]===255&&q[i+3]===255){overlap++;for(let k=0;k<4;k++)if(r[i+k]!==q[i+k])return false;}if(!overlap)return false;}return true;})()`,
-    'Southern solid and fragile sprites cover northern sprites across all four themes',
+    `(async()=>{const {paintScene}=await import('/depth.mjs');const v=await import('/visuals.mjs');const {themedBlock}=await import('/themes.mjs');for(const theme of ['volcano','ice','jungle','lab','classic','desert'])for(const fragile of [false,true]){const make=()=>{const a=document.createElement('canvas');a.width=140;a.height=220;return a.getContext('2d');};const north=make(),south=make(),scene=make();const block=(c,y)=>{if(!themedBlock(c,40,y,theme,fragile,1))(fragile?v.mineCrate:v.mineBlock)(c,40,y,1);};block(north,40);block(south,90);paintScene([{depth:120,paint:()=>block(scene,90)},{depth:70,paint:()=>block(scene,40)}]);const n=north.getImageData(0,0,140,220).data,q=south.getImageData(0,0,140,220).data,r=scene.getImageData(0,0,140,220).data;let overlap=0;for(let i=0;i<n.length;i+=4)if(n[i+3]===255&&q[i+3]===255){overlap++;for(let k=0;k<4;k++)if(r[i+k]!==q[i+k])return false;}if(!overlap)return false;}return true;})()`,
+    'Southern solid and fragile sprites cover northern sprites on every map',
   );
   await b.js(
     "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click();document.querySelector('#nickname').value='Explorer';document.querySelector('#nicknameForm').requestSubmit();document.querySelector('#chooseMap').click()",

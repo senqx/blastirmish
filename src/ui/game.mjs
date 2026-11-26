@@ -1,6 +1,8 @@
 import { paintScene } from './depth.mjs';
 import { RemoteArena } from './network.mjs';
-import { templeDoor } from './temple.mjs';
+import { doorDirection, templeDoor } from './temple.mjs';
+import { fallingWall } from './classic.mjs';
+import { sandworm } from './dunes.mjs';
 import { ARENAS, installLobby } from './lobby.mjs';
 import {
   arenaSurface,
@@ -61,6 +63,8 @@ let visualTime = 0,
   revealAt = 0,
   hazardAt = -Infinity,
   celebrationAt = -Infinity;
+// Dunes sandworm strikes: { cells, at } while the worm crosses a line.
+const wormStrikes = [];
 const eliminations = new Map(),
   crateBreaks = new Map(),
   fireBirths = new Map(),
@@ -99,10 +103,10 @@ const floorContext = terrain.getContext('2d');
 const BLOCK_TOP = 18,
   BLOCK_HEIGHT = TILE + 36;
 const blockRows = Array.from({ length: HEIGHT }, () => {
-  const canvas = document.createElement('canvas');
-  canvas.width = VIEW_WIDTH;
-  canvas.height = BLOCK_HEIGHT;
-  return { canvas, context: canvas.getContext('2d') };
+  const row = document.createElement('canvas');
+  row.width = VIEW_WIDTH;
+  row.height = BLOCK_HEIGHT;
+  return { canvas: row, context: row.getContext('2d') };
 });
 floorContext.translate(PAD, PAD);
 let terrainArena = null,
@@ -256,6 +260,7 @@ function start() {
     floorFalls,
   ])
     effects.clear();
+  wormStrikes.length = 0;
   revealAt = advanceAt = 0;
   hazardAt = celebrationAt = -Infinity;
   startsAt = visualTime + ROUND_INTRO;
@@ -463,6 +468,16 @@ function update(dt) {
         if (before !== 'void' && after === 'void')
           floorFalls.set(key(x, y), { at: visualTime, material: before });
       }
+    if (game.arena === 'desert') {
+      // Tiles swallowed together form the sandworm's row or column.
+      const sunk = [...floorFalls].filter(([, fall]) => fall.at === visualTime).map(([c]) => c);
+      for (const line of [c => Math.floor(c / WIDTH), c => c % WIDTH]) {
+        const groups = new Map();
+        for (const c of sunk) groups.set(line(c), [...(groups.get(line(c)) ?? []), c]);
+        for (const cells of groups.values())
+          if (cells.length >= 3) wormStrikes.push({ cells, at: visualTime });
+      }
+    }
   }
   for (const cell of game.fire.keys()) {
     if (!fireBirths.has(cell)) fireBirths.set(cell, { at: visualTime, links: 0 });
@@ -608,7 +623,9 @@ function drawBlockRow(y, shaken) {
   c.translate(PAD, BLOCK_TOP - y * TILE);
   const centerX = Math.floor(WIDTH / 2),
     centerY = Math.floor(HEIGHT / 2);
-  const doors = new Map((game.doors ?? []).map(([cell, kind]) => [cell, kind]));
+  const doors = new Map(
+    (game.doors ?? []).map(([cell, trigger]) => [cell, doorDirection(cell, trigger)]),
+  );
   for (let x = 0; x < WIDTH; x++) {
     const tile = game.tile(x, y),
       px = x * TILE,
@@ -746,9 +763,9 @@ function draw() {
       game.arena,
     );
   }
-  for (const [c, at] of game.warnings) {
+  for (const [c, deadline] of game.warnings) {
     if (game.tile(c % WIDTH, Math.floor(c / WIDTH)) === 'void') continue;
-    const progress = Math.max(0, 1 - (at - game.time) / 2);
+    const progress = Math.max(0, 1 - (deadline - game.time) / 2);
     if (game.arena === 'lab') continue;
     if (game.arena !== 'volcano')
       themedHazard(
@@ -760,6 +777,11 @@ function draw() {
         progress,
       );
     else floorCrack(ctx, (c % WIDTH) * 60, Math.floor(c / WIDTH) * 60, progress, game.arena);
+    // Classic: in the last moments of its warning the wall drops into place.
+    if (game.arena === 'classic' && progress > 0.8)
+      at(Math.floor(c / WIDTH) * TILE + 30, () =>
+        fallingWall(ctx, (c % WIDTH) * 60, Math.floor(c / WIDTH) * 60, (progress - 0.8) / 0.2),
+      );
   }
   for (let y = 0; y < HEIGHT; y++)
     at(y * TILE + 30, () => ctx.drawImage(blockRows[y].canvas, -PAD, y * TILE - BLOCK_TOP));
@@ -1049,6 +1071,11 @@ function draw() {
     });
   }
   paintScene(scene);
+  for (let i = wormStrikes.length - 1; i >= 0; i--) {
+    const age = visualTime - wormStrikes[i].at;
+    if (age > 0.9) wormStrikes.splice(i, 1);
+    else sandworm(ctx, wormStrikes[i].cells, age);
+  }
   // A quick squash-and-pop, with a fading ring and colored sparks.
   for (const [id, e] of eliminations) {
     const age = visualTime - e.at;

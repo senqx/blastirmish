@@ -15,7 +15,7 @@ Warnings and labels follow the selected theme. Only Volcano uses the crater back
 
 Create lobby enters an empty guest lobby. Add bots or wait for LAN participants there; there is no separate bot-play shortcut. A match always requires at least two participants.
 
-Block materials follow each setting: Volcano uses volcanic ore and timber crates; Wildgrove uses mossy boulders and tied bamboo crates; Frostfall uses darker frozen solid blocks, soft breakable snow blocks and blue ice flooring; Lab uses vented metal blocks and chemical canisters. Block height and perspective stay consistent across arenas. Breakable-block fragments match their materials.
+Block materials follow each setting: Classic uses stone pillars and brick blocks; Dunes uses sandstone and clay jars; Volcano uses volcanic ore and timber crates; Wildgrove uses mossy boulders and tied bamboo crates; Frostfall uses darker frozen solid blocks, soft breakable snow blocks and blue ice flooring; Lab uses vented metal blocks and chemical canisters. Block height and perspective stay consistent across arenas. Breakable-block fragments match their materials.
 
 Only Volcano starts with an open edge. Other maps have a solid perimeter included in the final hazard. Frostfall sits on a thick floating iceberg surrounded by polar water; its perimeter also shelters players from the wind until the avalanche reaches it.
 
@@ -36,21 +36,18 @@ The first three separate explosions crack ice flooring; a fourth collapses it in
 
 Each layout is a symmetric stone maze: corridors between pillars, rooms with
 random crates, and a five-by-three temple in the middle whose interior fully
-conceals players and effects (bots cannot see inside either). The maze has three
-kinds of doors, each marked with its own emblem:
+conceals players and effects (bots cannot see inside either).
 
-| Door | Emblem | Behavior |
-| --- | --- | --- |
-| Timed | Hourglass | Opens or closes every 4–9 seconds; pulses for 1.5 seconds before changing |
-| Plate | Leaf | Opens for four seconds when someone steps on its leaf plate. The plate is on one side only, so it is a one-way shortcut |
-| Sensor | Eye | Open only while someone stands next to it on the eye's side. The temple's side doors are sensors that let players out, never in |
+The only doors are one-way doors, drawn with a gold arrow. A door opens while
+someone stands next to it on the arrow's tail side, so it can only be passed in
+the arrow's direction; it never closes on a player, bomb or flame. The eight
+doors form a loop: corners → top and bottom corridors → centre column → temple
+(entered from north or south) → side exits → back to the corners.
 
-Every door starts closed and never closes on a player, bomb or flame. Spike
-traps cycle every five seconds: a one-second rumble with an orange outline, then
-deadly spikes for 0.8 seconds. The final hazard is a poison flood (see the table
-above): it defuses bombs and puts out fire on the tiles it covers, so closing
-yourself behind a door buys time but not safety. Characters have swept rugged
-hair, colored headbands and large machetes.
+Spike traps cycle every five seconds: a one-second rumble with an orange outline,
+then deadly spikes for 0.8 seconds. The final hazard is the poison flood in the
+table above; it defuses bombs and puts out fire on the tiles it covers.
+Characters have swept rugged hair, colored headbands and large machetes.
 
 An optional **Experimental gem race** checkbox appears only for Wildgrove. At the
 start of the flood, a gem appears at one of four clear outer sites. Collecting it on safe
@@ -75,3 +72,21 @@ Flasks fill with their owner's color and release charged smoke instead of fire.
 Scientists wear sealed suits with dark visors and player-colored hood, cuffs and
 belt. The stable core shows a single orbit passing behind and in front of it.
 During the last ten seconds it pulses faster and the container lights flash.
+
+## Classic
+
+Nothing but stone pillars and brick blocks on a grass field, with the same
+mirrored layouts as Volcano. At 100 seconds walls start dropping one at a time,
+about every 0.4 seconds on the Big layout, in a spiral from a random corner toward the centre. A growing
+shadow marks the next walls; a wall landing on a player's tile crushes them. By
+160 seconds the whole arena is wall. Characters wear round helmets in their
+player colour with a white face plate.
+
+## Dunes
+
+Sandstone pillars and clay jars on a sand island. At 100 seconds the sandworm
+wakes and swallows a whole outer row or column about every 2.5 seconds (Big layout), alternating
+top, bottom, left and right, so the safe area shrinks evenly toward the centre.
+Rippling sand warns two seconds before each strike; swallowed tiles become sand
+pits. Characters are desert nomads: a hood in their player colour, goggles and a
+sand scarf, with a curved knife on the back.

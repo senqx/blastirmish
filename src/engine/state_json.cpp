@@ -42,7 +42,7 @@ std::string Arena::json() const {
     o << ']';
   }
   const char *layouts[] = {"big", "small", "open"};
-  const char *themes[] = {"volcano", "jungle", "ice", "lab"};
+  const char *themes[] = {"volcano", "jungle", "ice", "lab", "classic", "desert"};
   o << "],\"arena\":\"" << themes[int(theme)] << "\",\"teamMode\":" << boolstr(teamMode)
     << ",\"layout\":\"" << layouts[int(layout)] << "\",\"warnings\":[";
   bool warningFirst = true;
@@ -136,13 +136,10 @@ std::string Arena::json() const {
       beltFirst = false;
       o << '[' << c << ',' << conveyors[c] << ']';
     }
-  // Doors: [cell, kind (0 timed, 1 plate, 2 sensor), trigger, next timed change or -1].
+  // One-way doors: [cell, trigger cell on the side they open from].
   o << "],\"doors\":[";
-  for (std::size_t i = 0; i < doors.size(); ++i) {
-    const auto &d = doors[i];
-    o << (i ? "," : "") << '[' << d.cell << ',' << int(d.kind) << ',' << d.trigger << ','
-      << (d.kind == DoorKind::Timed ? d.toggleAt : -1.) << ']';
-  }
+  for (std::size_t i = 0; i < doors.size(); ++i)
+    o << (i ? "," : "") << '[' << doors[i].cell << ',' << doors[i].trigger << ']';
   // Spike traps: [cell, state (0 down, 1 rising, 2 raised)].
   o << "],\"spikes\":[";
   for (std::size_t i = 0; i < spikes.size(); ++i)

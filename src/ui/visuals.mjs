@@ -1,3 +1,5 @@
+import { classicFloor } from './classic.mjs';
+import { dunesFloor, dunesRim } from './dunes.mjs';
 // Small vector shapes and one cached light texture keep effects inexpensive.
 const light = document.createElement('canvas');
 light.width = 96;
@@ -39,6 +41,8 @@ const floorPalettes = {
     '#68736c66': '#a0b48b66',
     '#4c5955': '#5f7852',
   },
+  classic: classicFloor,
+  desert: dunesFloor,
   lab: {
     '#182022': '#1d2930',
     '#273032': '#2d3b45',
@@ -209,6 +213,23 @@ function minerTool(c, x, y) {
   c.restore();
 }
 function outdoorTool(c, x, y, theme) {
+  if (theme === 'desert') {
+    // A curved knife in a leather sheath.
+    c.save();
+    c.translate(x, y);
+    c.rotate(0.35);
+    box(c, -2, -2, 5, 9, 2, '#4a3524');
+    c.fillStyle = '#8a5a34';
+    c.beginPath();
+    c.moveTo(-3, -2);
+    c.quadraticCurveTo(-6, -14, 2, -22);
+    c.quadraticCurveTo(6, -12, 4, -2);
+    c.closePath();
+    c.fill();
+    box(c, -4, -4, 10, 3, 1, '#d8b66e');
+    c.restore();
+    return;
+  }
   if (theme === 'lab') {
     c.save();
     c.translate(x, y);
@@ -279,9 +300,9 @@ export function floatingPickaxe(c, x, y, id, color, time, age, theme = 'volcano'
     c.restore();
     return;
   }
-  if (theme === 'jungle') {
+  if (theme === 'jungle' || theme === 'desert') {
     box(c, -12, -5, 20, 6, 3, color);
-    outdoorTool(c, 5, 2, 'jungle');
+    outdoorTool(c, 5, 2, theme);
     c.restore();
     return;
   }
@@ -318,7 +339,9 @@ export function floatingPickaxe(c, x, y, id, color, time, age, theme = 'volcano'
 export function explorer(c, x, y, id, color, time, motion, dead = false, theme = 'volcano') {
   const cold = theme === 'ice',
     jungle = theme === 'jungle',
-    lab = theme === 'lab';
+    lab = theme === 'lab',
+    classic = theme === 'classic',
+    desert = theme === 'desert';
   const facingX = motion?.faceX ?? 0,
     facingY = motion?.faceY ?? 1;
   const bounce = Math.abs(Math.sin(motion?.phase ?? 0)) * (motion?.pace ?? 0) * 2;
@@ -331,7 +354,7 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
   c.translate((motion?.leanX ?? 0) * 3, -bounce - (motion?.jump ?? 0));
   c.rotate((motion?.leanX ?? 0) * 0.1);
   // A tucked-away pickaxe peeks out when viewed from the front or side.
-  if (!cold && !lab && (facingY >= -0.5 || dead)) {
+  if (!cold && !lab && !classic && (facingY >= -0.5 || dead)) {
     c.save();
     if (jungle && (Math.abs(facingX) > 0.5 || facingY > 0.5)) {
       c.translate(7, 2);
@@ -455,6 +478,25 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
       box(c, -7, -3, 14, 13, 4, '#668181');
       box(c, -5, 0, 10, 3, 1, '#ccddd3');
     }
+  } else if (classic) {
+    // A round bomber helmet in the player's colour with a white face plate.
+    box(c, -16, -17, 32, 33, 13, '#202d34');
+    box(c, -15, -17, 30, 31, 12, color);
+    if (facingY >= -0.5 || dead) box(c, -12, -6, 24, 19, 8, '#f6f1e7');
+    box(c, -10, -13, 5, 4, 2, '#ffffff55');
+  } else if (desert) {
+    // A desert nomad: a hood in the player's colour, goggles and a sand scarf.
+    box(c, -16, -17, 32, 33, 13, '#202d34');
+    box(c, -15, -17, 30, 31, 12, color);
+    if (facingY >= -0.5 || dead) box(c, -11, -4, 22, 12, 6, '#c69a77');
+    box(c, -13, 6, 26, 10, 5, '#e6d3a8');
+    box(c, -13, 6, 26, 3, 2, '#cbb688');
+    box(c, -13, -12, 26, 4, 2, '#5a4632');
+    if (facingY >= -0.5 || dead)
+      for (const gx of [-6, 6]) {
+        box(c, gx - 4, -14, 8, 7, 3, '#5a4632');
+        box(c, gx - 3, -13, 6, 5, 2, '#9fd6e0');
+      }
   } else {
     // Just a face, hard hat, and lamp; direction and bounce provide the motion.
     box(c, -16, -17, 32, 33, 13, '#202d34');
@@ -489,22 +531,25 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
       } else box(c, eye + offset - 1, 3 + (id % 2), 3, 4, 1, '#202d36');
     }
 
-    if (!cold && !jungle && !lab) {
+    if (theme === 'volcano') {
       box(c, -6 + offset, -16, 13, 10, 4, '#70563b');
       box(c, -4 + offset, -15, 9, 8, 3, '#ddb879');
       box(c, -3 + offset, -14, 7, 6, 2.5, '#fff0b6');
       box(c, -2 + offset, -14, 3, 2, 1, '#fffce6');
     }
-    box(c, -8 + offset, 7, 3, 2, 1, '#e4ad8b');
-    box(c, 7 + offset, 7, 3, 2, 1, '#e4ad8b');
-    c.strokeStyle = '#654b3e';
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.moveTo(1 + offset, 9);
-    c.quadraticCurveTo(3 + offset, 11, 5 + offset, 9);
-    c.stroke();
+    if (!desert) {
+      // Cheeks and a small smile; the nomad's scarf covers them.
+      box(c, -8 + offset, 7, 3, 2, 1, '#e4ad8b');
+      box(c, 7 + offset, 7, 3, 2, 1, '#e4ad8b');
+      c.strokeStyle = '#654b3e';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(1 + offset, 9);
+      c.quadraticCurveTo(3 + offset, 11, 5 + offset, 9);
+      c.stroke();
+    }
   } else if (!lab) {
-    if (!cold) outdoorTool(c, 0, 2, theme);
+    if (!cold && !classic) outdoorTool(c, 0, 2, theme);
     box(c, -4, 2, 8, 3, 1, '#26364077');
   }
   c.restore();
@@ -603,19 +648,21 @@ export function lavaHoles(c, cells, theme = 'volcano') {
   c.clip(path, 'evenodd');
   c.lineJoin = 'round';
   // Continuous ribbons blend south depth into thin sides and zero north depth.
-  for (const [depth, color] of theme === 'ice'
-    ? [
-        [17, '#16384faa'],
-        [13, '#39738e'],
-        [10, '#69a5bc'],
-        [7, '#b0dbe7'],
-      ]
-    : [
-        [17, '#182329aa'],
-        [13, '#202b31'],
-        [10, '#2c373b'],
-        [7, '#3b4145'],
-      ]) {
+  for (const [depth, color] of theme === 'desert'
+    ? dunesRim
+    : theme === 'ice'
+      ? [
+          [17, '#16384faa'],
+          [13, '#39738e'],
+          [10, '#69a5bc'],
+          [7, '#b0dbe7'],
+        ]
+      : [
+          [17, '#182329aa'],
+          [13, '#202b31'],
+          [10, '#2c373b'],
+          [7, '#3b4145'],
+        ]) {
     c.fillStyle = color;
     for (const rim of rimLoops) {
       c.beginPath();
@@ -884,13 +931,17 @@ export function fallingStone(c, px, py, cell, age, material = 'floor', theme = '
         ? i % 2
           ? '#b6e3ef'
           : '#609fbd'
-        : wood
+        : theme === 'desert'
           ? i % 2
-            ? '#bd8650'
-            : '#875735'
-          : i % 2
-            ? '#596368'
-            : '#3b484d';
+            ? '#d3ad73'
+            : '#9a7546'
+          : wood
+            ? i % 2
+              ? '#bd8650'
+              : '#875735'
+            : i % 2
+              ? '#596368'
+              : '#3b484d';
     // Thick underside and a chipped top face make chunks feel substantial.
     box(
       c,
@@ -899,7 +950,7 @@ export function fallingStone(c, px, py, cell, age, material = 'floor', theme = '
       size,
       size * 0.82,
       3,
-      theme === 'ice' ? '#315f7c' : wood ? '#573b29' : '#222d33',
+      theme === 'ice' ? '#315f7c' : theme === 'desert' ? '#5b4328' : wood ? '#573b29' : '#222d33',
     );
     c.fillStyle = color;
     c.beginPath();
@@ -977,6 +1028,8 @@ export function brokenCrate(c, x, y, cell, age, theme = 'volcano') {
     ice: ['#f4fafb', '#c1dce7', '#ffffff', '#edf9fb70'],
     jungle: ['#aab96a', '#617d43', '#e4dba4', '#b2c28e70'],
     lab: ['#b9d5e3', '#6c86a9', '#dbf8ff', '#a1c8eb70'],
+    classic: ['#c8673f', '#7a3d2a', '#f0a27a', '#c8673f70'],
+    desert: ['#c27a45', '#7d4a29', '#e39a63', '#d6a66670'],
   }[theme] ?? ['#d3a06b', '#875735', '#e5c593', '#c5aa8670'];
   const t = age / 0.55;
   if (t >= 1) return;

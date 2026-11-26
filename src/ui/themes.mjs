@@ -1,7 +1,17 @@
 import { drawTempleFloor, poisonWater } from './temple.mjs';
+import {
+  classicBlock,
+  classicIcon,
+  classicScenery,
+  classicSurface,
+  classicWarning,
+} from './classic.mjs';
+import { dunesBlock, dunesIcon, dunesScenery, dunesSurface, dunesWarning } from './dunes.mjs';
 import { floorTile } from './visuals.mjs';
 // Shared geometry and theme accents; gameplay mechanisms come from C++ snapshots.
 export function arenaSurface(c, w, h, time, theme) {
+  if (theme === 'classic') return classicSurface(c, w, h);
+  if (theme === 'desert') return dunesSurface(c, w, h, time);
   const ice = theme === 'ice';
   if (theme === 'lab') {
     c.fillStyle = '#101528';
@@ -52,6 +62,11 @@ export function arenaScenery(theme, frame) {
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('aria-hidden', 'true');
   svg.classList.add('theme-scenery');
+  if (theme === 'classic' || theme === 'desert') {
+    svg.innerHTML = theme === 'classic' ? classicScenery() : dunesScenery();
+    frame.append(svg);
+    return;
+  }
   let markup = '';
   const colors =
     theme === 'jungle'
@@ -168,6 +183,8 @@ export function drawMechanisms(c, game, time) {
 
 // Solid ground hazards are distinct from holes: ivy and electrical discharge.
 export function themedHazard(c, x, y, theme, time, progress = 1) {
+  if (theme === 'classic') return classicWarning(c, x, y, progress);
+  if (theme === 'desert') return dunesWarning(c, x, y, time, progress);
   c.save();
   c.translate(x, y);
   c.globalAlpha = 0.25 + 0.75 * progress;
@@ -200,27 +217,29 @@ export function themedHazard(c, x, y, theme, time, progress = 1) {
 // Shared height and perspective; each material has its own readable construction.
 export function themedBlock(c, x, y, theme, fragile, variant) {
   if (theme === 'volcano') return false;
+  if (theme === 'classic') return classicBlock(c, x, y, fragile), true;
+  if (theme === 'desert') return dunesBlock(c, x, y, fragile, variant), true;
   c.save();
   c.translate(x, y);
   c.lineJoin = 'round';
   c.lineCap = 'round';
-  const rect = (x, y, w, h, r, color) => {
+  const rect = (rx, ry, w, h, r, color) => {
     c.fillStyle = color;
     c.beginPath();
-    c.roundRect(x, y, w, h, r);
+    c.roundRect(rx, ry, w, h, r);
     c.fill();
   };
   const line = (points, color, width = 2) => {
     c.strokeStyle = color;
     c.lineWidth = width;
     c.beginPath();
-    points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    points.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py)));
     c.stroke();
   };
   const poly = (points, color) => {
     c.fillStyle = color;
     c.beginPath();
-    points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    points.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py)));
     c.closePath();
     c.fill();
   };
@@ -248,19 +267,19 @@ export function themedBlock(c, x, y, theme, fragile, variant) {
           1.5,
         );
       }
-      for (const y of [0, 29]) {
+      for (const row of [0, 29]) {
         line(
           [
-            [9, y],
-            [51, y],
+            [9, row],
+            [51, row],
           ],
           '#dbc18b',
           4,
         );
         line(
           [
-            [9, y - 1],
-            [51, y - 1],
+            [9, row - 1],
+            [51, row - 1],
           ],
           '#f0daaa',
           1,
@@ -676,7 +695,7 @@ export function drawIceberg(c, game) {
   const poly = (points, color) => {
     c.fillStyle = color;
     c.beginPath();
-    points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    points.forEach(([px, py], i) => (i ? c.lineTo(px, py) : c.moveTo(px, py)));
     c.closePath();
     c.fill();
   };
@@ -744,6 +763,8 @@ export function drawIceberg(c, game) {
 // Map cards: one small vector diorama per arena, sharing framing and lighting
 // (light from the upper left, a soft ground shadow, one hazard accent each).
 const ARENA_ICONS = {
+  classic: classicIcon,
+  desert: dunesIcon,
   volcano: `
     <circle cx="56" cy="20" r="9" fill="#9aa3a466"/><circle cx="68" cy="12" r="7" fill="#9aa3a455"/><circle cx="96" cy="16" r="8" fill="#9aa3a444"/>
     <path d="M14 94 54 30h52l40 64Z" fill="#46525a"/>
@@ -803,10 +824,10 @@ export function arenaIcon(theme) {
 export function sacredTree(c, x, y) {
   c.save();
   c.translate(x, y);
-  const slab = (x, y, w, h, color) => {
+  const slab = (sx, sy, w, h, color) => {
     c.fillStyle = color;
     c.beginPath();
-    c.roundRect(x, y, w, h, 4);
+    c.roundRect(sx, sy, w, h, 4);
     c.fill();
   };
   slab(-148, -73, 296, 174, '#425748');
@@ -827,12 +848,12 @@ export function sacredTree(c, x, y) {
   }
   c.strokeStyle = '#bcc49499';
   c.lineWidth = 2;
-  for (const y of [-60, -38, 8, 35, 67]) {
+  for (const row of [-60, -38, 8, 35, 67]) {
     c.beginPath();
-    c.moveTo(-111, y);
-    c.lineTo(-38, y);
-    c.moveTo(38, y);
-    c.lineTo(111, y);
+    c.moveTo(-111, row);
+    c.lineTo(-38, row);
+    c.moveTo(38, row);
+    c.lineTo(111, row);
     c.stroke();
   }
   c.strokeStyle = '#3c673c';

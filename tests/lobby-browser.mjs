@@ -103,8 +103,8 @@ try {
   await b.click('#launchMatch');
   await b.wait('readState().time>.1');
   await b.assert(
-    "readState().arena==='jungle' && [0,1,2].every(kind=>readState().doors.some(d=>d[1]===kind)) && readState().spikes.length>0",
-    'Wildgrove exposes timed, plate and sensor doors plus spike traps',
+    "readState().arena==='jungle' && readState().doors.length===8 && readState().spikes.length>0",
+    'Wildgrove exposes its one-way doors and spike traps',
   );
   await b.screenshot('jungle.png');
   await b.click('#pause');

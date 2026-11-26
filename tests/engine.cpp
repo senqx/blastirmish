@@ -687,7 +687,7 @@ int main() {
   teamArena.players[0].alive = teamArena.players[3].alive = false;
   teamArena.tick(.01, false);
   check(teamArena.result.winner == -1, "Last team dying inside confirmation window draws");
-  for (int theme = 0; theme < 4; ++theme)
+  for (int theme = 0; theme < ThemeCount; ++theme)
     for (int layout = 0; layout < 3; ++layout) {
       Arena themed(42, layout, 1);
       check(themed.configureMatch(theme, 15, 14, -1),
@@ -706,10 +706,12 @@ int main() {
             "Theme and layout stay fixed for a match");
       themed.time = RoundLimit - SimulationStep;
       themed.tick(SimulationStep, false);
+      // Classic fills the arena with walls; every other hazard removes the ground.
       check(std::all_of(themed.grid.begin(), themed.grid.end(),
-                        [](const auto &row) {
-                          return std::all_of(row.begin(), row.end(), [](Tile tile) {
-                            return tile == Void || tile == Hazard;
+                        [&](const auto &row) {
+                          return std::all_of(row.begin(), row.end(), [&](Tile tile) {
+                            return theme == int(Theme::Classic) ? tile == Solid || tile == Void
+                                                                : tile == Void || tile == Hazard;
                           });
                         }),
             "Every hazard consumes all safe ground by 160 seconds");
@@ -856,53 +858,42 @@ int main() {
   const double iceStart = iceArena.players[0].x;
   iceArena.tick(.2, false);
   check(iceArena.players[0].x > iceStart + .2, "Ice produces longer coasting");
-  // Wildgrove doors: plate and sensor doors open from one side only.
+  // Wildgrove one-way doors open only for someone on their trigger side.
   {
     Arena maze;
     maze.configureMatch(1, 3, 0, -1);
-    const auto door = [&](int x, int y) -> Door & {
-      return *std::find_if(maze.doors.begin(), maze.doors.end(),
-                           [&](const Door &d) { return d.cell == y * Width + x; });
-    };
     const auto stand = [&](int x, int y) {
       maze.grid[y][x] = Floor;
       maze.players[0].x = x;
       maze.players[0].y = y;
       maze.tick(.01, false);
     };
-    check(door(2, 3).kind == DoorKind::Plate && door(2, 3).trigger == 3 * Width + 1,
-          "A plate door is linked to the plate on its own side");
-    stand(3, 3);
-    check(maze.tile(2, 3) == Solid, "A plate door stays shut from the far side");
-    stand(1, 3);
-    check(maze.tile(2, 3) == Floor, "Stepping on a plate opens its door");
-    stand(1, 1);
-    maze.tick(4.1, false);
-    check(maze.tile(2, 3) == Solid, "A plate door closes again after its hold time");
-    check(door(5, 2).kind == DoorKind::Sensor && door(5, 9 + 1).trigger == 11 * Width + 5,
-          "Mirrored sensor doors sense the outer side");
-    stand(5, 3);
-    check(maze.tile(5, 2) == Solid, "A sensor door ignores players on its far side");
+    stand(7, 1);
+    check(maze.tile(6, 1) == Solid, "A one-way door stays shut from its far side");
     stand(5, 1);
-    check(maze.tile(5, 2) == Floor, "Approaching a sensor door from its open side opens it");
+    check(maze.tile(6, 1) == Floor && maze.tile(8, 1) == Solid,
+          "Approaching a one-way door from its trigger side opens only that door");
+    stand(1, 1);
+    check(maze.tile(6, 1) == Solid, "A one-way door closes once the player moves on");
     stand(4, 6);
     check(maze.tile(5, 6) == Solid, "The temple side exits cannot be opened from outside");
     stand(6, 6);
     check(maze.tile(5, 6) == Floor && maze.tile(9, 6) == Solid,
           "A temple side exit opens for a player inside next to it");
+    stand(7, 3);
+    check(maze.tile(7, 4) == Floor, "The temple entrance opens from the corridor above it");
+    check(maze.json().find("\"doors\":[[") != std::string::npos,
+          "Doors and their trigger sides cross the snapshot boundary");
   }
   for (int map = 0; map < 3; ++map) {
     Arena maze(42, map);
     maze.configureMatch(1, 3, 0, -1);
-    int kinds[3] = {};
+    check(maze.doors.size() == 8, "Every Wildgrove layout has eight one-way doors");
     for (const auto &d : maze.doors) {
-      ++kinds[int(d.kind)];
       check(maze.tile(d.cell % Width, d.cell / Width) == Solid, "Temple doors start closed");
-      if (d.kind != DoorKind::Timed)
-        check(maze.tile(d.trigger % Width, d.trigger / Width) == Floor,
-              "Every plate and sensor trigger is walkable floor");
+      check(maze.tile(d.trigger % Width, d.trigger / Width) == Floor,
+            "Every door trigger is walkable floor");
     }
-    check(kinds[0] && kinds[1] && kinds[2], "Every Wildgrove layout uses all three door types");
     check(!maze.spikes.empty(), "Every Wildgrove layout has spike traps");
     // With every door open, all four spawns connect (crates can be blasted).
     for (const auto &d : maze.doors)
@@ -972,8 +963,6 @@ int main() {
   {
     Arena flood;
     flood.configureMatch(1, 3, 0, -1);
-    for (auto &d : flood.doors)
-      d.toggleAt = 1e9; // Keep every timed door shut.
     check(flood.floodFront(7, 6) == false, "No flood warning long before 1:40");
     flood.time = 99;
     check(flood.floodFront(7, 6) && flood.json().find("\"warnings\":[[") != std::string::npos,
@@ -987,28 +976,6 @@ int main() {
           "Closed doors hold the flood back");
     flood.tick(140 - flood.time, false);
     check(flood.tile(7, 3) == Hazard, "Sealed rooms still flood before the round limit");
-  }
-  {
-    Arena timed;
-    timed.configureMatch(1, 3, 0, -1);
-    auto &gate = *std::find_if(timed.doors.begin(), timed.doors.end(),
-                               [](const Door &d) { return d.kind == DoorKind::Timed; });
-    const int x = gate.cell % Width, y = gate.cell / Width;
-    gate.toggleAt = 2;
-    timed.time = .6;
-    check(timed.json().find("\"doors\":[[") != std::string::npos,
-          "Door states and timers cross the snapshot boundary");
-    timed.tick(1.5, false);
-    check(timed.tile(x, y) == Floor, "Timed doors open on their own");
-    gate.toggleAt = timed.time + .1;
-    timed.players[0].x = x;
-    timed.players[0].y = y;
-    timed.tick(.2, false);
-    check(timed.tile(x, y) == Floor, "A door waits while its doorway is occupied");
-    timed.players[0].x = 1;
-    timed.players[0].y = 1;
-    timed.tick(.01, false);
-    check(timed.tile(x, y) == Solid, "A timed door closes after the doorway clears");
   }
   Arena beltArena;
   beltArena.configureMatch(3, 3, 2, -1);
@@ -1174,6 +1141,42 @@ int main() {
     for (const auto &b : full.bombs)
       check(b.x == (b.id - 1000 + 1) % Width,
             "Fully occupied conveyor loops rotate without deadlock");
+  }
+  // Classic: walls drop in a spiral from a corner and crush anyone beneath.
+  {
+    Arena classic;
+    classic.configureMatch(int(Theme::Classic), 3, 0, -1);
+    check(classic.doors.empty() && classic.spikes.empty() &&
+              classic.conveyors == decltype(classic.conveyors){},
+          "Classic has only solid and breakable blocks");
+    const auto first = classic.hazardCells.front(), second = classic.hazardCells[1];
+    check(first.at > HazardStart && second.at > first.at &&
+              std::abs(first.cell % Width - second.cell % Width) +
+                      std::abs(first.cell / Width - second.cell / Width) ==
+                  1,
+          "Classic walls fall one at a time along the spiral");
+    const int x = first.cell % Width, y = first.cell / Width;
+    classic.grid[y][x] = Floor;
+    classic.players[0].x = x;
+    classic.players[0].y = y;
+    classic.time = first.at - .005;
+    classic.tick(.01, false);
+    check(classic.tile(x, y) == Solid && !classic.players[0].alive,
+          "A falling wall crushes the player beneath it");
+  }
+  // Dunes: the sandworm swallows a whole outer line at once.
+  {
+    Arena dunes;
+    dunes.configureMatch(int(Theme::Desert), 3, 0, -1);
+    const double strike = dunes.hazardCells.front().at;
+    int line = 0;
+    for (const auto &h : dunes.hazardCells)
+      line += std::abs(h.at - strike) < 1e-9;
+    check(line >= Width - 2, "A sandworm strike covers a full outer row");
+    dunes.time = strike - .005;
+    dunes.tick(.01, false);
+    check(dunes.tile(Width / 2, 1) == Void && dunes.tile(Width / 2, 2) != Void,
+          "Swallowed sand becomes a pit while the next row stands");
   }
   std::cout << "C++ engine checks passed\n";
 }

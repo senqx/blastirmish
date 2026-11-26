@@ -626,30 +626,32 @@ button:focus-visible {
 .board-frame {
   position: relative;
 }
+/* Final-hazard alert: just below the score bar, never over the arena centre. */
 .hazard-alert {
   position: absolute;
-  top: 12%;
+  top: 116px;
   left: 50%;
+  z-index: 5;
   transform: translateX(-50%);
   width: max-content;
-  max-width: 92%;
-  padding: 12px 18px;
+  max-width: calc(100% - 28px);
+  padding: 6px 14px;
   text-align: center;
-  border: 2px solid #ffa162;
-  border-radius: 12px;
-  background: #33211fed;
-  box-shadow: 0 4px 12px #0005;
+  border: 2px solid #ffc59b;
+  border-radius: 16px;
+  background: #56384bee;
+  box-shadow: 0 3px 0 #211a31;
   pointer-events: none;
 }
 .hazard-alert strong {
   display: block;
-  color: #ffc184;
-  font-size: clamp(14px, 3vw, 24px);
-  letter-spacing: 2px;
+  color: #ffe4bb;
+  font-size: 13px;
+  letter-spacing: 1px;
 }
 .hazard-alert span {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: 11px;
   color: #ffe3c2;
 }
@@ -715,13 +717,6 @@ button:focus-visible {
   .clock strong {
     font-size: 18px;
     line-height: 1.2;
-  }
-  .hazard-alert {
-    padding: 8px 12px;
-  }
-  .hazard-alert strong {
-    font-size: 16px;
-    letter-spacing: 1px;
   }
 }
 /* Chunky toy-like HUD, with movement left and the action button right. */
@@ -943,9 +938,6 @@ button:focus-visible {
   z-index: -1;
   pointer-events: none;
 }
-.hazard-alert {
-  z-index: 2;
-}
 
 .status {
   position: relative;
@@ -985,9 +977,6 @@ button:focus-visible {
   height: 100%;
   z-index: 2;
   pointer-events: none;
-}
-.hazard-alert {
-  z-index: 3;
 }
 @media (max-height: 520px) and (orientation: landscape) {
   .board-frame {
@@ -1035,21 +1024,6 @@ button:focus-visible {
 .brand svg {
   width: 23px;
   flex-shrink: 0;
-}
-.hazard-alert {
-  top: 70px;
-  left: 50%;
-  width: max-content;
-  max-width: calc(100% - 28px);
-  padding: 5px 12px;
-  z-index: 5;
-}
-.hazard-alert strong {
-  font-size: 12px;
-  letter-spacing: 1px;
-}
-.hazard-alert span {
-  display: none;
 }
 #mapPicker {
   text-align: left;
@@ -1103,9 +1077,6 @@ button:focus-visible {
   }
   .clock {
     min-width: 126px;
-  }
-  .hazard-alert {
-    top: 64px;
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -1446,15 +1417,6 @@ button:focus-visible {
 .action-control button:disabled {
   opacity: 0.55;
 }
-.hazard-alert {
-  background: #56384bee;
-  border-color: #ffc59b;
-  border-radius: 16px;
-  box-shadow: 0 3px 0 #211a31;
-}
-.hazard-alert strong {
-  color: #ffe4bb;
-}
 @media (max-width: 800px) {
   .menu-button {
     min-width: 42px;
@@ -1763,19 +1725,17 @@ body[data-theme='ice'] .game-shell {
 body[data-theme='lab'] .game-shell {
   background: radial-gradient(ellipse at 50% 45%, #384661, #101b30 80%);
 }
-body[data-theme='jungle'] .volcano-backdrop,
-body[data-theme='jungle'] .crater-lip {
-  filter: sepia(0.5) hue-rotate(55deg) saturate(1.2);
+body[data-theme='classic'] .game-shell {
+  background: radial-gradient(ellipse at 50% 45%, #2f5a35, #11241a 80%);
 }
-body[data-theme='ice'] .volcano-backdrop,
-body[data-theme='ice'] .crater-lip {
-  filter: brightness(1.8) saturate(0.6) hue-rotate(150deg);
-}
-body[data-theme='lab'] .volcano-backdrop,
-body[data-theme='lab'] .crater-lip {
-  filter: saturate(0.25);
+body[data-theme='desert'] .game-shell {
+  background: radial-gradient(ellipse at 50% 45%, #8a6438, #2d1d10 80%);
 }
 @media (max-width: 480px) {
+  /* The map name is already shown above the clock on narrow phones. */
+  .brand span {
+    display: none;
+  }
   .flow-card {
     padding: 22px 18px;
   }
@@ -1797,19 +1757,6 @@ body[data-theme='lab'] .crater-lip {
     height: 43px;
   }
 }
-.theme-scenery {
-  position: absolute;
-  inset: -3% -3% -5%;
-  width: 106%;
-  height: 108%;
-  pointer-events: none;
-  z-index: 3;
-}
-
-body[data-theme='ice'] .volcano-backdrop,
-body[data-theme='ice'] .crater-lip {
-  filter: grayscale(1) sepia(1) hue-rotate(155deg) saturate(0.85) brightness(1.8);
-}
 
 /* Only Volcano uses a crater. Other arenas have their own vector setting. */
 body[data-theme]:not([data-theme='volcano']) .volcano-backdrop,
@@ -1821,10 +1768,12 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   clip-path: inset(0 round 28px);
 }
 .theme-scenery {
+  position: absolute;
   z-index: -1;
   inset: -12% -12%;
   width: 124%;
   height: 124%;
+  pointer-events: none;
 }
 
 /* Four player cards make the lineup visible without opening selection lists. */

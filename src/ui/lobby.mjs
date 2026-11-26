@@ -32,6 +32,22 @@ export const ARENAS = [
     hazard: 'CONTAINMENT LOST',
     message: 'The core has become a black hole!',
   },
+  {
+    id: 'classic',
+    name: 'Classic',
+    description:
+      'Just stone pillars and brick blocks. At 1:40, walls drop one by one in a spiral from the edge toward the centre and crush anyone beneath them.',
+    hazard: 'WALLS CLOSING IN',
+    message: 'The arena is closing in!',
+  },
+  {
+    id: 'desert',
+    name: 'Dunes',
+    description:
+      'Sandstone pillars and clay jars under a hot sun. At 1:40, the sandworm wakes: it swallows whole rows and columns from the edges inward. Watch for rippling sand before it strikes.',
+    hazard: 'SANDWORM',
+    message: 'The sandworm is hunting!',
+  },
 ];
 
 const occupied = slot => slot.kind === 'host' || slot.kind === 'bot' || slot.connected;
