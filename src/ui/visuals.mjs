@@ -49,7 +49,7 @@ const floorPalettes = {
     '#4c5955': '#647f88',
   },
 };
-export function floorTile(c, x, y, variant, theme = 'voncano') {
+export function floorTile(c, x, y, variant, theme = 'volcano') {
   const color = value => floorPalettes[theme]?.[value] ?? value;
   c.save();
   c.lineJoin = 'round';
@@ -250,7 +250,7 @@ export function skiMarker(c, x, y, color, time) {
   c.fill();
   c.restore();
 }
-export function floatingPickaxe(c, x, y, id, color, time, age, theme = 'voncano') {
+export function floatingPickaxe(c, x, y, id, color, time, age, theme = 'volcano') {
   const emerge = Math.min(1, Math.max(0, (age - 0.65) / 0.3));
   if (!emerge) return;
   c.save();
@@ -315,7 +315,7 @@ export function floatingPickaxe(c, x, y, id, color, time, age, theme = 'voncano'
   c.stroke();
   c.restore();
 }
-export function explorer(c, x, y, id, color, time, motion, dead = false, theme = 'voncano') {
+export function explorer(c, x, y, id, color, time, motion, dead = false, theme = 'volcano') {
   const cold = theme === 'ice',
     jungle = theme === 'jungle',
     lab = theme === 'lab';
@@ -511,7 +511,7 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
 }
 // Trace the actual union boundary, including concave corners and floor islands.
 // Geometry is built only when terrain changes, never during animation.
-export function lavaHoles(c, cells, theme = 'voncano') {
+export function lavaHoles(c, cells, theme = 'volcano') {
   const occupied = new Set(cells.map(([x, y]) => `${x},${y}`));
   const edges = [];
   const has = (x, y) => occupied.has(`${x},${y}`);
@@ -766,7 +766,7 @@ export function coolingStone(c, px, py, age, links = 10) {
   c.stroke();
   c.restore();
 }
-export function floorCrack(c, px, py, progress, theme = 'voncano') {
+export function floorCrack(c, px, py, progress, theme = 'volcano') {
   // Restore the branched crack silhouette, with a sunken dark fissure and
   // a narrow warm line below the stone edge, rather than tile-to-tile links.
   c.save();
@@ -856,7 +856,7 @@ export function floorCrack(c, px, py, progress, theme = 'voncano') {
   c.lineCap = 'butt';
   c.lineJoin = 'miter';
 }
-export function fallingStone(c, px, py, cell, age, material = 'floor', theme = 'voncano') {
+export function fallingStone(c, px, py, cell, age, material = 'floor', theme = 'volcano') {
   if (age >= 0.95) return;
   const wood = material === 'fragile',
     heavy = material === 'solid';
@@ -972,7 +972,7 @@ export function flame(c, px, py, cell, time, fire, age, width = 15) {
     c.globalAlpha = 1;
   }
 }
-export function brokenCrate(c, x, y, cell, age, theme = 'voncano') {
+export function brokenCrate(c, x, y, cell, age, theme = 'volcano') {
   const colors = {
     ice: ['#f4fafb', '#c1dce7', '#ffffff', '#edf9fb70'],
     jungle: ['#aab96a', '#617d43', '#e4dba4', '#b2c28e70'],

@@ -1,4 +1,4 @@
-# Voncano
+# Volcano
 
 The first Blastirmish arena: a volcanic mine with a rocky crater, lava below
 the floor, destructible wooden crates, solid basalt, and collectible miner
@@ -30,7 +30,7 @@ All three layouts share this hazard and volcanic presentation. The match rules
 remain first to three round victories, at most seven rounds, with the existing
 one-second draw window and victory celebration.
 
-Other arenas should have their own identity, theme, rules, and hazard. Voncano
+Other arenas should have their own identity, theme, rules, and hazard. Volcano
 layouts are variations of this arena, rather than separate themed arenas.
 
 ## Bot strength targets

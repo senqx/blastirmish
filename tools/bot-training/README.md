@@ -87,7 +87,7 @@ The 2026-11-24 run writes to `build-training/voncano-10h/`:
 - `champion.policy` and `generation-*.policy`: atomic checkpoints.
 - `report.json`: final held-out comparison.
 
-Final policy files and report are copied to `models/voncano-v1/`. Successful
+Final policy files and report are copied to `models/volcano-v1/`. Successful
 promotion updates `src/bots/trained.hpp` for native builds and
 `src/ui/models/trained.json` plus its served copy for browser inference. The
 browser loads a versioned export on refresh and rejects non-finite weights,

@@ -1,8 +1,8 @@
 import { LanClient } from './network.mjs';
 export const ARENAS = [
   {
-    id: 'voncano',
-    name: 'Voncano',
+    id: 'volcano',
+    name: 'Volcano',
     description: 'Stay clear of lava. At 1:40, fractures begin swallowing the island.',
     hazard: 'GROUND UNSTABLE',
     message: 'The volcano is breaking apart!',

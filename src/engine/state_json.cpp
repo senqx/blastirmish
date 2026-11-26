@@ -42,7 +42,7 @@ std::string Arena::json() const {
     o << ']';
   }
   const char *layouts[] = {"big", "small", "open"};
-  const char *themes[] = {"voncano", "jungle", "ice", "lab"};
+  const char *themes[] = {"volcano", "jungle", "ice", "lab"};
   o << "],\"arena\":\"" << themes[int(theme)] << "\",\"teamMode\":" << boolstr(teamMode)
     << ",\"layout\":\"" << layouts[int(layout)] << "\",\"warnings\":[";
   bool warningFirst = true;

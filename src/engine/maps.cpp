@@ -229,7 +229,7 @@ void Arena::consumeHazards() {
     const int c = hazardCells[consumed++].cell;
     if (theme == Theme::Jungle)
       continue;
-    grid[c / Width][c % Width] = (theme == Theme::Voncano || theme == Theme::Lab) ? Void : Hazard;
+    grid[c / Width][c % Width] = (theme == Theme::Volcano || theme == Theme::Lab) ? Void : Hazard;
     terrainChanged = true;
     if (theme == Theme::Lab) {
       conveyors[c] = 0;

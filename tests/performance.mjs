@@ -68,7 +68,7 @@ try {
   const realFrames = await b.js(
     `({workMs:(${summary})(frameCosts),intervalMs:(${summary})(frameIntervals),devicePixelRatio,viewport:[innerWidth,innerHeight]})`,
   );
-  const voncano = await virtualFrames('Voncano opening', '');
+  const volcano = await virtualFrames('Volcano opening', '');
   await launch(3);
   const labCollapse = await virtualFrames(
     'Lab black-hole collapse',
@@ -77,7 +77,7 @@ try {
   const results = {
     simulationMs: simulation,
     realFrames,
-    virtual90FrameWorkMs: [voncano, labCollapse],
+    virtual90FrameWorkMs: [volcano, labCollapse],
     cpuThrottle: throttle,
   };
   console.log(JSON.stringify(results, null, 2));

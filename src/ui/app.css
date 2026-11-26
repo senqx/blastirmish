@@ -1773,13 +1773,13 @@ body[data-theme='ice'] .crater-lip {
   filter: grayscale(1) sepia(1) hue-rotate(155deg) saturate(0.85) brightness(1.8);
 }
 
-/* Only Voncano uses a crater. Other arenas have their own vector setting. */
-body[data-theme]:not([data-theme='voncano']) .volcano-backdrop,
-body[data-theme]:not([data-theme='voncano']) .crater-lip,
-body[data-theme]:not([data-theme='voncano']) .crater-underlay {
+/* Only Volcano uses a crater. Other arenas have their own vector setting. */
+body[data-theme]:not([data-theme='volcano']) .volcano-backdrop,
+body[data-theme]:not([data-theme='volcano']) .crater-lip,
+body[data-theme]:not([data-theme='volcano']) .crater-underlay {
   visibility: hidden;
 }
-body[data-theme]:not([data-theme='voncano']) .board-frame canvas {
+body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   clip-path: inset(0 round 28px);
 }
 .theme-scenery {

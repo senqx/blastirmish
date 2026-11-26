@@ -6,18 +6,18 @@ A round can end earlier through elimination; the final-death confirmation remain
 
 | Arena | Setting | Final hazard |
 | --- | --- | --- |
-| Voncano | Rocky volcanic crater and underground lava | Random fractures favor exposed edges; ground falls into lava. |
+| Volcano | Rocky volcanic crater and underground lava | Random fractures favor exposed edges; ground falls into lava. |
 | Wildgrove | Temple maze and jungle canopy | Flying swarms emerge from a central temple and hunt living players. Their reach grows until nobody can survive at 160 seconds. |
 | Frostfall | Polar water, icebergs and coastal ice | Wind chooses a random cardinal direction each round and grows stronger after 100 seconds, pushing players along open lanes without damaging terrain. An avalanche approaches from outside and advances with staggered lanes from the upwind edge at 100 seconds and buries the entire arena by 160 seconds. Its direction is announced five seconds before arrival. Walls shelter players from wind but cannot stop the snow. Longer movement coasting applies throughout the round. The first three separate fire exposures progressively crack the ice; the fourth collapses it into water. Continuous fire and overlapping chain explosions count as one exposure. Solid blocks are immune; ice beneath destroyed crates can crack. |
 | Lab | Research building with a glass-covered core | At 100 seconds containment fails: the full 3×3 core is swallowed instantly, then a black hole consumes tiles nearest-first. Debris orbits into it. |
 
-Warnings and labels follow the selected theme. Only Voncano uses the crater background and earthquake. Scenery and hazard graphics are vector shapes; no bitmap theme assets or per-shape color filters are required.
+Warnings and labels follow the selected theme. Only Volcano uses the crater background and earthquake. Scenery and hazard graphics are vector shapes; no bitmap theme assets or per-shape color filters are required.
 
 Create lobby enters an empty guest lobby. Add bots or wait for LAN participants there; there is no separate bot-play shortcut. A match always requires at least two participants.
 
-Block materials follow each setting: Voncano uses volcanic ore and timber crates; Wildgrove uses mossy boulders and tied bamboo crates; Frostfall uses darker frozen solid blocks, soft breakable snow blocks and blue ice flooring; Lab uses vented metal blocks and chemical canisters. Block height and perspective stay consistent across arenas. Breakable-block fragments match their materials.
+Block materials follow each setting: Volcano uses volcanic ore and timber crates; Wildgrove uses mossy boulders and tied bamboo crates; Frostfall uses darker frozen solid blocks, soft breakable snow blocks and blue ice flooring; Lab uses vented metal blocks and chemical canisters. Block height and perspective stay consistent across arenas. Breakable-block fragments match their materials.
 
-Only Voncano starts with an open edge. Other maps have a solid perimeter included in the final hazard. Frostfall sits on a thick floating iceberg surrounded by polar water; its perimeter also shelters players from the wind until the avalanche reaches it.
+Only Volcano starts with an open edge. Other maps have a solid perimeter included in the final hazard. Frostfall sits on a thick floating iceberg surrounded by polar water; its perimeter also shelters players from the wind until the avalanche reaches it.
 
 ## Frostfall ice shells
 

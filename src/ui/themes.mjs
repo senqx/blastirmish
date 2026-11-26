@@ -44,7 +44,7 @@ export function arenaSurface(c, w, h, time, theme) {
 }
 export function arenaScenery(theme, frame) {
   frame.querySelector('.theme-scenery')?.remove();
-  if (theme === 'voncano') return;
+  if (theme === 'volcano') return;
   const ns = 'http://www.w3.org/2000/svg',
     svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 1020 960');
@@ -257,7 +257,7 @@ export function themedHazard(c, x, y, theme, time, progress = 1) {
 
 // Shared height and perspective; each material has its own readable construction.
 export function themedBlock(c, x, y, theme, fragile, variant) {
-  if (theme === 'voncano') return false;
+  if (theme === 'volcano') return false;
   c.save();
   c.translate(x, y);
   c.lineJoin = 'round';
@@ -802,7 +802,7 @@ export function drawIceberg(c, game) {
 export function arenaIcon(theme) {
   const base = '<ellipse cx="80" cy="96" rx="68" ry="8" fill="#101c3344"/>';
   const art = {
-    voncano: `<path d="M15 89 51 25h56l37 64Z" fill="#4b5b64"/><path d="m15 89 39-52 12 47Z" fill="#72818a"/><path d="m87 32 20-7 37 64-37-7Z" fill="#303f4d"/><ellipse cx="79" cy="28" rx="28" ry="8" fill="#263947"/><ellipse cx="79" cy="29" rx="20" ry="5" fill="#ffcc76"/><path d="m68 32-5 17 12 9-4 16 15 17M91 32l8 19-8 12 14 21" fill="none" stroke="#ee8354" stroke-width="8" stroke-linejoin="round"/><path d="m68 34-3 15 13 9-4 14 13 17" fill="none" stroke="#ffdb8a" stroke-width="3"/><path d="M29 76l14-6 4 8m66-14 9 6-4 7" fill="none" stroke="#93a19e" stroke-width="3"/><path d="M69 19q-12-10-3-15m20 15q13-6 6-15" fill="none" stroke="#b7c2c26b" stroke-width="9" stroke-linecap="round"/><circle cx="61" cy="10" r="3" fill="#ffbc6a"/><circle cx="103" cy="14" r="2" fill="#e99158"/><ellipse cx="79" cy="94" rx="42" ry="4" fill="#e7814b66"/>`,
+    volcano: `<path d="M15 89 51 25h56l37 64Z" fill="#4b5b64"/><path d="m15 89 39-52 12 47Z" fill="#72818a"/><path d="m87 32 20-7 37 64-37-7Z" fill="#303f4d"/><ellipse cx="79" cy="28" rx="28" ry="8" fill="#263947"/><ellipse cx="79" cy="29" rx="20" ry="5" fill="#ffcc76"/><path d="m68 32-5 17 12 9-4 16 15 17M91 32l8 19-8 12 14 21" fill="none" stroke="#ee8354" stroke-width="8" stroke-linejoin="round"/><path d="m68 34-3 15 13 9-4 14 13 17" fill="none" stroke="#ffdb8a" stroke-width="3"/><path d="M29 76l14-6 4 8m66-14 9 6-4 7" fill="none" stroke="#93a19e" stroke-width="3"/><path d="M69 19q-12-10-3-15m20 15q13-6 6-15" fill="none" stroke="#b7c2c26b" stroke-width="9" stroke-linecap="round"/><circle cx="61" cy="10" r="3" fill="#ffbc6a"/><circle cx="103" cy="14" r="2" fill="#e99158"/><ellipse cx="79" cy="94" rx="42" ry="4" fill="#e7814b66"/>`,
     ice: `<path d="M15 70 36 46 115 44 145 69 126 97 42 100Z" fill="#66a6c1"/><path d="M15 70 36 46 115 44 145 69 124 79 43 80Z" fill="#d5eff5"/><path d="M43 80 82 73 126 97 42 100Z" fill="#9ed0e1"/><path d="M82 73 124 79 145 69 126 97Z" fill="#4787a9"/><path d="M35 61 57 24 78 61Z" fill="#80bdd3"/><path d="M57 24 66 45 57 41 48 48Z" fill="#f6ffff"/><path d="M66 62 91 16 121 62Z" fill="#6baac4"/><path d="M91 16 105 40 94 36 85 43 79 40Z" fill="#f7ffff"/><path d="M34 69Q80 60 122 68" stroke="#f0fcff" stroke-width="3" fill="none"/><path d="M52 86 58 89 55 95M108 82 101 91" stroke="#4b8ba7" stroke-width="2" fill="none"/><path d="M8 94Q23 100 36 94M132 98Q145 103 154 96" stroke="#a5ddec" stroke-width="3" fill="none"/>`,
     jungle: `<path d="M35 88V43h90v45" fill="#637456"/><path d="m28 43 16-14h72l16 14Z" fill="#9aa67a"/><path d="M45 44h70v38H45Z" fill="#849367"/><path d="M67 84V55q13-14 26 0v29" fill="#233e35"/><path d="M51 47v31m57-31v31" stroke="#b9be8d" stroke-width="5"/><path d="M52 39h56" stroke="#ced2a5" stroke-width="3"/><path d="M59 87h43m-49 6h56m-62 6h68" stroke="#849872" stroke-width="5"/><path d="M24 90V47m115 43V44" stroke="#6b543b" stroke-width="9"/><circle cx="23" cy="35" r="19" fill="#3e714a"/><circle cx="37" cy="27" r="17" fill="#59904f"/><circle cx="130" cy="29" r="23" fill="#4c8848"/><circle cx="144" cy="44" r="14" fill="#366b44"/><path d="M48 32q-6 22 2 27t-3 27M112 33q11 16 2 33" stroke="#476b36" stroke-width="4" fill="none"/><path d="M50 60h9m45 6h8m-63 6h8" stroke="#52694e" stroke-width="2"/>`,
     lab: `<path d="M17 88V24h126v64" fill="#425a77"/><path d="m17 24 12-11h102l12 11" fill="#829db1"/><path d="M24 29h112v50H24Z" fill="#8caabf"/><path d="M30 33h100v9H30Z" fill="#274c6c"/><path d="M35 36h17m10 0h20m10 0h29" stroke="#c1eeee" stroke-width="3"/><path d="M35 55v28m90-28v28" stroke="#56718e" stroke-width="11"/><ellipse cx="80" cy="78" rx="29" ry="11" fill="#3c5773"/><path d="M55 74V60q0-35 50 0v14q-25 16-50 0Z" fill="#b1ebed66" stroke="#c6f3f2" stroke-width="2"/><circle cx="80" cy="62" r="10" fill="#4e99ad"/><ellipse cx="80" cy="62" rx="17" ry="7" fill="none" stroke="#c3e9ec" stroke-width="2"/><path d="M10 91h140" stroke="#243c55" stroke-width="13"/><path d="M12 90h136" stroke="#91b7ca" stroke-width="3"/><path d="m20 86 6 4-6 4m17-8 6 4-6 4m80-8 6 4-6 4m17-8 6 4-6 4" stroke="#a7e8df" stroke-width="2" fill="none"/><path d="M39 61h6v8l8 13q2 6-6 6H35q-7 0-4-6l8-13Z" fill="#c8e5ed" stroke="#57758e" stroke-width="2"/><path d="m35 78-2 5h18l-3-5" fill="#6dc9ae"/>`,

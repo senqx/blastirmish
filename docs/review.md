@@ -45,8 +45,8 @@ device pixel ratio 1, on an otherwise idle desktop:
 
 | Measurement | Median | p95 | p99 | Max |
 | --- | ---: | ---: | ---: | ---: |
-| Real browser frames, active Voncano match | 2.7 ms | 5.8 ms | 8.2 ms | 13.6 ms |
-| 90 Hz frames, Voncano opening | 1.8 ms | 3.6 ms | 4.8 ms | 13.9 ms |
+| Real browser frames, active Volcano match | 2.7 ms | 5.8 ms | 8.2 ms | 13.6 ms |
+| 90 Hz frames, Volcano opening | 1.8 ms | 3.6 ms | 4.8 ms | 13.9 ms |
 | 90 Hz frames, Lab black-hole collapse | 1.2 ms | 3.0 ms | 4.9 ms | 6.4 ms |
 | One 120 Hz simulation step | 0.1 ms | 0.4 ms | 0.7 ms | 9.8 ms |
 

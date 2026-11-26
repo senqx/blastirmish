@@ -13,7 +13,7 @@ constexpr double Fuse = 2.5, FireDuration = .65, Confirmation = 1, HazardStart =
                  RoundLimit = 160;
 enum Tile { Floor, Solid, Fragile, Void, Hazard };
 enum class Layout { Big, Small, Open };
-enum class Theme { Voncano, Jungle, Ice, Lab };
+enum class Theme { Volcano, Jungle, Ice, Lab };
 enum class Difficulty { Easy, Normal, Hard };
 enum Power { Speed, Range, Capacity };
 struct Player {
@@ -94,7 +94,7 @@ public:
   };
   Layout layout = Layout::Big;
   Difficulty difficulty = Difficulty::Normal;
-  Theme theme = Theme::Voncano;
+  Theme theme = Theme::Volcano;
   std::array<bool, 4> participating{{true, true, true, true}};
   std::array<int, 4> teams{{0, 1, 2, 3}};
   bool teamMode = false;

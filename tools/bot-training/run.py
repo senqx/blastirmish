@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("--deadline", required=True, help="UTC ISO-8601 finish deadline")
 parser.add_argument("--workers", type=int, default=8)
-parser.add_argument("--output", default="build-training/voncano-10h")
+parser.add_argument("--output", default="build-training/volcano-10h")
 parser.add_argument("--detach", action="store_true")
 args = parser.parse_args()
 output = ROOT / args.output
@@ -114,7 +114,7 @@ try:
             raise RuntimeError(f"Trainer exited with code {process.returncode}")
     report = json.loads((output / "report.json").read_text())
     status("validating", report=report)
-    exported = ROOT / "models/voncano-v1"
+    exported = ROOT / "models/volcano-v1"
     exported.mkdir(parents=True, exist_ok=True)
     for name in ("easy.policy", "normal.policy", "hard.policy", "report.json"):
         shutil.copy2(output / name, exported / name)

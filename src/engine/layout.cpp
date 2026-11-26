@@ -78,9 +78,9 @@ void Arena::resetRound() {
       if (grid[y][x] != Void)
         hazardCells.push_back({cell(x, y), 0});
     }
-  // Only Voncano starts with an open drop; other arenas have a solid rim.
+  // Only Volcano starts with an open drop; other arenas have a solid rim.
   // The final hazard also consumes this rim so it cannot shelter a survivor forever.
-  if (theme != Theme::Voncano)
+  if (theme != Theme::Volcano)
     for (int y = top - 1; y <= bottom + 1; ++y)
       for (int x = left - 1; x <= right + 1; ++x)
         if (x == left - 1 || x == right + 1 || y == top - 1 || y == bottom + 1) {
@@ -181,7 +181,7 @@ void Arena::resetRound() {
     remaining.pop_back();
   }
   // Distinct, deterministic fronts preserve opposing spawn fairness.
-  if (theme != Theme::Voncano) {
+  if (theme != Theme::Volcano) {
     auto priority = [&](int c) {
       const int x = c % Width - Width / 2, y = c / Width - Height / 2;
       if (theme == Theme::Jungle)

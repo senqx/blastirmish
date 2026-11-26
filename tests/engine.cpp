@@ -699,7 +699,7 @@ int main() {
                 "All themed layouts are symmetric");
       const int inset = layout == 1 ? 2 : 0;
       check(themed.tile(inset, inset) == (theme == 0 ? Void : Solid),
-            "Only Voncano starts with an open rim");
+            "Only Volcano starts with an open rim");
       themed.finish(0);
       themed.resetRound();
       check(int(themed.theme) == theme && int(themed.layout) == layout,

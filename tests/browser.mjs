@@ -64,7 +64,7 @@ try {
     'Small layout has a 9 by 7 island and inset spawns',
   );
   await b.assert("readState().difficulty==='hard'", 'Difficulty selection reaches the C++ engine');
-  await b.screenshot('voncano-small.png');
+  await b.screenshot('volcano-small.png');
   await b.click('#pause');
   await b.wait("!document.querySelector('#pauseMenu').hidden");
   await b.assert(
@@ -110,7 +110,7 @@ try {
   await b.click('#launchMatch');
   await b.wait('readState().time > .1');
   await b.assert(
-    "readState().arena==='voncano' && readState().layout==='open'",
+    "readState().arena==='volcano' && readState().layout==='open'",
     'Menu map selection reaches the C++ engine',
   );
   await b.assert(

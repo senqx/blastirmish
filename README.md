@@ -44,7 +44,7 @@ mirrors across both axes. Details are in [arena themes](docs/map-themes.md).
 
 | Arena | Mechanics | Final hazard |
 | --- | --- | --- |
-| Voncano | Open lava edge; players fall when their center crosses a hole | Ground fractures and drops into lava, favoring exposed edges |
+| Volcano | Open lava edge; players fall when their center crosses a hole | Ground fractures and drops into lava, favoring exposed edges |
 | Wildgrove | Timed stone gates, pressure plates, a temple that hides players | Swarms leave the temple and hunt players |
 | Frostfall | Slippery ice, wind, protective ice shell after five seconds still, cracking floor | An avalanche from a random, announced direction |
 | Lab | Looping conveyors with edge portals; flasks push players along the belt | The core becomes a black hole and swallows the lab |

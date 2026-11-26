@@ -651,7 +651,7 @@ function draw() {
   const scene = [];
   const at = (depth, paint) => scene.push({ depth, paint });
   refreshTerrain();
-  if (game.arena === 'voncano') lavaSurface(ctx, VIEW_WIDTH, VIEW_HEIGHT, visualTime);
+  if (game.arena === 'volcano') lavaSurface(ctx, VIEW_WIDTH, VIEW_HEIGHT, visualTime);
   else arenaSurface(ctx, VIEW_WIDTH, VIEW_HEIGHT, visualTime, game.arena);
   ctx.save();
   ctx.translate(PAD, PAD);
@@ -699,7 +699,7 @@ function draw() {
     if (game.tile(c % WIDTH, Math.floor(c / WIDTH)) === 'void') continue;
     const progress = Math.max(0, 1 - (at - game.time) / 2);
     if (game.arena === 'lab') continue;
-    if (game.arena !== 'voncano')
+    if (game.arena !== 'volcano')
       themedHazard(
         ctx,
         (c % WIDTH) * 60,
@@ -1067,7 +1067,7 @@ function draw() {
         explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
         ctx.restore();
       }
-      if (game.arena === 'voncano') lavaSplash(ctx, px + 30, py + 43, age - 0.4, 1);
+      if (game.arena === 'volcano') lavaSplash(ctx, px + 30, py + 43, age - 0.4, 1);
       ctx.restore();
       continue;
     }
@@ -1174,7 +1174,7 @@ function updateHud() {
     !((game.arena === 'ice' && game.time >= 95 && game.time < 100) || hazardAge < 3) ||
     !!game.result;
   const quake =
-    game.arena === 'voncano' && hazardAge < 0.85 && !game.result ? 1 - hazardAge / 0.85 : 0;
+    game.arena === 'volcano' && hazardAge < 0.85 && !game.result ? 1 - hazardAge / 0.85 : 0;
   const reducedMotion = reduceMotion();
   canvas.style.transform = '';
   canvas.parentElement.style.transform =

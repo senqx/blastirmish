@@ -1181,7 +1181,7 @@ int main(int argc, char **argv) try {
   if (prepareControls) {
     if (selfPlayMode)
       throw std::runtime_error("Prepare controls separately before self-play");
-    const BotPolicy teacher = load("models/voncano-v1/hard.policy");
+    const BotPolicy teacher = load("models/volcano-v1/hard.policy");
     BotPolicy prepared = resume.empty() ? teacher : normal;
     if (prepared.topology)
       prepared.topology = std::make_shared<BotTopology>(*prepared.topology);
@@ -1212,7 +1212,7 @@ int main(int argc, char **argv) try {
     report << "{\"opponents\":\"three ordinary rule bots\",\"rounds_per_model\":" << validationGames
            << ",\"results\":[";
     for (int level = 0; level < 3; ++level) {
-      const auto p = load(fs::path("models/voncano-v1") / (level == 0   ? "easy.policy"
+      const auto p = load(fs::path("models/volcano-v1") / (level == 0   ? "easy.policy"
                                                            : level == 1 ? "normal.policy"
                                                                         : "hard.policy"));
       const auto result = evaluate(&p, validationGames, 0xc5110000u, nullptr, level);
