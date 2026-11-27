@@ -5,6 +5,22 @@
 #include <limits>
 #include <vector>
 namespace skirmish {
+template <int N> float BrainHead<N>::operator()(const std::array<float, N> &f) const {
+  float score = 0;
+  for (int i = 0; i < N; ++i)
+    score += linear[i] * f[i];
+  for (int h = 0; h < BrainHidden; ++h) {
+    if (out[h] == 0)
+      continue;
+    float sum = bias[h];
+    for (int i = 0; i < N; ++i)
+      sum += hidden[h][i] * f[i];
+    score += out[h] * std::tanh(sum);
+  }
+  return score;
+}
+template struct BrainHead<MoveFeatures>;
+template struct BrainHead<BombFeatures>;
 // Bot control: a rule-based planner finds every route that is safe from the
 // threats the bot can perceive; a learned BotBrain scores the destinations and
 // the option of bombing now. Skill only changes perception and execution.
@@ -162,7 +178,7 @@ public:
       return centre;
     }
   }
-  Search search(const Danger &d, int origin, double speed) const {
+  Search search(const Danger &d, int origin, double speed, int extraBlock = -1) const {
     Search s;
     s.first.fill(-2);
     s.depth.fill(0);
@@ -175,7 +191,8 @@ public:
         if (nx < 0 || ny < 0 || nx >= Width || ny >= Height)
           continue;
         const int n = cell(nx, ny);
-        if (s.first[n] != -2 || !passable(c, n) || !crossable(d[n], s.depth[c] + 1, speed))
+        if (s.first[n] != -2 || n == extraBlock || !passable(c, n) ||
+            !crossable(d[n], s.depth[c] + 1, speed))
           continue;
         s.first[n] = c == origin ? dir : s.first[c];
         s.depth[n] = s.depth[c] + 1;
@@ -183,6 +200,61 @@ public:
       }
     }
     return s;
+  }
+  // Threats plus one more bomb (its own chain reactions are not re-derived).
+  Danger plus(const Danger &d, const Bomb &b) const {
+    Danger out = d;
+    for (int c : a.blastCells(b))
+      out[c].add(b.at - a.time, b.at - a.time + FireDuration);
+    return out;
+  }
+  int safeTiles(const Danger &d, int origin, double speed, int extraBlock = -1) const {
+    const auto s = search(d, origin, speed, extraBlock);
+    return int(std::count_if(s.reached.begin(), s.reached.end(),
+                             [&](int c) { return restable(c, d[c], s.depth[c], speed); }));
+  }
+  // Defence: opponents who could walk to a spot and bomb us in at tile c.
+  int exposure(const Danger &d, int c, double speed) const {
+    const int x = c % Width, y = c / Width;
+    int count = 0;
+    for (int e : enemies) {
+      const auto &q = a.players[e];
+      const int qx = tileCoordinate(q.x), qy = tileCoordinate(q.y);
+      const int active = int(std::count_if(a.bombs.begin(), a.bombs.end(),
+                                           [&](const Bomb &b) { return b.owner == e; }));
+      if (active >= q.capacity || std::abs(qx - x) + std::abs(qy - y) > q.range + 4)
+        continue;
+      const auto reach = search(d, cell(qx, qy), q.speed);
+      for (int t : reach.reached) {
+        if (reach.depth[t] > 4)
+          break;
+        const int tx = t % Width, ty = t / Width;
+        if ((tx != x && ty != y) || std::abs(tx - x) + std::abs(ty - y) > q.range)
+          continue;
+        const Bomb bomb{-1, e, tx, ty, q.range, a.time + reach.depth[t] / q.speed + Fuse};
+        const auto cells = a.blastCells(bomb);
+        if (std::find(cells.begin(), cells.end(), c) != cells.end() &&
+            safeTiles(plus(d, bomb), c, speed, t) == 0) {
+          ++count;
+          break;
+        }
+      }
+    }
+    return count;
+  }
+  // Attack: the share of each nearby opponent's safe tiles a bomb removes.
+  double squeeze(const Danger &d, const Bomb &bomb, const std::vector<int> &before) const {
+    const auto after = plus(d, bomb);
+    double total = 0;
+    for (std::size_t i = 0; i < enemies.size(); ++i) {
+      const auto &q = a.players[enemies[i]];
+      const int qx = tileCoordinate(q.x), qy = tileCoordinate(q.y);
+      if (before[i] == 0 || std::abs(qx - bomb.x) + std::abs(qy - bomb.y) > bomb.range + 3)
+        continue;
+      total += double(before[i] - safeTiles(after, cell(qx, qy), q.speed, cell(bomb.x, bomb.y))) /
+               before[i];
+    }
+    return total;
   }
   bool trapped(const Danger &d, const Player &q) const {
     const auto s = search(d, cell(tileCoordinate(q.x), tileCoordinate(q.y)), q.speed);
@@ -247,12 +319,6 @@ public:
 bool useful(const Player &p, Power kind) {
   return kind == Speed ? p.speed < 10 : kind == Range ? p.range < 6 : p.capacity < 3;
 }
-template <std::size_t N> float dot(const std::array<float, N> &w, const std::array<float, N> &f) {
-  float sum = 0;
-  for (std::size_t i = 0; i < N; ++i)
-    sum += w[i] * f[i];
-  return sum;
-}
 } // namespace
 
 void Arena::setBotSkill(int percent) {
@@ -316,10 +382,18 @@ void Arena::bots() {
     p.nextThink = time + skill.think * (.8 + .4 * random());
     const BotBrain &brain = *brains[id];
     const double phase = time / RoundLimit;
+    const float power =
+        float(((p.range - 3) / 3. + (p.capacity - 1) / 2. + (p.speed - 6.25) / 3.75) / 3);
+    const float rivals = plan.enemies.size() / 3.f;
 
     std::vector<bool> alreadyTrapped;
-    for (int e : plan.enemies)
-      alreadyTrapped.push_back(plan.trapped(threat, players[e]));
+    std::vector<int> enemySafe;
+    for (int e : plan.enemies) {
+      const auto &q = players[e];
+      enemySafe.push_back(
+          plan.safeTiles(threat, cell(tileCoordinate(q.x), tileCoordinate(q.y)), q.speed));
+      alreadyTrapped.push_back(enemySafe.back() == 0);
+    }
     std::vector<int> hazards; // announced final-hazard tiles
     for (int c = 0; c < Cells; ++c)
       if (std::isinf(threat[c].until) && threat[c].from < Never)
@@ -380,7 +454,10 @@ void Arena::bots() {
           f[BombEscapes] = std::min(escapes, 20) / 20.f;
           f[BombChains] = chained / 2.f;
           f[BombCratesLeft] = std::min(cratesLeft, 40) / 40.f;
-          if (dot(brain.bomb, f) > 0 && place(id)) {
+          f[BombPower] = power;
+          f[BombRivals] = rivals;
+          f[BombSqueeze] = float(skill.enemyWeight * plan.squeeze(threat, proposal, enemySafe));
+          if (brain.bomb(f) > 0 && place(id)) {
             p.nextBombAt = time + skill.cooldown;
             threat = after;
             routes = std::move(escape);
@@ -390,6 +467,12 @@ void Arena::bots() {
     }
 
     // Choose a destination among tiles that are safe to wait on.
+    struct Option {
+      int cell;
+      std::array<float, MoveFeatures> f;
+      double noise, score;
+    };
+    std::vector<Option> options;
     int best = -1;
     double bestScore = -Never;
     const int trapReach = botSkill[id] > 100 ? 8 : 5;
@@ -429,17 +512,36 @@ void Arena::bots() {
       f[MoveCommitment] = c == p.botGoal;
       f[MoveBacktrack] = c != origin && cell(px + dx[routes.first[c]], py + dy[routes.first[c]]) ==
                                             p.botPreviousCell;
-      double score = dot(brain.move, f);
+      f[MovePower] = power;
+      f[MoveRivals] = rivals;
+      if (steps <= trapReach && nearestEnemy(x, y) <= p.range + 3)
+        f[MoveSqueeze] =
+            float(skill.enemyWeight *
+                  plan.squeeze(threat, {-1, id, x, y, p.range, time + steps / p.speed + Fuse},
+                               enemySafe));
+      double noise = 0;
       if (skill.noise > 0) // Box-Muller normal noise
-        score += skill.noise * std::sqrt(-2 * std::log(1 - random())) *
-                 std::cos(6.283185307179586 * random());
+        noise = skill.noise * std::sqrt(-2 * std::log(1 - random())) *
+                std::cos(6.283185307179586 * random());
       if (c == origin && theme == Theme::Ice && p.stillFor > 2.5)
-        score -= 100; // Keep moving before the cold freezes you.
-      if (score > bestScore) {
-        bestScore = score;
-        best = c;
-      }
+        noise -= 100; // Keep moving before the cold freezes you.
+      options.push_back({c, f, noise, brain.move(f) + noise});
     }
+    // Defence is costly to evaluate, so only the leading options are checked
+    // for opponents who could bomb the bot in.
+    const std::size_t shortlist = std::min<std::size_t>(options.size(), 6);
+    std::partial_sort(options.begin(), options.begin() + shortlist, options.end(),
+                      [](const Option &l, const Option &r) { return l.score > r.score; });
+    for (std::size_t i = 0; i < shortlist; ++i) {
+      auto &o = options[i];
+      o.f[MoveExposure] = float(skill.enemyWeight * plan.exposure(threat, o.cell, p.speed) / 3);
+      o.score = brain.move(o.f) + o.noise;
+    }
+    for (const auto &o : options)
+      if (o.score > bestScore) {
+        bestScore = o.score;
+        best = o.cell;
+      }
     if (best < 0) // Nowhere is safe: stay ahead of the danger as long as possible.
       for (int c : routes.reached) {
         const double score = threat[c].from - routes.depth[c] / p.speed;

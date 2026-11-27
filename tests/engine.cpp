@@ -61,7 +61,7 @@ int main() {
         "Bots deliberately approach a nearby useful power-up");
   // A bomb is only placed with a verified escape, however eager the brain.
   BotBrain eager = StarterBrain;
-  eager.bomb[BombBias] = 10;
+  eager.bomb.linear[BombBias] = 10;
   const auto corridor = [&](bool exit) {
     Arena arena(42, 0, MaxBotSkill);
     for (auto &row : arena.grid)

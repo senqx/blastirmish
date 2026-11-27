@@ -15,13 +15,19 @@ Safety is handled by rules; strategy is learned.
 2. **Safe routes.** A breadth-first search finds every tile the bot can reach
    without being on a tile while it burns, and which of them are safe to wait
    on.
-3. **Learned scoring.** Two linear evaluations, 25 weights in total, score each
-   safe destination (14 features: distance, crates and opponents in blast
-   lines, opponents a bomb there would trap, power-ups, room, hazard distance,
-   where the final hazard ends on this map, commitment, backtracking) and the
-   option of bombing now (11 features: targets, traps, escape slack, escapes,
-   chains, bombs active, round phase). A bomb is placed only when its score is
-   positive and an escape route has been verified.
+3. **Tactics.** Defence: for the leading destinations the bot checks whether
+   an opponent could walk to a spot and bomb it in with no way out (exposure).
+   Attack: a bomb is valued by the share of each nearby opponent's safe tiles
+   it removes (squeeze) and by opponents it would trap outright.
+4. **Learned scoring.** Two small neural heads score each safe destination
+   (18 inputs: distance, crates and opponents in blast lines, traps, squeeze,
+   exposure, power-ups, room, hazard distance, where the final hazard ends on
+   this map, commitment, backtracking, own upgrades, rivals left) and the
+   option of bombing now (14 inputs: targets, traps, squeeze, escape slack,
+   escapes, chains, bombs active, round phase, own upgrades, rivals left).
+   Each head is a linear layer plus 4 tanh hidden neurons: 176 weights in
+   total. A bomb is placed only when its score is positive and an escape route
+   has been verified.
 
 ## Training
 
@@ -48,6 +54,35 @@ build-training/bot_trainer calibrate --games 240          # skill table
 size). It writes `progress.csv`, `checkpoint.txt`, `best.txt`, `current.txt`
 and `report.json`. One round takes about 0.13 CPU seconds, so a 12-thread
 machine plays about 95 rounds per second.
+
+## Genetic algorithm
+
+`evolve` is the alternative optimiser: a population of 48 brains plays the
+same rounds each generation; the best 4 survive, the rest are children of
+3-way tournament winners with uniform crossover (hidden neurons move as a
+unit) and Gaussian mutation, occasionally re-initialising a neuron. Its
+fitness rewards an elimination as much as a win and punishes a
+self-elimination twice as hard. Dying together in the final wipe-out is a
+draw, not a self-elimination.
+
+```sh
+build-training/bot_trainer evolve --out build-training/ga-run --minutes 90 --skill 110 --opponent-skill 60
+```
+
+First comparison (before the tactics above), both starting from the same
+brain, benchmark = one 110% bot against three starter bots at 60%, 240 rounds:
+
+| Optimiser | Training time | Best benchmark win rate |
+| --- | ---: | ---: |
+| Start | 0 | 43.3% |
+| Evolution strategy | 25 min | 47.9% |
+| Genetic algorithm | 90 min | 44.6% |
+
+The genetic algorithm made bots far more aggressive (bombs per round 3.7 ->
+~10, eliminations 0.34 -> ~0.6) without more wins: selecting the top genomes
+on 36 noisy rounds favours lucky ones. The evolution strategy averages all
+candidates into one update, which copes better with that noise. A
+same-length comparison is still to be run.
 
 ## Results
 
