@@ -12,7 +12,7 @@ export const ARENAS = [
     id: 'jungle',
     name: 'Wildgrove',
     description:
-      'A temple maze. Hourglass doors open and close on their own, leaf plates open their door for a few seconds, and eye doors open only as you approach from their side. Spikes rise from the floor after a warning rumble. At 1:40, poison water pours out of the temple and spreads through open corridors; closed doors hold it back for a while.',
+      'A temple maze with four open entrances. One-way gates in the outer corridors open only from one side, which changes every round, so read the arrows. Spikes rise from the floor after a warning rumble. At 1:40, poison water pours out of the temple and spreads through open corridors; closed gates hold it back.',
     hazard: 'TEMPLE FLOOD',
     message: 'Poison water is pouring out of the temple!',
   },

@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <limits>
+#include <set>
 using namespace skirmish;
 void check(bool value, const char *why) {
   if (!value) {
@@ -659,9 +660,10 @@ int main() {
   thorns.players[0].y = 1;
   thorns.tick(.01, false);
   check(!thorns.players[0].alive, "Poison water eliminates a player standing in it");
-  thorns.grid[6][5] = Hazard;
+  const int gate = thorns.doors.front().cell;
+  thorns.grid[gate / Width][gate % Width] = Hazard;
   thorns.tick(.01, false);
-  check(thorns.tile(5, 6) == Hazard, "Temple doors cannot restore flooded ground");
+  check(thorns.tile(gate % Width, gate / Width) == Hazard, "Gates cannot restore flooded ground");
   for (int theme = 1; theme < 4; ++theme) {
     Arena front;
     front.configureMatch(theme, 15, 14, -1);
@@ -793,37 +795,57 @@ int main() {
   const double iceStart = iceArena.players[0].x;
   iceArena.tick(.2, false);
   check(iceArena.players[0].x > iceStart + .2, "Ice produces longer coasting");
-  // Wildgrove one-way doors open only for someone on their trigger side.
+  // Wildgrove one-way gates open only for someone on their trigger side.
   {
     Arena maze;
     maze.configureMatch(1, 3, 0, -1);
-    const auto stand = [&](int x, int y) {
-      maze.grid[y][x] = Floor;
-      maze.players[0].x = x;
-      maze.players[0].y = y;
+    const auto stand = [&](int c) {
+      maze.grid[c / Width][c % Width] = Floor;
+      maze.players[0].x = c % Width;
+      maze.players[0].y = c / Width;
       maze.tick(.01, false);
     };
-    stand(7, 1);
-    check(maze.tile(6, 1) == Solid, "A one-way door stays shut from its far side");
-    stand(5, 1);
-    check(maze.tile(6, 1) == Floor && maze.tile(8, 1) == Solid,
-          "Approaching a one-way door from its trigger side opens only that door");
-    stand(1, 1);
-    check(maze.tile(6, 1) == Solid, "A one-way door closes once the player moves on");
-    stand(4, 6);
-    check(maze.tile(5, 6) == Solid, "The temple side exits cannot be opened from outside");
-    stand(6, 6);
-    check(maze.tile(5, 6) == Floor && maze.tile(9, 6) == Solid,
-          "A temple side exit opens for a player inside next to it");
-    stand(7, 3);
-    check(maze.tile(7, 4) == Floor, "The temple entrance opens from the corridor above it");
+    const auto gate = maze.doors.front();
+    const int far = 2 * gate.cell - gate.trigger;
+    const auto at = [&](int c) { return maze.tile(c % Width, c / Width); };
+    stand(far);
+    check(at(gate.cell) == Solid, "A one-way gate stays shut from its far side");
+    stand(gate.trigger);
+    check(at(gate.cell) == Floor && at(maze.doors.back().cell) == Solid,
+          "Approaching a gate from its trigger side opens only that gate");
+    stand(1 + Width);
+    check(at(gate.cell) == Solid, "A gate closes once the player moves on");
+    for (const auto &d : maze.doors)
+      check(std::abs(d.cell % Width - Width / 2) + std::abs(d.cell / Width - Height / 2) >= 4,
+            "Gates sit away from the temple");
+    check(maze.tile(7, 4) == Floor && maze.tile(7, 8) == Floor && maze.tile(5, 6) == Floor &&
+              maze.tile(9, 6) == Floor,
+          "The temple has four open entrances");
     check(maze.json().find("\"doors\":[[") != std::string::npos,
           "Doors and their trigger sides cross the snapshot boundary");
+    // Each gate's opening side is random per round and mirrored with the map.
+    std::set<int> sides;
+    for (unsigned seed = 1; seed <= 20; ++seed) {
+      Arena round(seed);
+      round.configureMatch(1, 3, 0, -1);
+      sides.insert(round.doors.front().trigger - round.doors.front().cell);
+      for (const auto &d : round.doors) {
+        const auto mirror = [](int c) {
+          return (Height - 1 - c / Width) * Width + Width - 1 - c % Width;
+        };
+        const bool mirrored =
+            std::any_of(round.doors.begin(), round.doors.end(), [&](const Door &e) {
+              return e.cell == mirror(d.cell) && e.trigger == mirror(d.trigger);
+            });
+        check(mirrored, "Gate sides mirror across the arena");
+      }
+    }
+    check(sides.size() == 2, "Gates open from either side across rounds");
   }
   for (int map = 0; map < 3; ++map) {
     Arena maze(42, map);
     maze.configureMatch(1, 3, 0, -1);
-    check(maze.doors.size() == 8, "Every Wildgrove layout has eight one-way doors");
+    check(maze.doors.size() == 8, "Every Wildgrove layout has eight one-way gates");
     for (const auto &d : maze.doors) {
       check(maze.tile(d.cell % Width, d.cell / Width) == Solid, "Temple doors start closed");
       check(maze.tile(d.trigger % Width, d.trigger / Width) == Floor,
@@ -897,9 +919,11 @@ int main() {
     flood.tick(1.1, false);
     check(flood.tile(7, 6) == Hazard && flood.bombs.empty(),
           "Poison water fills the temple at 1:40 and defuses bombs in it");
-    flood.tick(10, false);
-    check(flood.tile(7, 4) == Solid && flood.tile(7, 3) != Hazard,
-          "Closed doors hold the flood back");
+    flood.tick(14, false);
+    check(flood.tile(7, 4) == Hazard, "Poison water pours out of the temple entrances");
+    for (const auto &d : flood.doors)
+      check(flood.tile(d.cell % Width, d.cell / Width) == Solid,
+            "Closed gates hold the flood back");
     flood.tick(140 - flood.time, false);
     check(flood.tile(7, 3) == Hazard, "Sealed rooms still flood before the round limit");
   }

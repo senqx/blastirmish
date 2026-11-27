@@ -9,17 +9,17 @@ namespace skirmish {
 // Wildgrove: a mirrored temple maze. Quadrant rows are the top-left corner
 // (x 0-7, y 0-6); the other three corners mirror it across both axes.
 //   # wall   . floor   , room (random crate)   ^ spike trap
-//   > < v  one-way door you can pass in the arrow's direction: it opens while
-//          someone stands on the tile behind the arrow (mirrored with the map)
+//   D  one-way gate in a corridor. Each round it opens from a random side
+//      (mirrored with the map) while someone stands on that side.
 // Space keeps the layout's generic cell (the void around the Small island).
-// The doors make a loop: corners -> top/bottom corridors -> centre column ->
-// temple (enter north/south) -> side exits -> back to the corners.
-static const char *const TempleBig[] = {"########", "#..,,,>,", "#.#####.", "#..,.^#.",
-                                        "#.#^###v", "#,.,###.", "#.#..<.."};
-static const char *const TempleSmall[] = {"        ", "        ", "  ######", "  #..^>,",
-                                          "  #.###v", "  #,###.", "  #.^<.."};
-static const char *const TempleOpen[] = {"########", "#..,,,>,", "#.#,#.#.", "#..,.^..",
-                                         "#.#^###v", "#,.,###.", "#.#..<.."};
+// Gates sit in the outer corridors; the temple has four open entrances, and
+// every spawn keeps a route that needs no gate (crates can be blasted).
+static const char *const TempleBig[] = {"########", "#...,.D.", "#.#.#,#.", "#.,.^,..",
+                                        "#D#,.##.", "#.,.,##.", "#.#,...."};
+static const char *const TempleSmall[] = {"        ", "        ", "  ######", "  #..,D.",
+                                          "  #D.,#.", "  #.,##.", "  #^...."};
+static const char *const TempleOpen[] = {"########", "#...,.D.", "#.,.#.#.", "#..^,.,.",
+                                         "#D#,.##.", "#.,..##.", "#.#,...."};
 constexpr double DoorReach = .75, FloodStep = 1.6;
 constexpr double SpikeCycle = 5, SpikeRise = 3.2, SpikeRaise = 4.2;
 
@@ -27,38 +27,44 @@ void Arena::buildTemple() {
   const auto &quadrant = layout == Layout::Big     ? TempleBig
                          : layout == Layout::Small ? TempleSmall
                                                    : TempleOpen;
-  const double crates = layout == Layout::Open ? .3 : .5;
+  const double crates = layout == Layout::Open ? .25 : .4;
   const auto spawn = [&](int x, int y) {
     for (const auto &p : players)
       if (std::abs(p.x - x) + std::abs(p.y - y) <= 1)
         return true;
     return false;
   };
+  // Which side opens each gate, chosen once per quadrant cell and mirrored.
+  std::array<bool, 8 * 7> before{};
   for (int y = 0; y < Height; ++y)
     for (int x = 0; x < Width; ++x) {
       const int sx = std::min(x, Width - 1 - x), sy = std::min(y, Height - 1 - y);
       const char c = quadrant[sy][sx];
       if (c == ' ')
         continue;
-      if (sx != x || sy != y)
+      const bool original = sx == x && sy == y;
+      if (!original)
         grid[y][x] = grid[sy][sx]; // Mirror the top-left quadrant, crates included.
       else
         grid[y][x] = c == '#'                                        ? Solid
                      : c == ',' && !spawn(x, y) && random() < crates ? Fragile
                                                                      : Floor;
-      // Arrows point away from the centre lines in the top-left quadrant.
-      const int mx = x <= Width / 2 ? 1 : -1, my = y <= Height / 2 ? 1 : -1;
       if (c == '^')
         spikes.push_back({cell(x, y), double((sx * 7 + sy * 3) % 5)});
-      else if (c == 'v')
-        doors.push_back({cell(x, y), cell(x, y - my)});
-      else if (c == '<')
-        doors.push_back({cell(x, y), cell(x + mx, y)});
-      else if (c == '>')
-        doors.push_back({cell(x, y), cell(x - mx, y)});
+      if (c != 'D')
+        continue;
+      if (original)
+        before[sy * 8 + sx] = random() < .5;
+      // The gate passes along its corridor: across if the template is open
+      // to its left and right, otherwise up and down.
+      const bool across = quadrant[sy][sx - 1] != '#' && quadrant[sy][sx + 1] != '#';
+      const int side = before[sy * 8 + sx] ? -1 : 1;
+      const int ox = across ? (x == sx ? side : -side) : 0,
+                oy = across ? 0 : (y == sy ? side : -side);
+      doors.push_back({cell(x, y), cell(x + ox, y + oy)});
     }
   for (const auto &door : doors) {
-    grid[door.cell / Width][door.cell % Width] = Solid;       // Doors start closed.
+    grid[door.cell / Width][door.cell % Width] = Solid;       // Gates start closed.
     grid[door.trigger / Width][door.trigger % Width] = Floor; // Never blocked by a crate.
   }
 }

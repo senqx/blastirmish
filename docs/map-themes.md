@@ -7,7 +7,7 @@ A round can end earlier through elimination; the final-death confirmation remain
 | Arena | Setting | Final hazard |
 | --- | --- | --- |
 | Volcano | Rocky volcanic crater and underground lava | Random fractures favor exposed edges; ground falls into lava. |
-| Wildgrove | Temple maze and jungle canopy | At 100 seconds poison water fills the temple, then spreads one tile every 1.6 seconds through open floor. Closed doors and crates hold it back. From 125 seconds everything left floods from the center outward, so nothing is dry at 160 seconds. |
+| Wildgrove | Temple maze and jungle canopy | At 100 seconds poison water fills the temple, then spreads one tile every 1.6 seconds through open floor. Closed gates and crates hold it back. From 125 seconds everything left floods from the center outward, so nothing is dry at 160 seconds. |
 | Frostfall | Polar water, icebergs and coastal ice | Wind chooses a random cardinal direction each round and grows stronger after 100 seconds, pushing players along open lanes without damaging terrain. An avalanche approaches from outside and advances with staggered lanes from the upwind edge at 100 seconds and buries the entire arena by 160 seconds. Its direction is announced five seconds before arrival. Walls shelter players from wind but cannot stop the snow. Longer movement coasting applies throughout the round. The first three separate fire exposures progressively crack the ice; the fourth collapses it into water. Continuous fire and overlapping chain explosions count as one exposure. Solid blocks are immune; ice beneath destroyed crates can crack. |
 | Lab | Research building with a glass-covered core | At 100 seconds containment fails: the full 3×3 core is swallowed instantly, then a black hole consumes tiles nearest-first. Debris orbits into it. |
 
@@ -39,11 +39,13 @@ random crates, and a five-by-three stepped temple in the middle: four tiers,
 a central stair and a shrine on top. Its interior fully conceals players and
 effects (bots cannot see inside either).
 
-The only doors are one-way doors, drawn with a gold arrow. A door opens while
-someone stands next to it on the arrow's tail side, so it can only be passed in
-the arrow's direction; it never closes on a player, bomb or flame. The eight
-doors form a loop: corners → top and bottom corridors → centre column → temple
-(entered from north or south) → side exits → back to the corners.
+The only doors are eight one-way gates in the outer corridors, at least four
+tiles from the temple; the temple itself has four open entrances. A gate opens
+while someone stands next to it on its trigger side, so it can only be passed
+from that side; it never closes on a player, bomb or flame. Each round every
+gate's trigger side is chosen at random (mirrored with the map), shown by its
+gold arrow. Every spawn keeps a route that needs no gate, and the maze has fewer
+walls and crate rooms than the other arenas.
 
 Spike traps cycle every five seconds: a one-second rumble with an orange outline,
 then deadly spikes for 0.8 seconds. The final hazard is the poison flood in the
