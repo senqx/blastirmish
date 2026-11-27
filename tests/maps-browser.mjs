@@ -95,12 +95,12 @@ try {
       // stronger edge pixels; a missing or stale tile changes hundreds of
       // pixels by a large amount.
       const equal=()=>{const incremental=pixels();game.redrawTerrainForTest();const full=pixels();
-        let faint=0,strong=0;
+        let faint=0,strong=0,first=null;
         for(let k=0;k<full.length;k++)for(let j=0;j<full[k].length;j+=4){
           let d=0;for(let q=0;q<4;q++)d=Math.max(d,Math.abs(incremental[k][j+q]-full[k][j+q]));
-          if(d>40)strong++;if(d)faint++;
+          if(d>40){strong++;if(!first)first=[k,(j/4)%game.terrainLayersForTest()[k].width,Math.floor(j/4/game.terrainLayersForTest()[k].width)];}if(d)faint++;
         }
-        return strong<=8&&faint<400;};
+        window.lastTerrainDiff={strong,faint,first};return strong<=8&&faint<400;};
       const results=[0,0,0,0,0,0];
       // Early crate breaks/gates, then each final hazard as it changes terrain.
       for(const [theme,from] of [[0,2],[0,99],[1,2],[1,99.5],[2,2],[2,99],[3,2],[3,99.5],[4,99],[5,99]]){
@@ -110,7 +110,7 @@ try {
           const before=readState();game.renderFrame(start+i*50);const after=readState();
           const warn=s=>s.warnings.map(([c])=>c).join();
           if(before.terrainRevision===after.terrainRevision&&warn(before)===warn(after))continue;
-          if(!equal())throw Error('Terrain mismatch on theme '+theme+' at '+after.time);
+          if(!equal())throw Error('Terrain mismatch on theme '+theme+' at '+after.time+': '+JSON.stringify(window.lastTerrainDiff));
           compared++;
         }
         results[theme]+=compared;

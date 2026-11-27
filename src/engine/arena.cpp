@@ -9,6 +9,10 @@
 #include <sstream>
 #include <tuple>
 namespace skirmish {
+unsigned Arena::terrainEpoch() {
+  static unsigned epoch = 0;
+  return ++epoch << 20;
+}
 double Arena::random() {
   return std::generate_canonical<double, 32>(rng);
 }

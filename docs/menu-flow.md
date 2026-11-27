@@ -5,11 +5,14 @@ background contains softly animated characters, bombs and explosion shapes;
 there is no preloaded arena. Foreground buttons use large mobile touch targets.
 Reduced motion follows the device preference and a shared menu/pause setting.
 
-Play opens three routes:
+Play opens four routes:
 
 - Host & play: nickname, four-slot lobby, add bots or wait for friends.
 - Connect: discover LAN lobbies, select one, nickname, join as a guest.
 - Play vs bots: nickname, offline lobby prefilled with three bots.
+- Sandbox: arena and layout, then play alone with the Sandbox tools panel
+  (upgrades, hazard timing, map editing, bots, invincibility). Rounds never end;
+  leave through the pause menu.
 
 Both Free for all and Team battle (2 vs 2) use the existing last-survivor round
 rules. The host picks the arena and layout before starting a match. At least two
@@ -37,7 +40,7 @@ Lobby → arena → [3-2-1 countdown → round → result] × up to 7 → match 
   step back through menu pages. On the result screen, back is ignored so a
   stray press cannot skip a round.
 - The last nickname is stored on the device to prefill the next lobby; there
-  are no accounts. The screen is kept awake during a match where supported.
+  are no accounts. The screen is kept awake during a match where supported; the Android app keeps it on while open.
 
 The desktop launcher serves the page and performs UDP discovery on port 37088.
 It advertises only occupied lobbies. Search results include names, player counts

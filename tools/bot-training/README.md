@@ -86,6 +86,10 @@ same-length comparison is still to be run.
 
 ## Results
 
+These results were measured with the earlier starting blast range of three
+tiles and before Dunes blast worms; retrain before quoting them for the
+current rules.
+
 A 440-minute run completed 1,011 generations (about 1.7 million rounds). The
 installed brain against three starter bots, all at 100% skill, 4-player
 free-for-all over all arenas:

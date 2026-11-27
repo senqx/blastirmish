@@ -191,18 +191,23 @@ void Arena::resetRound() {
   }
   // Distinct, deterministic fronts preserve opposing spawn fairness.
   if (theme != Theme::Volcano) {
+    // Lab: the black hole sweeps round as it pulls, starting from a random
+    // direction, so tiles at equal distance (such as opposite corners) fall
+    // seconds apart instead of together.
+    const double sweep = random();
     auto priority = [&](int c) {
       const int x = c % Width - Width / 2, y = c / Width - Height / 2;
       if (theme == Theme::Classic)
-        return spiral[c];
+        return double(spiral[c]);
       if (theme == Theme::Desert)
-        return chunk[c];
+        return double(chunk[c]);
       if (theme == Theme::Jungle)
-        return std::abs(x) + std::abs(y);
+        return double(std::abs(x) + std::abs(y));
       if (theme == Theme::Ice)
-        return x * dx[windDirection] +
-               y * dy[windDirection]; // Avalanche enters from the upwind edge.
-      return x * x + y * y;           // The central singularity consumes nearest tiles first.
+        return double(x * dx[windDirection] +
+                      y * dy[windDirection]); // Avalanche enters from the upwind edge.
+      const double turn = std::atan2(double(y), double(x)) / (2 * M_PI) + .5 + sweep;
+      return x * x + y * y + 24 * (turn - std::floor(turn)); // Nearest tiles first.
     };
     std::stable_sort(order.begin(), order.end(),
                      [&](int a, int b) { return priority(a) < priority(b); });
@@ -222,7 +227,10 @@ void Arena::resetRound() {
       snowFirst = std::min(snowFirst, snowPosition(c));
       snowLast = std::max(snowLast, snowPosition(c));
     }
-  const int batch = theme == Theme::Classic ? 1 : 3;
+  // Tiles fall in groups spaced more than the one-second draw window apart, so
+  // the last two survivors are rarely caught together (Classic drops single
+  // walls in a spiral, which already separates them).
+  const int batch = theme == Theme::Classic ? 1 : 5;
   const int batches = (int(order.size()) + batch - 1) / batch;
   for (std::size_t i = 0; i < order.size(); ++i) {
     double phase = batches > 1 ? double(int(i) / batch) / (batches - 1) : 1;

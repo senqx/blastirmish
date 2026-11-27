@@ -1,0 +1,9 @@
+{
+  "appId": "senqx.blastirmish",
+  "appName": "Blastirmish",
+  "webDir": "../../dist/app",
+  "backgroundColor": "#101820",
+  "android": {
+    "minWebViewVersion": 109
+  }
+}

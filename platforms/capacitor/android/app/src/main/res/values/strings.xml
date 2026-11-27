@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Blastirmish</string>
+    <string name="title_activity_main">Blastirmish</string>
+    <string name="package_name">senqx.blastirmish</string>
+    <string name="custom_url_scheme">senqx.blastirmish</string>
+</resources>

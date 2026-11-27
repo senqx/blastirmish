@@ -65,10 +65,10 @@ mirrors across both axes. Details are in [arena themes](docs/map-themes.md).
 | --- | --- | --- |
 | Volcano | Open lava edge; players fall when their center crosses a hole | Ground fractures and drops into lava, favoring exposed edges |
 | Classic | Only stone pillars and brick blocks | Walls drop one at a time in a spiral from a random corner and crush anyone beneath |
-| Wildgrove | Temple maze with one-way doors and spike traps; the temple hides players | Poison water floods out of the temple through open corridors; closed doors hold it back |
+| Wildgrove | Temple maze with one-way gates (random side each round) and spike traps; the temple hides players | Poison water spreads out of the temple over the floor; closed gates hold it back |
 | Frostfall | Slippery ice, wind, protective ice shell after five seconds still, cracking floor | An avalanche from a random, announced direction |
 | Lab | Looping conveyors with edge portals; flasks push players along the belt | The core becomes a black hole and swallows the lab |
-| Dunes | Sandstone pillars and clay jars; desert nomad characters | A sandworm swallows whole rows and columns, alternating sides from the edges inward |
+| Dunes | Plasma bombs; half of all blasts summon a sandworm that tunnels in and leaps across three tiles | A giant worm eats the arena chunk by chunk |
 
 ## Build and run
 
@@ -92,6 +92,30 @@ Inputs are tied to guest sessions. The leader controls setup, pause, and the
 return to the lobby; leadership passes to another human if the leader leaves. There is
 no public matchmaking, client prediction, or reconnection into a running match.
 
+## Android
+
+The Android app wraps the same `dist/app` build in a Capacitor shell
+(`senqx.blastirmish`, Android 7 / API 24 and later, WebView 109+). It runs fully
+offline: play vs bots, Host & play with bots, and Sandbox. LAN hosting needs the
+desktop launcher above; phones can still join a LAN host from its address in a
+browser. The app keeps the screen on and hides the system bars during play.
+
+Requirements: Node.js 22+, JDK 21, and the Android SDK (platform 36, build tools
+35). Set `ANDROID_HOME` or write `sdk.dir=...` into an untracked
+`platforms/capacitor/android/local.properties`.
+
+```sh
+python3 scripts/build_app.py --docker
+npm --prefix platforms/capacitor ci
+npm --prefix platforms/capacitor run sync
+cd platforms/capacitor/android
+./gradlew assembleRelease bundleRelease
+```
+
+Outputs are an unsigned APK and AAB under `app/build/outputs/`. Release builds
+are signed separately with `apksigner` (APK) and `jarsigner` (AAB); keep the key
+and its password outside the repository.
+
 ## Project layout
 
 ```text
@@ -106,9 +130,10 @@ src/engine/web.cpp         WebAssembly C interface
 src/ui/                    Menus, lobby, input, Canvas rendering, themes
 tools/lan/engine.cpp       Native engine process used by the LAN host
 tools/bot-training/        Offline bot trainer (never shipped in the game)
+platforms/capacitor/       Android app shell (Capacitor) around the same web build
 scripts/                   App build and LAN host
 tests/                     Native engine tests and browser checks
-docs/                      Design notes, checkpoints, and the engineering review
+docs/                      Arena design notes, menu flow and the engineering review
 ```
 
 C++ owns all game state and decisions. JavaScript sends input, interpolates

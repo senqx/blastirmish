@@ -21,7 +21,7 @@ every connected client.
 Map mechanisms are private `Arena` member functions called from `Arena::step`,
 so adding a map means adding its mechanisms to `maps.cpp` and its schedule to
 `layout.cpp`, without touching the shared combat rules. The split was verified
-by running seeded bot matches on all four maps, three layouts, and both match
+by running seeded bot matches on all maps, three layouts, and both match
 modes before and after the change: every recorded snapshot was identical.
 
 ## Rendering
@@ -75,6 +75,7 @@ training, makes the results unreliable.
   by all arenas. See [bot training](../tools/bot-training/README.md).
 - LAN: one room per host, 20 Hz snapshots, no client prediction or reconnection
   into a running match, and no authentication beyond same-network access.
-- Mobile: a web-app manifest and icon are included, and the game pauses when the
-  page is hidden, but no Android or iOS package has been built yet.
-- Performance on phones is unmeasured.
+- Mobile: an Android package is built from the same web app (see the README).
+  No iOS package exists yet. Performance on phones is unmeasured; the desktop
+  measurements above leave about 3x headroom on the 90 Hz budget.
+- Custom Sandbox maps are saved per device and are only playable in Sandbox.

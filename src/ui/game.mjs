@@ -679,37 +679,43 @@ function drawBlockRow(y, shaken) {
 // Seen between floor slabs and at rounded hole corners; Dunes sand is one
 // continuous surface, so its base is sand too.
 const terrainBase = () => (game.arena === 'desert' ? '#c99d62' : '#16191f');
-function drawTerrain() {
-  const shaken = terrainShaken();
-  const damagedIce = new Map(game.iceDamage ?? []);
+function drawFloor(shaken, damagedIce) {
   floorContext.clearRect(-PAD, -PAD, VIEW_WIDTH, VIEW_HEIGHT);
   floorContext.fillStyle = terrainBase();
   floorContext.fillRect(-PAD, -PAD, VIEW_WIDTH, VIEW_HEIGHT);
   for (let y = 0; y < HEIGHT; y++)
     for (let x = 0; x < WIDTH; x++) drawFloorCell(x, y, shaken, damagedIce);
   lavaHoles(floorContext, terrainHoles(), game.arena);
+}
+function drawTerrain() {
+  const shaken = terrainShaken();
+  drawFloor(shaken, new Map(game.iceDamage ?? []));
   for (let y = 0; y < HEIGHT; y++) drawBlockRow(y, shaken);
 }
 // Small terrain changes (crates, gates, cracks, collapses and Lab warnings)
-// repaint only nearby cells, in the same order as a full redraw. Hole edges can
-// reach a neighbouring cell, so each changed cell repaints its 3x3 area.
-function repaintTerrainCells(cells) {
+// repaint only nearby cells, in the same order as a full redraw. A new hole can
+// reshape pit outlines beyond its neighbourhood, so it redraws the whole floor
+// layer (block rows stay incremental); other changes repaint each cell's 5x5 area.
+function repaintTerrainCells(cells, holesChanged) {
   const shaken = terrainShaken();
   const damagedIce = new Map(game.iceDamage ?? []);
-  const holes = terrainHoles();
-  for (const c of cells) {
-    const x = c % WIDTH,
-      y = Math.floor(c / WIDTH);
-    floorContext.save();
-    floorContext.beginPath();
-    floorContext.rect((x - 1) * TILE, (y - 1) * TILE, TILE * 3, TILE * 3);
-    floorContext.clip();
-    floorContext.fillStyle = terrainBase();
-    floorContext.fillRect((x - 1) * TILE, (y - 1) * TILE, TILE * 3, TILE * 3);
-    for (let ny = y - 2; ny <= y + 2; ny++)
-      for (let nx = x - 2; nx <= x + 2; nx++) drawFloorCell(nx, ny, shaken, damagedIce);
-    lavaHoles(floorContext, holes, game.arena);
-    floorContext.restore();
+  if (holesChanged) drawFloor(shaken, damagedIce);
+  else {
+    const holes = terrainHoles();
+    for (const c of cells) {
+      const x = c % WIDTH,
+        y = Math.floor(c / WIDTH);
+      floorContext.save();
+      floorContext.beginPath();
+      floorContext.rect((x - 2) * TILE, (y - 2) * TILE, TILE * 5, TILE * 5);
+      floorContext.clip();
+      floorContext.fillStyle = terrainBase();
+      floorContext.fillRect((x - 2) * TILE, (y - 2) * TILE, TILE * 5, TILE * 5);
+      for (let ny = y - 3; ny <= y + 3; ny++)
+        for (let nx = x - 3; nx <= x + 3; nx++) drawFloorCell(nx, ny, shaken, damagedIce);
+      lavaHoles(floorContext, holes, game.arena);
+      floorContext.restore();
+    }
   }
   for (const y of new Set(cells.map(c => Math.floor(c / WIDTH)))) drawBlockRow(y, shaken);
 }
@@ -742,7 +748,11 @@ function refreshTerrain() {
     terrainArena === game && terrainCells
       ? cells.flatMap((value, c) => (value === terrainCells[c] ? [] : [c]))
       : null;
-  if (changed && changed.length <= IncrementalTerrainLimit) repaintTerrainCells(changed);
+  const holesChanged = changed?.some(
+    c => cells[c].startsWith('void') || terrainCells[c].startsWith('void'),
+  );
+  if (changed && changed.length <= IncrementalTerrainLimit)
+    repaintTerrainCells(changed, holesChanged);
   else drawTerrain();
   terrainCells = cells;
   terrainArena = game;

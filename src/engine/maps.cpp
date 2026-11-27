@@ -20,7 +20,9 @@ static const char *const TempleSmall[] = {"        ", "        ", "  ######", " 
                                           "  #D.,#.", "  #.,##.", "  #^...."};
 static const char *const TempleOpen[] = {"########", "#...,.D.", "#.,.#.#.", "#..^,.,.",
                                          "#D#,.##.", "#.,..##.", "#.#,...."};
-constexpr double DoorReach = .75, FloodStep = 1.6;
+// The flood front advances unevenly: each step, every front tile floods with
+// FloodChance, so the last dry tiles are lost one at a time, not together.
+constexpr double DoorReach = .75, FloodStep = 2.5, FloodChance = .5;
 constexpr double SpikeCycle = 5, SpikeRise = 3.2, SpikeRaise = 4.2;
 
 void Arena::buildTemple() {
@@ -127,7 +129,7 @@ void Arena::spreadFlood() {
   std::vector<int> flooding;
   for (int y = 0; y < Height; ++y)
     for (int x = 0; x < Width; ++x)
-      if (floodFront(x, y))
+      if (floodFront(x, y) && (nextFloodAt <= HazardStart || random() < FloodChance))
         flooding.push_back(cell(x, y));
   nextFloodAt += FloodStep;
   for (int c : flooding)

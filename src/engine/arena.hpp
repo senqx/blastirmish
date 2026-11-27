@@ -158,7 +158,10 @@ public:
 
   std::vector<HazardCell> hazardCells;
   double warningDuration() const;
+  // Changes whenever terrain changes; each arena starts at its own epoch so a
+  // renderer never mistakes a new arena's terrain for an earlier one.
   unsigned terrainRevision = 0;
+  static unsigned terrainEpoch();
   int round = 0, nextId = 1, consumed = 0, confirmId = -1;
   // Seconds to stop from base speed; increase for slippery surfaces.
   double coastDuration = .045;
@@ -168,6 +171,7 @@ public:
   explicit Arena(unsigned seed = 1, int map = -1, int skill = DefaultBotSkill)
       : rng(seed), layout(static_cast<Layout>(map >= 0 && map < 3 ? map : 0)) {
     setBotSkill(skill);
+    terrainRevision = terrainEpoch();
     resetRound();
   }
   void resetRound();
