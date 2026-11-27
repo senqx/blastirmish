@@ -3,46 +3,24 @@
 #include <chrono>
 #include <memory>
 static std::unique_ptr<skirmish::Arena> arena;
-static std::array<skirmish::BotPolicy, 3> runtimePolicies;
-static std::array<bool, 3> loadedPolicies{};
-static void attachPolicy() {
-  const int level = int(arena->difficulty);
-  if (loadedPolicies[level])
-    for (int id = 1; id < 4; ++id)
-      arena->botPolicies[id] = &runtimePolicies[level];
-}
 static unsigned seed() {
   return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());
 }
 extern "C" {
 void game_reset() {
   arena = std::make_unique<skirmish::Arena>(seed());
-  attachPolicy();
 }
-int game_load_policy(int level, int version, const float *weights, int count) {
-  if (level < 0 || level > 2 || version != skirmish::BotPolicy::Version || !weights ||
-      count != skirmish::BotPolicy::Weights)
-    return 0;
-  skirmish::BotPolicy policy;
-  std::copy(weights, weights + count, policy.weights.begin());
-  if (!policy.valid())
-    return 0;
-  runtimePolicies[level] = policy;
-  loadedPolicies[level] = true;
-  return 1;
+// `skill` is the bot skill percentage, 0-110.
+void game_select_map(int map, int skill) {
+  arena = std::make_unique<skirmish::Arena>(seed(), map, skill);
 }
-void game_select_map(int map, int level) {
-  arena = std::make_unique<skirmish::Arena>(seed(), map, level);
-  attachPolicy();
-}
-int game_configure_match(int theme, int map, int level, int activeMask, int botMask, int teamMask,
+int game_configure_match(int theme, int map, int skill, int activeMask, int botMask, int teamMask,
                          int gemTrial) {
-  auto candidate = std::make_unique<skirmish::Arena>(seed(), map, level);
+  auto candidate = std::make_unique<skirmish::Arena>(seed(), map, skill);
   if (!candidate->configureMatch(theme, activeMask, botMask, teamMask))
     return 0;
   candidate->gemTrial = gemTrial != 0;
   arena = std::move(candidate);
-  attachPolicy();
   return 1;
 }
 void game_next() {

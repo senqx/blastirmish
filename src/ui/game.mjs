@@ -122,7 +122,7 @@ let matchConfig = null,
 // Seconds of "3, 2, 1" before each round, and of results before the next one.
 const ROUND_INTRO = 3,
   AUTO_ADVANCE = 5;
-const newMatch = config => new Arena(config.layout, config.level, config);
+const newMatch = config => new Arena(config.layout, config.skill, config);
 const isLeader = () => !remoteClient || remoteClient.seat === remoteClient.leader;
 const escapeText = value =>
   String(value).replace(

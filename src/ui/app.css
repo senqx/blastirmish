@@ -1878,6 +1878,25 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   border-color: #83dfc4;
   color: #effff7;
 }
+.skill-control {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  margin-top: 6px;
+}
+.skill-control output {
+  color: #effff7;
+  font-size: 14px;
+  font-weight: 900;
+}
+.skill-control input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 44px; /* Large touch target. */
+  margin: 0;
+  accent-color: #83dfc4;
+  cursor: pointer;
+}
 .bot-counter {
   display: flex;
   justify-content: space-between;

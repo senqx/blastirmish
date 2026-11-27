@@ -2,225 +2,276 @@
 #include "geometry.hpp"
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
 #include <limits>
-#include <locale>
-#include <set>
-#include <sstream>
-#include <tuple>
+#include <vector>
 namespace skirmish {
-// Bot perception, danger estimation and rule/neural bot control.
-double Arena::danger(int x, int y, int observer) const {
-  if (tile(x, y) == Void || tile(x, y) == Hazard ||
-      (observed(observer, x, y) && fire.count(cell(x, y))))
-    return 10;
-  double value = 0;
-  if (floodFront(x, y))
-    value = std::max(value, 3 / std::max(.15, nextFloodAt - time));
-  for (const auto &trap : spikes)
-    if (trap.cell == cell(x, y) && spikeState(trap) != SpikeState::Down)
-      value = std::max(value, spikeState(trap) == SpikeState::Raised ? 10. : 3.);
-  for (std::size_t i = consumed; i < hazardCells.size(); ++i) {
-    const auto &h = hazardCells[i];
-    if (h.at - warningDuration() > time)
-      break;
-    if (h.cell == cell(x, y))
-      value = std::max(value, 3 / std::max(.15, h.at - time));
+// Bot control: a rule-based planner finds every route that is safe from the
+// threats the bot can perceive; a learned BotBrain scores the destinations and
+// the option of bombing now. Skill only changes perception and execution.
+namespace {
+constexpr int Cells = Width * Height;
+constexpr double Never = std::numeric_limits<double>::infinity();
+
+// When a tile is lethal, in seconds from now. Spike tiles repeat, so a route
+// may cross them between cycles but a bot never stops on one.
+struct Window {
+  double from = Never, until = -Never;
+  bool recurring = false;
+  void add(double start, double end) {
+    from = std::min(from, start);
+    until = std::max(until, end);
   }
-  for (auto b : bombs) {
-    if (b.owner != observer && !observed(observer, b.x, b.y))
-      continue;
-    auto cells = blastCells(b);
-    if (std::find(cells.begin(), cells.end(), cell(x, y)) != cells.end())
-      value = std::max(value, 3 / std::max(.15, b.at - time));
-  }
-  return value;
+};
+using Danger = std::array<Window, Cells>;
+
+struct Skill {
+  double think;       // seconds between fresh decisions
+  double noise;       // spread added to destination scores
+  double misjudge;    // chance per decision to overlook chain reactions
+  double reckless;    // chance to bomb without checking for an escape
+  double enemyWeight; // attention paid to opponents
+  double cooldown;    // minimum seconds between own bombs
+  double reaction;    // age before an opponent's new bomb is noticed
+  double margin;      // timing safety around predicted blasts
+};
+// Below 100% a bot makes a beginner's mistakes, more often the lower it goes.
+Skill skillFor(int percent) {
+  const double s = std::clamp(percent, 0, MaxBotSkill) / 100., miss = 1 - s;
+  if (s <= 1)
+    return {.12 + .38 * miss, 1.5 * miss, .5 * std::pow(miss, 1.5), .15 * miss * miss,
+            .3 + .7 * s,      1.6 * miss, .2 + 1.0 * miss,          .2};
+  const double hardcore = (s - 1) / .1; // 100% -> 0, 110% -> 1
+  return {.12 - .06 * hardcore, 0, 0, 0, 1, 0, .2 * (1 - hardcore), .2 - .05 * hardcore};
 }
-BotPolicy::Observation Arena::botObservation(int id, int x, int y, int distance) const {
-  const auto &p = players[id];
-  BotPolicy::Observation f{};
-  f[0] = distance / 20.f;
-  f[1] = cell(x, y) == p.botPreviousCell;
-  for (const auto &pickup : pickups)
-    if (observed(id, pickup.x, pickup.y) && pickup.x == x && pickup.y == y)
-      f[2] = pickup.kind == Speed   ? p.speed < 10
-             : pickup.kind == Range ? p.range < 6
-                                    : p.capacity < 3;
-  int crates = 0, hits = 0, neighbours = 0;
-  for (int d = 0; d < 4; ++d) {
-    neighbours += tile(x + dx[d], y + dy[d]) == Floor;
-    for (int step = 1; step <= p.range; ++step) {
-      const int tx = x + dx[d] * step, ty = y + dy[d] * step;
-      if (tile(tx, ty) == Solid)
+
+struct Search {
+  std::array<int, Cells> first, depth; // first step direction; -1 origin, -2 unreached
+  std::vector<int> reached;            // breadth-first order, origin first
+};
+
+class Planner {
+public:
+  Planner(const Arena &arena, int id, const Skill &skill, bool chains)
+      : a(arena), id(id), skill(skill), chains(chains) {
+    blocked.fill(false);
+    for (const auto &b : a.bombs)
+      if (b.owner == id || a.observed(id, b.x, b.y))
+        blocked[cell(b.x, b.y)] = true;
+    for (const auto &q : a.players)
+      if (q.alive && q.id != id && a.teams[q.id] != a.teams[id] && a.observed(id, q.x, q.y))
+        enemies.push_back(q.id);
+  }
+  const Arena &a;
+  const int id;
+  const Skill skill;
+  const bool chains;
+  std::array<bool, Cells> blocked;
+  std::vector<int> enemies;
+
+  bool perceives(const Bomb &b) const {
+    return b.owner == id ||
+           (a.observed(id, b.x, b.y) && a.time - (b.at - Fuse) >= skill.reaction - 1e-9);
+  }
+  Danger danger(const Bomb *extra = nullptr) const {
+    Danger d{};
+    std::vector<Bomb> known;
+    for (const auto &b : a.bombs)
+      if (perceives(b))
+        known.push_back(b);
+    if (extra)
+      known.push_back(*extra);
+    std::vector<std::vector<int>> blasts;
+    std::vector<double> at;
+    for (const auto &b : known) {
+      blasts.push_back(a.blastCells(b));
+      at.push_back(a.fire.count(cell(b.x, b.y)) ? a.time : b.at);
+    }
+    // A blast reaching another bomb detonates it early; relax until stable.
+    for (bool changed = chains; changed;) {
+      changed = false;
+      for (std::size_t i = 0; i < known.size(); ++i)
+        for (std::size_t j = 0; j < known.size(); ++j)
+          if (at[i] < at[j] &&
+              std::count(blasts[i].begin(), blasts[i].end(), cell(known[j].x, known[j].y))) {
+            at[j] = at[i];
+            changed = true;
+          }
+    }
+    for (std::size_t i = 0; i < known.size(); ++i)
+      for (int c : blasts[i]) // A fourth crack turns ice into a hole for good.
+        d[c].add(at[i] - a.time, a.theme == Theme::Ice && a.iceHits[c] >= 3
+                                     ? Never
+                                     : at[i] - a.time + FireDuration);
+    for (const auto &[c, end] : a.fire)
+      if (a.observed(id, c % Width, c / Width))
+        d[c].add(0, end - a.time);
+    // Only announced hazards: bots never peek at the hidden collapse order.
+    for (std::size_t i = a.consumed; i < a.hazardCells.size(); ++i) {
+      const auto &h = a.hazardCells[i];
+      if (h.at - a.warningDuration() > a.time)
         break;
-      if (tile(tx, ty) == Fragile) {
-        ++crates;
-        break;
+      d[h.cell].add(h.at - a.time, Never);
+    }
+    for (int c = 0; c < Cells; ++c)
+      if (a.floodFront(c % Width, c / Width))
+        d[c].add(a.nextFloodAt - a.time, Never);
+    for (const auto &trap : a.spikes) {
+      const auto window = a.spikeWindow(trap);
+      d[trap.cell].add(std::max(0., window[0]), window[1]);
+      d[trap.cell].recurring = true;
+    }
+    return d;
+  }
+  bool passable(int from, int to) const {
+    const int x = to % Width, y = to / Width;
+    if (blocked[to])
+      return false;
+    if (a.tile(x, y) == Floor)
+      return true;
+    // A closed one-way door opens for whoever waits on its trigger tile.
+    return std::any_of(a.doors.begin(), a.doors.end(), [&](const Door &door) {
+      return door.cell == to && door.trigger == from && a.tile(x, y) == Solid;
+    });
+  }
+  // Arrival at a tile after `steps` moves; the body overlaps it one step
+  // before and after the centre.
+  bool crossable(const Window &w, int steps, double speed) const {
+    return w.from - skill.margin >= (steps + 1) / speed ||
+           w.until + skill.margin <= (steps - 1) / speed;
+  }
+  // Belts carry a waiting player away, so bots only cross them.
+  bool restable(int c, const Window &w, int steps, double speed) const {
+    return !w.recurring && !a.conveyors[c] &&
+           (w.from == Never || w.until + skill.margin <= (steps - 1) / speed);
+  }
+  // Where each final hazard ends, as any player learns from the map: the
+  // centre for edge-first collapses, the rim for the black hole and the
+  // temple flood, the downwind edge for the avalanche.
+  int refugeDistance(int x, int y) const {
+    const int centre = std::abs(x - Width / 2) + std::abs(y - Height / 2);
+    switch (a.theme) {
+    case Theme::Lab:
+    case Theme::Jungle:
+      return Width / 2 + Height / 2 - centre;
+    case Theme::Ice:
+      return dx[a.windDirection] > 0   ? Width - 1 - x
+             : dx[a.windDirection] < 0 ? x
+             : dy[a.windDirection] > 0 ? Height - 1 - y
+                                       : y;
+    default:
+      return centre;
+    }
+  }
+  Search search(const Danger &d, int origin, double speed) const {
+    Search s;
+    s.first.fill(-2);
+    s.depth.fill(0);
+    s.first[origin] = -1;
+    s.reached.push_back(origin);
+    for (std::size_t i = 0; i < s.reached.size(); ++i) {
+      const int c = s.reached[i], x = c % Width, y = c / Width;
+      for (int dir = 0; dir < 4; ++dir) {
+        const int nx = x + dx[dir], ny = y + dy[dir];
+        if (nx < 0 || ny < 0 || nx >= Width || ny >= Height)
+          continue;
+        const int n = cell(nx, ny);
+        if (s.first[n] != -2 || !passable(c, n) || !crossable(d[n], s.depth[c] + 1, speed))
+          continue;
+        s.first[n] = c == origin ? dir : s.first[c];
+        s.depth[n] = s.depth[c] + 1;
+        s.reached.push_back(n);
       }
-      for (const auto &q : players)
-        hits += q.alive && q.id != id && observed(id, q.x, q.y) && teams[q.id] != teams[id] &&
-                tileCoordinate(q.x) == tx && tileCoordinate(q.y) == ty;
     }
+    return s;
   }
-  f[3] = crates / 4.f;
-  f[4] = hits / 3.f;
-  f[6] = neighbours / 4.f;
-  int opponentDistance = Width + Height, alive = 0;
-  for (const auto &q : players)
-    if (q.alive && q.id != id && observed(id, q.x, q.y)) {
-      ++alive;
-      opponentDistance = std::min(opponentDistance, std::abs(tileCoordinate(q.x) - x) +
-                                                        std::abs(tileCoordinate(q.y) - y));
+  bool trapped(const Danger &d, const Player &q) const {
+    const auto s = search(d, cell(tileCoordinate(q.x), tileCoordinate(q.y)), q.speed);
+    return std::none_of(s.reached.begin(), s.reached.end(),
+                        [&](int c) { return restable(c, d[c], s.depth[c], q.speed); });
+  }
+  struct Targets {
+    int crates = 0, enemies = 0;
+  };
+  Targets targets(int x, int y, int range) const {
+    Targets t;
+    for (int dir = 0; dir < 4; ++dir)
+      for (int step = dir ? 1 : 0; step <= range; ++step) {
+        const int tx = x + dx[dir] * step, ty = y + dy[dir] * step;
+        const Tile tile = a.tile(tx, ty);
+        if (tile == Solid)
+          break;
+        if (tile == Fragile) {
+          ++t.crates;
+          break;
+        }
+        for (int e : enemies)
+          t.enemies += tileCoordinate(a.players[e].x) == tx && tileCoordinate(a.players[e].y) == ty;
+      }
+    return t;
+  }
+  // Opponents who could escape now but would have no safe tile after a bomb.
+  int traps(const Bomb &bomb, const std::vector<bool> &alreadyTrapped) const {
+    const auto d = danger(&bomb);
+    int count = 0;
+    for (std::size_t i = 0; i < enemies.size(); ++i) {
+      const auto &q = a.players[enemies[i]];
+      const int qx = tileCoordinate(q.x), qy = tileCoordinate(q.y);
+      if (!alreadyTrapped[i] && std::abs(qx - bomb.x) + std::abs(qy - bomb.y) <= bomb.range + 3 &&
+          trapped(d, q))
+        ++count;
     }
-  f[5] = opponentDistance / float(Width + Height);
-  f[7] = p.range / 6.f;
-  f[8] = p.speed / 10.f;
-  f[9] = p.capacity / 3.f;
-  int active = 0;
-  for (const auto &b : bombs)
-    active += b.owner == id;
-  f[10] = (p.capacity - active) / 3.f;
-  f[11] = time / RoundLimit;
-  // Only announced collapse warnings are observations. No hidden future order.
-  if (floodFront(x, y))
-    f[12] = std::clamp(float(1 - (nextFloodAt - time) / warningDuration()), 0.f, 1.f);
-  for (std::size_t i = consumed; i < hazardCells.size(); ++i) {
-    const auto &h = hazardCells[i];
-    if (h.at - warningDuration() > time)
-      break;
-    if (h.cell == cell(x, y))
-      f[12] = std::clamp(float(1 - (h.at - time) / warningDuration()), 0.f, 1.f);
+    return count;
   }
-  f[13] = observed(id, x, y) && fire.count(cell(x, y)) != 0;
-  const int px = tileCoordinate(p.x), py = tileCoordinate(p.y);
-  int originNeighbours = 0;
-  for (int d = 0; d < 4; ++d)
-    originNeighbours += tile(px + dx[d], py + dy[d]) == Floor;
-  f[14] = originNeighbours / 4.f;
-  f[15] = (std::abs(x - Width / 2) + std::abs(y - Height / 2)) / float(Width + Height);
-  f[16] = alive / 3.f;
-  f[17] = x == px && y == py;
-  f[18] = active / 3.f;
-  f[19] = (x - px) / float(Width);
-  f[20] = (y - py) / float(Height);
-  int pickupDistance = Width + Height;
-  for (const auto &pickup : pickups)
-    if (observed(id, pickup.x, pickup.y))
-      pickupDistance = std::min(pickupDistance, std::abs(pickup.x - x) + std::abs(pickup.y - y));
-  f[21] = pickupDistance / float(Width + Height);
-  int remainingCrates = 0;
-  for (const auto &row : grid)
-    for (Tile t : row)
-      remainingCrates += t == Fragile;
-  f[22] = remainingCrates / float(Width * Height);
-  f[23] = danger(x, y, id) > 0;
-  return f;
+  int room(int origin) const {
+    std::array<int, Cells> depth;
+    depth.fill(-1);
+    depth[origin] = 0;
+    std::vector<int> queue{origin};
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+      const int c = queue[i];
+      if (depth[c] == 3)
+        continue;
+      for (int dir = 0; dir < 4; ++dir) {
+        const int nx = c % Width + dx[dir], ny = c / Width + dy[dir], n = cell(nx, ny);
+        if (nx >= 0 && ny >= 0 && nx < Width && ny < Height && depth[n] < 0 &&
+            a.tile(nx, ny) == Floor && !blocked[n]) {
+          depth[n] = depth[c] + 1;
+          queue.push_back(n);
+        }
+      }
+    }
+    return int(queue.size()) - 1;
+  }
+};
+
+bool useful(const Player &p, Power kind) {
+  return kind == Speed ? p.speed < 10 : kind == Range ? p.range < 6 : p.capacity < 3;
 }
-std::array<float, BotTopology::Inputs> Arena::botContext(int id) const {
-  std::array<float, BotTopology::Inputs> f{};
-  for (int y = 0; y < Height; ++y)
-    for (int x = 0; x < Width; ++x) {
-      int at = 24 + cell(x, y) * 9;
-      f[at] = float(tile(x, y) == Hazard ? Void : tile(x, y)) / 3;
-      auto fireAt = fire.find(cell(x, y));
-      f[at + 5] = observed(id, x, y) && fireAt != fire.end();
-      if (observed(id, x, y) && fireAt != fire.end())
-        f[at + 6] = std::clamp(float((fireAt->second - time) / FireDuration), 0.f, 1.f);
-    }
-  for (const auto &b : bombs) {
-    if (b.owner != id && !observed(id, b.x, b.y))
-      continue;
-    int at = 24 + cell(b.x, b.y) * 9;
-    f[at + 1] = 1;
-    f[at + 2] = std::clamp(float((b.at - time) / Fuse), 0.f, 1.f);
-    f[at + 3] = b.range / 6.f;
-    f[at + 4] = (b.owner + 1) / 4.f;
-  }
-  for (const auto &pickup : pickups)
-    if (observed(id, pickup.x, pickup.y))
-      f[24 + cell(pickup.x, pickup.y) * 9 + 8] = (int(pickup.kind) + 1) / 3.f;
-  for (std::size_t i = consumed; i < hazardCells.size(); ++i) {
-    const auto &h = hazardCells[i];
-    if (h.at - warningDuration() > time)
-      break;
-    f[24 + h.cell * 9 + 7] = std::clamp(float(1 - (h.at - time) / warningDuration()), 0.f, 1.f);
-  }
-  for (int i = 0; i < 4; ++i) {
-    const auto &p = players[(id + i) % 4];
-    if (i != 0 && !observed(id, p.x, p.y))
-      continue;
-    int at = 24 + Width * Height * 9 + i * 7;
-    f[at] = p.alive;
-    f[at + 1] = p.x / Width;
-    f[at + 2] = p.y / Height;
-    f[at + 3] = p.range / 6.f;
-    f[at + 4] = p.speed / 10.f;
-    f[at + 5] = p.capacity / 3.f;
-    f[at + 6] = i == 0;
-  }
-  const auto &self = players[id];
-  const int px = tileCoordinate(self.x), py = tileCoordinate(self.y);
-  const int actionDx[4] = {0, 0, -1, 1}, actionDy[4] = {-1, 1, 0, 0};
-  for (int d = 0; d < 4; ++d) {
-    const int x = px + actionDx[d], y = py + actionDy[d], at = BotTopology::LegacyInputs + d * 8;
-    const auto local = botObservation(id, x, y, 1);
-    f[at] = tile(x, y) == Floor;
-    f[at + 1] = observed(id, x, y) && fire.count(cell(x, y)) != 0;
-    f[at + 2] = local[12];
-    for (const auto &b : bombs)
-      if ((b.owner == id || observed(id, b.x, b.y)) && b.x == x && b.y == y)
-        f[at + 3] = 1;
-    f[at + 4] = local[3];
-    f[at + 5] = local[4];
-    f[at + 6] = local[2];
-    f[at + 7] = cell(x, y) == self.botPreviousCell;
-  }
-  return f;
+template <std::size_t N> float dot(const std::array<float, N> &w, const std::array<float, N> &f) {
+  float sum = 0;
+  for (std::size_t i = 0; i < N; ++i)
+    sum += w[i] * f[i];
+  return sum;
 }
+} // namespace
+
+void Arena::setBotSkill(int percent) {
+  botSkill.fill(std::clamp(percent, 0, MaxBotSkill));
+}
+
 void Arena::bots() {
   for (int id = 0; id < 4; ++id) {
     auto &p = players[id];
     if (!p.alive || !botControlled[id])
       continue;
-    const int level = botLevels[id] >= 0 && botLevels[id] <= 2 ? botLevels[id] : int(difficulty);
-    const double decisionInterval = level == 0 ? .25 : level == 1 ? .15 : .08;
-    const double attackChance = level == 0 ? .12 : level == 1 ? .28 : .55;
-    const double safetyMargin = level == 2 ? .25 : .4;
-
-    if (botPolicies[id] && botPolicies[id]->topology && botPolicies[id]->topology->directControls) {
-      // The network uses the same movement and placement API as a human.
-      // No route search, bomb target gate, or escape validation intervenes.
-      if (time < p.nextThink)
-        continue;
-      p.nextThink = time + decisionInterval;
-      p.botTargetX = p.botTargetY = -1;
-      const int px = tileCoordinate(p.x), py = tileCoordinate(p.y);
-      const auto context = botContext(id);
-      const auto action =
-          botPolicies[id]->topology->evaluate(botObservation(id, px, py, 0), context.data());
-      std::array<bool, 5> pressed{};
-      for (int button = 0; button < 5; ++button) {
-        const double probability =
-            1 / (1 + std::exp(-std::clamp(double(action[button]), -80., 80.)));
-        pressed[button] = random() < probability;
-      }
-      const int inputX = int(pressed[3]) - int(pressed[2]);
-      const int inputY = int(pressed[1]) - int(pressed[0]);
-      move(id, inputX, inputY);
-      const int occupied = cell(px, py);
-      if (occupied != p.botGoal) {
-        p.botPreviousCell = p.botGoal;
-        p.botGoal = occupied;
-      }
-      if (pressed[4])
-        place(id);
+    if (p.frozen) { // Break out of the ice; nothing else is possible meanwhile.
+      move(id, p.travelX ? p.travelX : 1, p.travelX ? 0 : p.travelY);
       continue;
     }
-    // Finish each step at its center before choosing the next corridor.
+    // Finish each step at a tile centre before choosing the next one.
     if (p.botTargetX >= 0) {
-      // A step can become unsafe after another bomb or a floor collapse.
-      // Retreat along the same lane when the previous center is still safe.
-      if ((tile(p.botTargetX, p.botTargetY) == Void ||
+      const Tile ahead = tile(p.botTargetX, p.botTargetY);
+      if ((ahead == Void || ahead == Hazard ||
            (observed(id, p.botTargetX, p.botTargetY) &&
             fire.count(cell(p.botTargetX, p.botTargetY)))) &&
           p.botPreviousCell >= 0) {
@@ -235,182 +286,178 @@ void Arena::bots() {
       if (std::hypot(mx, my) > .001) {
         move(id, std::clamp(mx / (p.speed * SimulationStep), -1., 1.),
              std::clamp(my / (p.speed * SimulationStep), -1., 1.));
-        if (!canOccupy(id, p.x + p.inputX * p.speed * SimulationStep,
-                       p.y + p.inputY * p.speed * SimulationStep))
-          p.botTargetX = -1;
-        else
+        if (canOccupy(id, p.x + p.inputX * p.speed * SimulationStep,
+                      p.y + p.inputY * p.speed * SimulationStep))
           continue;
       }
       p.botTargetX = -1;
     }
     move(id, 0, 0);
-    if (time < p.nextThink && danger(tileCoordinate(p.x), tileCoordinate(p.y), id) == 0)
-      continue;
-    std::array<float, BotTopology::Inputs> context{};
-    if (botPolicies[id] && botPolicies[id]->topology)
-      context = botContext(id);
-    p.nextThink = time + decisionInterval;
+
+    const Skill skill = skillFor(botSkill[id]);
     const int px = tileCoordinate(p.x), py = tileCoordinate(p.y), origin = cell(px, py);
-    // Search beyond the first dangerous tile: escaping often requires crossing
-    // several tiles in the same blast line before turning behind a wall.
-    auto route = [&](bool escape) {
-      // Build one threat map per search, including early chain detonations.
-      // Search nodes then do O(1) lookups rather than tracing every bomb again.
-      std::array<double, Width * Height> earliest;
-      earliest.fill(std::numeric_limits<double>::infinity());
-      for (std::size_t i = consumed; i < hazardCells.size(); ++i) {
-        const auto &h = hazardCells[i];
-        if (h.at - warningDuration() > time)
-          break;
-        earliest[h.cell] = h.at - time;
+    const Planner plan(*this, id, skill, skill.misjudge == 0 || random() >= skill.misjudge);
+    Danger threat = plan.danger();
+    Search routes = plan.search(threat, origin, p.speed);
+    const bool goalStillSafe =
+        p.botGoal >= 0 && routes.first[p.botGoal] != -2 &&
+        plan.restable(p.botGoal, threat[p.botGoal], routes.depth[p.botGoal], p.speed);
+    // Between decisions keep heading for the chosen goal while it stays safe.
+    if (time < p.nextThink && goalStillSafe) {
+      const int dir = routes.first[p.botGoal];
+      if (dir >= 0) {
+        p.botPreviousCell = origin;
+        move(id, dx[dir], dy[dir]);
       }
-      std::vector<std::vector<int>> blasts;
-      std::vector<double> detonations;
-      blasts.reserve(bombs.size());
-      detonations.reserve(bombs.size());
-      for (const auto &bomb : bombs) {
-        blasts.push_back(bomb.owner == id || observed(id, bomb.x, bomb.y) ? blastCells(bomb)
-                                                                          : std::vector<int>{});
-        detonations.push_back(fire.count(cell(bomb.x, bomb.y)) ? time : bomb.at);
-      }
-      for (std::size_t pass = 0; pass < bombs.size(); ++pass) {
-        bool changed = false;
-        for (std::size_t i = 0; i < bombs.size(); ++i)
-          for (std::size_t j = 0; j < bombs.size(); ++j)
-            if (detonations[i] < detonations[j] &&
-                std::find(blasts[i].begin(), blasts[i].end(), cell(bombs[j].x, bombs[j].y)) !=
-                    blasts[i].end()) {
-              detonations[j] = detonations[i];
-              changed = true;
-            }
-        if (!changed)
-          break;
-      }
-      for (std::size_t i = 0; i < blasts.size(); ++i)
-        for (int c : blasts[i])
-          earliest[c] = std::min(earliest[c], detonations[i] - time);
-      std::array<int, Width * Height> first, depth;
-      first.fill(-2);
-      depth.fill(0);
-      first[origin] = -1;
-      std::array<int, Width * Height> queue{};
-      int best = -1, bestDestination = -1;
-      double bestScore = -std::numeric_limits<double>::infinity();
-      // Chain reactions can threaten the origin before its local bomb fuse.
-      escape = escape || std::isfinite(earliest[origin]);
-      int tail = 1;
-      queue[0] = origin;
-      for (int i = 0; i < tail; ++i) {
-        int c = queue[i], x = c % Width, y = c / Width;
-        if (c != origin && earliest[c] > Fuse + FireDuration + safetyMargin && escape)
-          return first[c];
-        if ((c != origin || botPolicies[id]) && !escape && std::isinf(earliest[c])) {
-          double score = .3 * random() - depth[c] * .8;
-          // Avoid immediately undoing a move when another useful route exists.
-          const int firstCell = first[c] >= 0 ? cell(px + dx[first[c]], py + dy[first[c]]) : origin;
-          if (firstCell == p.botPreviousCell)
-            score -= 2;
-          for (const auto &pickup : pickups)
-            if (observed(id, pickup.x, pickup.y) && cell(pickup.x, pickup.y) == c) {
-              const bool useful = pickup.kind == Speed   ? p.speed < 10
-                                  : pickup.kind == Range ? p.range < 6
-                                                         : p.capacity < 3;
-              if (useful)
-                score += level == 0 ? 6 : 10;
-            }
-          // Prefer useful firing positions rather than random safe neighbours.
-          for (int d = 0; d < 4; ++d)
-            for (int step = 1; step <= p.range; ++step) {
-              const int tx = x + dx[d] * step, ty = y + dy[d] * step;
-              if (tile(tx, ty) == Solid)
-                break;
-              if (tile(tx, ty) == Fragile) {
-                score += 2;
-                break;
-              }
-              for (const auto &opponent : players)
-                if (opponent.alive && opponent.id != id && observed(id, opponent.x, opponent.y) &&
-                    teams[opponent.id] != teams[id] && tileCoordinate(opponent.x) == tx &&
-                    tileCoordinate(opponent.y) == ty)
-                  score += level == 0 ? 4 : level == 1 ? 8 : 12;
-            }
-          if (botPolicies[id]) {
-            score = 12 * botPolicies[id]->evaluate(botObservation(id, x, y, depth[c]),
-                                                   context.data())[0];
-            score += .03 * random();
-            if (firstCell == p.botPreviousCell && c != origin)
-              score -= 1.5;
-            if (c == p.botGoal && time < p.botGoalUntil)
-              score += .6;
-            if (c == origin)
-              score -= .4;
-          }
-          if (score > bestScore) {
-            bestScore = score;
-            best = first[c];
-            bestDestination = c;
-          }
-        }
-        int offset = int(random() * 4);
-        for (int j = 0; j < 4; ++j) {
-          int d = (j + offset) % 4, nx = x + dx[d], ny = y + dy[d], n = cell(nx, ny);
-          if (tile(nx, ny) != Floor || first[n] != -2 || (observed(id, nx, ny) && fire.count(n)))
-            continue;
-          bool blocked = false;
-          for (const auto &b : bombs)
-            if ((b.owner == id || observed(id, b.x, b.y)) && b.x == nx && b.y == ny)
-              blocked = true;
-          if (blocked)
-            continue;
-          const double arrival =
-              (depth[c] + 1) * std::max(1. / p.speed, decisionInterval) + 1. / p.speed;
-          blocked = earliest[n] <= arrival + safetyMargin;
-          if (blocked)
-            continue;
-          first[n] = c == origin ? d : first[c];
-          depth[n] = depth[c] + 1;
-          queue[tail++] = n;
-        }
-      }
-      if (!escape && botPolicies[id] && bestDestination >= 0 && p.botGoal != bestDestination) {
-        p.botGoal = bestDestination;
-        p.botGoalUntil = time + .8;
-      }
-      return escape ? -1 : best;
+      p.botTargetX = px + (dir >= 0 ? dx[dir] : 0);
+      p.botTargetY = py + (dir >= 0 ? dy[dir] : 0);
+      continue;
+    }
+    p.nextThink = time + skill.think * (.8 + .4 * random());
+    const BotBrain &brain = *brains[id];
+    const double phase = time / RoundLimit;
+
+    std::vector<bool> alreadyTrapped;
+    for (int e : plan.enemies)
+      alreadyTrapped.push_back(plan.trapped(threat, players[e]));
+    std::vector<int> hazards; // announced final-hazard tiles
+    for (int c = 0; c < Cells; ++c)
+      if (std::isinf(threat[c].until) && threat[c].from < Never)
+        hazards.push_back(c);
+    int cratesLeft = 0;
+    for (const auto &row : grid)
+      cratesLeft += int(std::count(row.begin(), row.end(), Fragile));
+    int activeBombs = 0;
+    for (const auto &b : bombs)
+      activeBombs += b.owner == id;
+    const auto nearestEnemy = [&](int x, int y) {
+      int best = 20;
+      for (int e : plan.enemies)
+        best = std::min(best, std::abs(tileCoordinate(players[e].x) - x) +
+                                  std::abs(tileCoordinate(players[e].y) - y));
+      return best;
     };
-    bool threatened = danger(px, py, id) > 0;
-    int chosen = route(threatened);
-    bool target = false;
-    for (int c : blastCells({0, id, px, py, p.range, 0})) {
-      if (tile(c % Width, c / Width) == Fragile)
-        target = true;
-      for (const auto &q : players)
-        if (q.alive && q.id != id && observed(id, q.x, q.y) && teams[q.id] != teams[id] &&
-            cell(tileCoordinate(q.x), tileCoordinate(q.y)) == c)
-          target = true;
-    }
-    double plantingChance = attackChance;
-    if (botPolicies[id]) {
-      const float logit =
-          botPolicies[id]->evaluate(botObservation(id, px, py, 0), context.data())[1];
-      plantingChance = 1 / (1 + std::exp(-std::clamp(double(logit), -8., 8.)));
-    }
-    if (!threatened && target && time >= p.nextBombAt && random() < plantingChance) {
-      // Temporarily include our proposed bomb in route planning. Never arm it
-      // unless there is a reachable refuge outside every predicted blast.
-      bombs.push_back({-1, id, px, py, p.range, time + Fuse});
-      int escape = route(true);
-      bombs.pop_back();
-      if (escape >= 0 && place(id)) {
-        chosen = escape;
-        p.nextBombAt = time + (level == 0 ? 1.2 : level == 1 ? .7 : .35);
+    const auto restCount = [&](const Danger &d, const Search &s, double &soonest) {
+      int count = 0;
+      soonest = Never;
+      for (int c : s.reached)
+        if (plan.restable(c, d[c], s.depth[c], p.speed)) {
+          ++count;
+          soonest = std::min(soonest, s.depth[c] / p.speed);
+        }
+      return count;
+    };
+
+    // Bomb now? Only with a target and a verified escape route.
+    if (threat[origin].from == Never && time >= p.nextBombAt && activeBombs < p.capacity &&
+        tile(px, py) == Floor &&
+        std::none_of(
+            bombs.begin(), bombs.end(), [&](const Bomb &b) { return b.x == px && b.y == py; })) {
+      const Bomb proposal{-1, id, px, py, p.range, time + Fuse};
+      const auto hit = plan.targets(px, py, p.range);
+      const int trapped = hit.enemies || nearestEnemy(px, py) <= p.range + 3
+                              ? plan.traps(proposal, alreadyTrapped)
+                              : 0;
+      if (hit.crates || hit.enemies || trapped) {
+        const Danger after = plan.danger(&proposal);
+        Search escape = plan.search(after, origin, p.speed);
+        double soonest;
+        const int escapes = restCount(after, escape, soonest);
+        if (escapes || random() < skill.reckless) {
+          int chained = 0;
+          for (int c : blastCells(proposal))
+            for (const auto &b : bombs)
+              chained += cell(b.x, b.y) == c && plan.perceives(b);
+          std::array<float, BombFeatures> f{};
+          f[BombBias] = 1;
+          f[BombCrates] = hit.crates / 4.f;
+          f[BombEnemies] = float(skill.enemyWeight * hit.enemies / 3);
+          f[BombTraps] = float(skill.enemyWeight * trapped / 3);
+          f[BombSlack] = float(std::max(0., Fuse - soonest) / Fuse);
+          f[BombActive] = float(activeBombs) / p.capacity;
+          f[BombPhase] = float(phase);
+          f[BombEnemyNear] = nearestEnemy(px, py) / 10.f;
+          f[BombEscapes] = std::min(escapes, 20) / 20.f;
+          f[BombChains] = chained / 2.f;
+          f[BombCratesLeft] = std::min(cratesLeft, 40) / 40.f;
+          if (dot(brain.bomb, f) > 0 && place(id)) {
+            p.nextBombAt = time + skill.cooldown;
+            threat = after;
+            routes = std::move(escape);
+          }
+        }
       }
     }
-    if (chosen >= 0) {
+
+    // Choose a destination among tiles that are safe to wait on.
+    int best = -1;
+    double bestScore = -Never;
+    const int trapReach = botSkill[id] > 100 ? 8 : 5;
+    for (int c : routes.reached) {
+      const int x = c % Width, y = c / Width, steps = routes.depth[c];
+      if (!plan.restable(c, threat[c], steps, p.speed))
+        continue;
+      const auto hit = plan.targets(x, y, p.range);
+      int trapped = 0;
+      if (hit.enemies && steps <= trapReach)
+        trapped =
+            plan.traps({-1, id, x, y, p.range, time + steps / p.speed + Fuse}, alreadyTrapped);
+      int open = 0;
+      for (int dir = 0; dir < 4; ++dir)
+        open += tile(x + dx[dir], y + dy[dir]) == Floor;
+      int hazardNear = 0, hazardFar = 10;
+      for (int h : hazards) {
+        const int distance = std::abs(h % Width - x) + std::abs(h / Width - y);
+        hazardNear += distance <= 2;
+        hazardFar = std::min(hazardFar, distance);
+      }
+      std::array<float, MoveFeatures> f{};
+      f[MoveBias] = 1;
+      f[MoveDistance] = steps / 10.f;
+      f[MoveCrates] = hit.crates / 4.f;
+      f[MoveEnemiesInLine] = float(skill.enemyWeight * hit.enemies / 3);
+      f[MoveTraps] = float(skill.enemyWeight * trapped / 3);
+      for (const auto &pickup : pickups)
+        f[MovePowerUp] +=
+            cell(pickup.x, pickup.y) == c && observed(id, x, y) && useful(p, pickup.kind);
+      f[MoveOpenness] = open / 4.f;
+      f[MoveRoom] = std::min(plan.room(c), 12) / 12.f;
+      f[MoveEnemyDistance] = float(skill.enemyWeight * nearestEnemy(x, y) / 10);
+      f[MoveLateRefuge] = float(phase * plan.refugeDistance(x, y) / 10.);
+      f[MoveHazardNear] = std::min(hazardNear, 8) / 8.f;
+      f[MoveHazardFar] = hazardFar / 10.f;
+      f[MoveCommitment] = c == p.botGoal;
+      f[MoveBacktrack] = c != origin && cell(px + dx[routes.first[c]], py + dy[routes.first[c]]) ==
+                                            p.botPreviousCell;
+      double score = dot(brain.move, f);
+      if (skill.noise > 0) // Box-Muller normal noise
+        score += skill.noise * std::sqrt(-2 * std::log(1 - random())) *
+                 std::cos(6.283185307179586 * random());
+      if (c == origin && theme == Theme::Ice && p.stillFor > 2.5)
+        score -= 100; // Keep moving before the cold freezes you.
+      if (score > bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    if (best < 0) // Nowhere is safe: stay ahead of the danger as long as possible.
+      for (int c : routes.reached) {
+        const double score = threat[c].from - routes.depth[c] / p.speed;
+        if (score > bestScore) {
+          bestScore = score;
+          best = c;
+        }
+      }
+    p.botGoal = best;
+    if (best >= 0 && best != origin) {
+      const int dir = routes.first[best];
       p.botPreviousCell = origin;
-      p.botTargetX = px + dx[chosen];
-      p.botTargetY = py + dy[chosen];
-      move(id, dx[chosen], dy[chosen]);
+      p.botTargetX = px + dx[dir];
+      p.botTargetY = py + dy[dir];
+      move(id, dx[dir], dy[dir]);
+    } else { // Hold the tile centre: a target also stops coasting on ice.
+      p.botTargetX = px;
+      p.botTargetY = py;
     }
   }
 }

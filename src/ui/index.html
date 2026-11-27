@@ -481,13 +481,11 @@
                 ><button id="botPlus" aria-label="Add one bot">+</button>
               </div>
             </div>
-            <div id="difficultyControls">
-              <div class="config-label">BOT DIFFICULTY</div>
-              <div class="choice-buttons" role="group" aria-label="Bot difficulty">
-                <button data-difficulty="0">Easy</button><button data-difficulty="1">Medium</button
-                ><button data-difficulty="2">Hard</button>
-              </div>
-            </div>
+            <label id="skillControls" class="skill-control">
+              <span class="config-label">BOT SKILL</span>
+              <output id="skillLabel" for="botSkill"></output>
+              <input id="botSkill" type="range" min="0" max="110" step="5" value="60" />
+            </label>
             <p id="lobbyHint" role="status"></p>
             <button id="chooseMap" class="primary">Choose arena</button>
           </div>

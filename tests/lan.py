@@ -33,8 +33,8 @@ try:
         g,
         400,
     )
-    call("start", {"theme": 2, "layout": 2, "level": 1}, g, 400)
-    reply = call("start", {"theme": 2, "layout": 2, "level": 1}, h)["room"]
+    call("start", {"theme": 2, "layout": 2, "skill": 60}, g, 400)
+    reply = call("start", {"theme": 2, "layout": 2, "skill": 60}, h)["room"]
     state = reply["state"]
     assert state["arena"] == "ice" and sum(p["active"] for p in state["players"]) == 2
     assert state["players"][0]["alive"] and not state["players"][2]["alive"]
@@ -90,7 +90,7 @@ try:
         {"kind": "bot", "team": 0},
     ]
     call("configure", {"slots": slots, "mode": "teams"}, h)
-    state = call("start", {"theme": 3, "layout": 0, "level": 1}, h)["room"]["state"]
+    state = call("start", {"theme": 3, "layout": 0, "skill": 60}, h)["room"]["state"]
     assert state["teamMode"] and state["arena"] == "lab" and state["conveyors"]
     assert [p["team"] for p in state["players"]] == [0, 1, 1, 0]
     call("leave", {}, h)

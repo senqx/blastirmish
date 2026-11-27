@@ -1,6 +1,5 @@
 #pragma once
-#include "../bots/policy.hpp"
-#include "../bots/trained.hpp"
+#include "../bots/brain.hpp"
 #include <array>
 #include <map>
 #include <random>
@@ -15,7 +14,9 @@ enum Tile { Floor, Solid, Fragile, Void, Hazard };
 enum class Layout { Big, Small, Open };
 enum class Theme { Volcano, Jungle, Ice, Lab, Classic, Desert };
 constexpr int ThemeCount = 6;
-enum class Difficulty { Easy, Normal, Hard };
+// Bot skill in percent: 100 is the trained bot with human-like reactions,
+// 110 its fastest and error-free form, 0 a slow and clumsy beginner.
+constexpr int MaxBotSkill = 110, DefaultBotSkill = 60;
 enum Power { Speed, Range, Capacity };
 struct Player {
   int id;
@@ -25,7 +26,7 @@ struct Player {
   int deathX = -1, deathY = -1;
   int blastX = -1, blastY = -1;
   int botTargetX = -1, botTargetY = -1, botPreviousCell = -1;
-  double nextBombAt = 0, botGoalUntil = 0;
+  double nextBombAt = 0;
   int botGoal = -1;
   int eliminatedBy = -1, eliminations = 0;
   int lethalBombOwner = -1, lethalBombId = -1;
@@ -91,10 +92,11 @@ public:
   std::array<int, 4> scores{};
   // Slot 0 remains human in the game; the headless evaluator can control it.
   std::array<bool, 4> botControlled{{false, true, true, true}};
-  std::array<const BotPolicy *, 4> botPolicies{};
-  std::array<int, 4> botLevels{{-1, -1, -1, -1}};
-  BotPolicy::Observation botObservation(int id, int x, int y, int distance) const;
-  std::array<float, BotTopology::Inputs> botContext(int id) const;
+  // Per-seat bot weights and skill; the trainer swaps these to compare bots.
+  std::array<const BotBrain *, 4> brains{
+      {&TrainedBrain, &TrainedBrain, &TrainedBrain, &TrainedBrain}};
+  std::array<int, 4> botSkill{{DefaultBotSkill, DefaultBotSkill, DefaultBotSkill, DefaultBotSkill}};
+  void setBotSkill(int percent);
   std::vector<Bomb> bombs;
   std::vector<Pickup> pickups;
   std::map<int, double> fire;
@@ -106,7 +108,6 @@ public:
     double at;
   };
   Layout layout = Layout::Big;
-  Difficulty difficulty = Difficulty::Normal;
   Theme theme = Theme::Volcano;
   std::array<bool, 4> participating{{true, true, true, true}};
   std::array<int, 4> teams{{0, 1, 2, 3}};
@@ -139,12 +140,9 @@ public:
   double time = 0, confirmAt = 0;
   bool ended = false;
   Result result;
-  explicit Arena(unsigned seed = 1, int map = -1, int level = 1)
-      : rng(seed), layout(static_cast<Layout>(map >= 0 && map < 3 ? map : 0)),
-        difficulty(static_cast<Difficulty>(level >= 0 && level < 3 ? level : 1)) {
-    if (TrainedBotsAccepted && TrainedBotPolicies[int(difficulty)].valid())
-      for (int id = 1; id < 4; ++id)
-        botPolicies[id] = &TrainedBotPolicies[int(difficulty)];
+  explicit Arena(unsigned seed = 1, int map = -1, int skill = DefaultBotSkill)
+      : rng(seed), layout(static_cast<Layout>(map >= 0 && map < 3 ? map : 0)) {
+    setBotSkill(skill);
     resetRound();
   }
   void resetRound();
@@ -154,7 +152,8 @@ public:
   std::vector<int> blastCells(const Bomb &) const;
   bool insideTemple(double x, double y) const;
   bool observed(int observer, double x, double y) const;
-  double danger(int x, int y, int observer = -1) const;
+  // Seconds from now until a trap's spikes are next raised and lowered again.
+  std::array<double, 2> spikeWindow(const SpikeTrap &trap) const;
   void bots();
   void tick(double dt, bool enableBots = true);
   void finish(int winner);

@@ -18,63 +18,6 @@ void empty(Arena &a) {
         a.grid[y][x] = Floor;
 }
 int main() {
-  BotPolicy linear;
-  BotPolicy::Observation observation{};
-  observation[2] = .5f;
-  const int firstOutput = BotPolicy::Hidden * (BotPolicy::Inputs + 1);
-  linear.weights[firstOutput] = 1;
-  linear.weights[firstOutput + 1 + BotPolicy::Hidden + 2] = 4;
-  check(std::abs(linear.evaluate(observation)[0] - 3) < 1e-6,
-        "Neural inference applies residual inputs and biases");
-  linear.weights[0] = std::numeric_limits<float>::quiet_NaN();
-  check(!linear.valid(), "Non-finite model weights are rejected");
-  Arena observationArena;
-  const auto observedBefore = observationArena.botObservation(1, 13, 1, 0);
-  std::reverse(observationArena.hazardCells.begin(), observationArena.hazardCells.end());
-  check(observedBefore == observationArena.botObservation(1, 13, 1, 0),
-        "Bot observations do not expose unannounced collapse order");
-  Arena contextArena;
-  contextArena.place(0);
-  auto context = contextArena.botContext(0);
-  const int bombAt = 24 + (Width + 1) * 9;
-  check(context[bombAt + 1] == 1 && context[bombAt + 2] == 1 && context[bombAt + 3] == .5f,
-        "Full observations contain bomb location, fuse, and blast range");
-  check(context[24 + (Width + 2) * 9 + 7] == 0,
-        "Full observations hide unannounced collapse warnings");
-  BotTopology sparse;
-  sparse.nodes[24].active = true;
-  sparse.nodes[24].count = 1;
-  sparse.nodes[24].edges[0] = {bombAt + 2, 2};
-  check(sparse.valid() && sparse.evaluate(observation, context.data())[0] == 2,
-        "Sparse network reads global observations");
-  sparse.nodes[0].active = true;
-  sparse.nodes[0].count = 1;
-  sparse.nodes[0].edges[0] = {BotTopology::Inputs, 1};
-  check(!sparse.valid(), "Sparse topology rejects self-connections and cycles");
-  BotPolicy buttons;
-  buttons.topology = std::make_shared<BotTopology>();
-  buttons.topology->directControls = true;
-  for (int output = 0; output < 5; ++output) {
-    auto &node = buttons.topology->nodes[BotTopology::Hidden + output];
-    node.active = true;
-    node.bias = output == 2 ? -100.f : 100.f;
-  }
-  Arena controlArena;
-  empty(controlArena);
-  controlArena.botControlled.fill(false);
-  controlArena.botControlled[0] = true;
-  controlArena.botPolicies[0] = &buttons;
-  controlArena.players[0].nextThink = 0;
-  controlArena.tick(.1, true);
-  check(controlArena.players[0].x > 1 && controlArena.players[0].y == 1,
-        "Direct controls cancel opposing vertical keys while moving right");
-  check(!controlArena.bombs.empty(), "Direct Bomb control places without a target or escape gate");
-  for (int output = 0; output < 5; ++output)
-    buttons.topology->nodes[BotTopology::Hidden + output].bias = 100;
-  controlArena.players[0].nextThink = 0;
-  controlArena.bots();
-  check(controlArena.players[0].inputX == 0 && controlArena.players[0].inputY == 0,
-        "Pressing all movement buttons cancels both axes as human input does");
   for (int map = 0; map < 3; ++map) {
     Arena selected(42, map);
     for (int round = 0; round < 3; ++round) {
@@ -84,29 +27,16 @@ int main() {
   }
   Arena invalidMap(42, 99);
   check(invalidMap.layout == Layout::Big, "Invalid layout falls back to Big");
-  for (int level = 0; level < 3; ++level) {
-    Arena settings(42, 1, level);
+  check(Arena(42, 0, 150).botSkill[1] == MaxBotSkill && Arena(42, 0, -5).botSkill[1] == 0,
+        "Bot skill is clamped to 0-110%");
+  for (int skill : {0, 60, 110}) {
+    Arena settings(42, 1, skill);
     settings.resetRound();
-    check(int(settings.difficulty) == level, "Difficulty persists between rounds");
+    check(settings.botSkill[2] == skill, "Bot skill persists between rounds");
     for (const auto &p : settings.players)
       check(p.speed == 6.25 && p.range == 3 && p.capacity == 1,
-            "Difficulty keeps starting abilities equal");
-    Arena seeker(42, 0, level);
-    for (auto &row : seeker.grid)
-      row.fill(Solid);
-    for (int y = 1; y < Height - 1; ++y)
-      for (int x = 1; x < Width - 1; ++x)
-        seeker.grid[y][x] = Floor;
-    seeker.botPolicies.fill(nullptr);
-    seeker.players[0].alive = false;
-    seeker.players[1].x = 3;
-    seeker.players[1].y = 3;
-    seeker.players[1].nextThink = 0;
-    seeker.pickups.push_back({4, 3, Speed});
-    seeker.bots();
-    check(seeker.players[1].botTargetX == 4 && seeker.players[1].botTargetY == 3,
-          "Bots deliberately approach a nearby useful power-up");
-    Arena retreat(42, 0, level);
+            "Bot skill keeps starting abilities equal");
+    Arena retreat(42, 0, skill);
     empty(retreat);
     auto &bot = retreat.players[1];
     bot.x = 3.2;
@@ -119,31 +49,37 @@ int main() {
     check(bot.botTargetX == 3 && bot.inputX < 0,
           "Bots retreat when their destination collapses mid-step");
   }
-  Arena invalidDifficulty(42, 0, 99);
-  check(invalidDifficulty.difficulty == Difficulty::Normal,
-        "Invalid difficulty falls back to Normal");
-  BotPolicy waitPolicy;
-  const int direct = BotPolicy::Hidden * (BotPolicy::Inputs + 1) + 1 + BotPolicy::Hidden;
-  waitPolicy.weights[direct + 17] = 10;
-  Arena deliberateWait(42);
-  deliberateWait.botPolicies.fill(nullptr);
-  deliberateWait.botPolicies[1] = &waitPolicy;
-  deliberateWait.players[1].nextThink = 0;
-  deliberateWait.bots();
-  check(deliberateWait.players[1].inputX == 0 && deliberateWait.players[1].inputY == 0,
-        "Neural bots can deliberately wait at their current tile");
-  BotPolicy indifferent;
-  Arena noBee(42);
-  noBee.botPolicies.fill(nullptr);
-  empty(noBee);
-  noBee.players[1].x = 4;
-  noBee.players[1].y = 3;
-  noBee.players[1].nextThink = 0;
-  noBee.players[1].botPreviousCell = 3 + 3 * Width;
-  noBee.botPolicies[1] = &indifferent;
-  noBee.bots();
-  check(noBee.players[1].botTargetX != 3 || noBee.players[1].botTargetY != 3,
-        "Neural score retains the immediate reversal penalty");
+  Arena seeker(42, 0, MaxBotSkill);
+  empty(seeker);
+  seeker.players[0].alive = false;
+  seeker.players[1].x = 3;
+  seeker.players[1].y = 3;
+  seeker.players[1].nextThink = 0;
+  seeker.pickups.push_back({4, 3, Speed});
+  seeker.bots();
+  check(seeker.players[1].botTargetX == 4 && seeker.players[1].botTargetY == 3,
+        "Bots deliberately approach a nearby useful power-up");
+  // A bomb is only placed with a verified escape, however eager the brain.
+  BotBrain eager = StarterBrain;
+  eager.bomb[BombBias] = 10;
+  const auto corridor = [&](bool exit) {
+    Arena arena(42, 0, MaxBotSkill);
+    for (auto &row : arena.grid)
+      row.fill(Solid);
+    arena.botControlled.fill(false);
+    arena.botControlled[1] = true;
+    arena.brains[1] = &eager;
+    arena.players[1].x = 1;
+    arena.players[1].y = 1;
+    arena.grid[1][1] = arena.grid[1][2] = Floor;
+    arena.grid[1][3] = Fragile;
+    if (exit)
+      arena.grid[2][2] = Floor;
+    arena.bots();
+    return !arena.bombs.empty();
+  };
+  check(!corridor(false), "Bots never bomb themselves into a dead end");
+  check(corridor(true), "Bots bomb a crate when an escape exists");
   Arena realtime(42), accelerated(42);
   realtime.botControlled.fill(true);
   accelerated.botControlled.fill(true);
@@ -174,7 +110,6 @@ int main() {
   check(a.players[0].eliminatedBy == 0 && a.players[0].eliminations == 0,
         "Self-elimination is attributed without rewarding a kill");
   Arena credited;
-  credited.botPolicies.fill(nullptr);
   empty(credited);
   credited.players[1].x = 2;
   credited.players[1].y = 1;
@@ -928,7 +863,8 @@ int main() {
     trap.tick(.01, false);
     check(trap.players[0].alive, "Lowered spikes are safe to cross");
     trap.time = 5 - spike.offset + 3.3;
-    check(trap.spikeState(spike) == SpikeState::Rising && trap.danger(x, y) > 0,
+    check(trap.spikeState(spike) == SpikeState::Rising && trap.spikeWindow(spike)[0] > 0 &&
+              trap.spikeWindow(spike)[0] < 1,
           "Rising spikes warn players and bots before they strike");
     trap.time = 5 - spike.offset + 4.25;
     trap.tick(.01, false);
@@ -938,18 +874,8 @@ int main() {
   hidden.configureMatch(1, 3, 0, -1);
   hidden.players[1].x = 7;
   hidden.players[1].y = 6;
-  const auto baseline = hidden.botContext(0);
-  hidden.players[1].x = 6;
-  hidden.bombs = {{91, 1, 7, 6, 3, hidden.time + Fuse}};
-  hidden.fire[6 * Width + 7] = hidden.time + FireDuration;
-  check(hidden.botContext(0) == baseline,
-        "Neural inputs do not reveal players, bombs or fire inside the temple");
-  check(hidden.danger(7, 6, 0) == 0 && hidden.danger(7, 6) > 0,
-        "Bot danger prediction cannot see hidden opponent bombs or fire");
-  check(hidden.botContext(1)[24 + (6 * Width + 7) * 9 + 1] == 1,
-        "Bot remembers its own bomb inside the temple");
-  hidden.players[1].x = 4;
-  check(hidden.botContext(0) != baseline, "Players become observable after leaving the temple");
+  check(!hidden.observed(0, 7, 6) && hidden.observed(0, 4, 6) && hidden.observed(-1, 7, 6),
+        "Players, bombs and fire inside the temple are hidden from bots");
   Arena uneven;
   uneven.configureMatch(2, 15, 0, -1);
   bool staggered = false;

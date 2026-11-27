@@ -17,11 +17,7 @@ std::string Arena::json() const {
   auto boolstr = [](bool b) { return b ? "true" : "false"; };
   o << "{\"rules\":{\"fuse\":" << Fuse << ",\"hazardStart\":" << HazardStart
     << ",\"step\":" << SimulationStep << ",\"roundLimit\":" << RoundLimit
-    << "},\"neuralBots\":" << (botPolicies[1] ? "true" : "false") << ",\"difficulty\":\""
-    << (difficulty == Difficulty::Easy     ? "easy"
-        : difficulty == Difficulty::Normal ? "normal"
-                                           : "hard")
-    << "\",\"terrainRevision\":" << terrainRevision << ",\"round\":" << round
+    << "},\"skill\":" << botSkill[1] << ",\"terrainRevision\":" << terrainRevision << ",\"round\":" << round
     << ",\"time\":" << time << ",\"scores\":[";
   for (int i = 0; i < 4; ++i) {
     if (i)

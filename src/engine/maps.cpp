@@ -69,6 +69,11 @@ SpikeState Arena::spikeState(const SpikeTrap &trap) const {
          : phase >= SpikeRise ? SpikeState::Rising
                               : SpikeState::Down;
 }
+std::array<double, 2> Arena::spikeWindow(const SpikeTrap &trap) const {
+  const double phase = std::fmod(time + trap.offset, SpikeCycle);
+  const double raise = SpikeRaise - phase; // Negative while already raised.
+  return {raise, raise + SpikeCycle - SpikeRaise};
+}
 bool Arena::spikesRaised(int c) const {
   return std::any_of(spikes.begin(), spikes.end(), [&](const SpikeTrap &trap) {
     return trap.cell == c && tile(c % Width, c / Width) == Floor &&

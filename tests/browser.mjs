@@ -29,20 +29,14 @@ try {
     'Main menu hides the arena and gameplay HUD',
   );
   await b.assert(
-    `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();const p=w._malloc(482*4);try{for(let i=0;i<482;i++)w.setValue(p+i*4,0,'float');if(w._game_load_policy(1,99,p,482)!==0 || w._game_load_policy(1,1,p,481)!==0)return false;w.setValue(p,NaN,'float');if(w._game_load_policy(1,1,p,482)!==0)return false;w.setValue(p,0,'float');if(w._game_load_policy(1,1,p,482)!==1)return false;w._game_select_map(2,1);w._game_tick(.5);const a=JSON.parse(w.UTF8ToString(w._game_state()));return a.neuralBots===true && a.difficulty==='normal' && a.players.every(q=>q.speed===6.25 && q.range===3 && q.capacity===1);}finally{w._free(p);}})()`,
-    'Runtime loads a compatible network and rejects invalid exports',
+    `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();w._game_select_map(2,150);w._game_tick(.5);const a=JSON.parse(w.UTF8ToString(w._game_state()));w._game_select_map(2,-5);const b=JSON.parse(w.UTF8ToString(w._game_state()));return a.skill===110 && b.skill===0 && a.players.every(q=>q.speed===6.25 && q.range===3 && q.capacity===1);})()`,
+    'Engine clamps bot skill to 0-110% and keeps starting abilities equal',
   );
-
-  const checkpoint = await fs
-    .readFile('build-training/voncano-10h/champion.policy', 'utf8')
-    .catch(() => null);
-  if (checkpoint) {
-    const weights = checkpoint.trim().split(/\s+/).slice(3).map(Number);
-    const profile = await b.js(
-      `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();const p=w._malloc(482*4);const weights=${JSON.stringify(weights)};weights.forEach((x,i)=>w.setValue(p+i*4,x,'float'));w._game_load_policy(1,1,p,482);w._free(p);w._game_select_map(0,1);const samples=[];for(let i=0;i<3600;i++){if(i%600===0)w._game_select_map(0,1);const start=performance.now();w._game_tick(1/120);samples.push(performance.now()-start);}samples.sort((a,b)=>a-b);return {samples:samples.length,medianMs:samples[1800],p95Ms:samples[3420],maxMs:samples.at(-1)};})()`,
-    );
-    await fs.writeFile('build-browser/bot-runtime.json', JSON.stringify(profile, null, 2) + '\n');
-  }
+  // Bot planning cost per simulation step at the most demanding skill.
+  const profile = await b.js(
+    `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();w._game_select_map(0,110);const samples=[];for(let i=0;i<1800;i++){if(i%600===0)w._game_select_map(0,110);const start=performance.now();w._game_tick(1/120);samples.push(performance.now()-start);}samples.sort((a,b)=>a-b);return {samples:samples.length,medianMs:samples[900],p95Ms:samples[1710],maxMs:samples.at(-1)};})()`,
+  );
+  await fs.writeFile('build-browser/bot-runtime.json', JSON.stringify(profile, null, 2) + '\n');
 
   await b.js("document.querySelector('#mapChoice').value='1'");
   await b.click('#playMenu');
@@ -53,7 +47,7 @@ try {
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js(
-    "for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('[data-difficulty=\"2\"]').click()",
+    "for(let i=0;i<3;i++)document.querySelector('#botPlus').click();const s=document.querySelector('#botSkill');s.value='110';s.dispatchEvent(new Event('input'));s.dispatchEvent(new Event('change'))",
   );
   await b.click('#chooseMap');
   await b.click('#launchMatch');
@@ -66,7 +60,7 @@ try {
     "readState().layout==='small' && readState().grid.flat().filter(t=>t!=='void').length===63 && readState().players[0].x===3 && readState().players[0].y===3",
     'Small layout has a 9 by 7 island and inset spawns',
   );
-  await b.assert("readState().difficulty==='hard'", 'Difficulty selection reaches the C++ engine');
+  await b.assert('readState().skill===110', 'The bot skill slider reaches the C++ engine');
   await b.screenshot('volcano-small.png');
   await b.click('#pause');
   await b.wait("!document.querySelector('#pauseMenu').hidden");
@@ -105,9 +99,7 @@ try {
     "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
-  await b.js(
-    "for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('[data-difficulty=\"1\"]').click()",
-  );
+  await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click()");
   await b.click('#chooseMap');
   await b.click('#launchMatch');
   await b.wait('readState().time > .1');

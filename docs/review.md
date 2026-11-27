@@ -15,7 +15,7 @@ every connected client.
 | `arena.cpp` | Fixed-step loop, movement, bombs, explosions, eliminations, victory |
 | `maps.cpp` | Map mechanisms: temple doors, spikes and flood, ice shells and cracks, conveyors, portals, final hazards |
 | `layout.cpp` | Round reset, mirrored layouts, hazard schedules |
-| `bots.cpp` | Danger estimation, observations, rule and neural bot control |
+| `bots.cpp` | Bot threat timing, safe-route search, learned scoring, skill scale |
 | `state_json.cpp` | Snapshot format shared by WebAssembly and LAN clients |
 
 Map mechanisms are private `Arena` member functions called from `Arena::step`,
@@ -70,10 +70,9 @@ training, makes the results unreliable.
 
 ## Known limitations
 
-- Bots: the shipped bots are rule-based with a small validated neural policy.
-  Direct-control neural bots trained by self-play did not become competitive:
-  the best checkpoint won 5 of 384 benchmark rounds against ordinary bots. See
-  [bot training](../tools/bot-training/README.md).
+- Bots: strength is measured against other bots, not human players. Bots do
+  not use Lab portals in their route planning, and the learned brain is shared
+  by all arenas. See [bot training](../tools/bot-training/README.md).
 - LAN: one room per host, 20 Hz snapshots, no client prediction or reconnection
   into a running match, and no authentication beyond same-network access.
 - Mobile: a web-app manifest and icon are included, and the game pauses when the

@@ -104,12 +104,25 @@ const SLOT_COLORS = ['#5dd9c0', '#f4b565', '#b497f5', '#ee879f'];
 const NICKNAME_KEY = 'blastirmish.nickname';
 const CROWN =
   '<svg viewBox="0 0 32 24" aria-hidden="true"><path d="M3 5l7 5 6-9 6 9 7-5-3 15H6Z" fill="#ffd46d"/><path d="M7 23h18" stroke="#fff1bd" stroke-width="2"/></svg>';
+// 100% is a strong player with human reactions; 110% removes every handicap.
+const skillName = skill =>
+  skill >= 110
+    ? 'Hardcore'
+    : skill >= 100
+      ? 'Master'
+      : skill >= 75
+        ? 'Expert'
+        : skill >= 50
+          ? 'Skilled'
+          : skill >= 25
+            ? 'Casual'
+            : 'Beginner';
 const defaultTeam = seat => (seat === 0 || seat === 3 ? 0 : 1);
 
 // Menu pages, guest lobby and LAN room setup. The game module owns matches.
 export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect, onWaiting }) {
   const el = id => document.getElementById(id);
-  const setup = { mode: 'ffa', level: 1, arena: 0 };
+  const setup = { mode: 'ffa', skill: 60, arena: 0 };
   let page = 'home',
     route = 'host',
     client = null,
@@ -218,15 +231,14 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     el('botMinus').disabled = !editable || bots === 0;
     el('botPlus').disabled = !editable || count === 4;
     el('botControls').hidden = !isLeader() && bots === 0;
-    el('difficultyControls').hidden = bots === 0;
-    for (const [attribute, value] of [
-      ['mode', setup.mode],
-      ['difficulty', String(setup.level)],
-    ])
-      document.querySelectorAll(`[data-${attribute}]`).forEach(b => {
-        b.disabled = !editable;
-        b.setAttribute('aria-pressed', String(b.dataset[attribute] === value));
-      });
+    el('skillControls').hidden = bots === 0;
+    el('botSkill').disabled = !editable;
+    el('botSkill').value = setup.skill;
+    el('skillLabel').textContent = `${setup.skill}% · ${skillName(setup.skill)}`;
+    document.querySelectorAll('[data-mode]').forEach(b => {
+      b.disabled = !editable;
+      b.setAttribute('aria-pressed', String(b.dataset.mode === setup.mode));
+    });
     const config = lobbyConfig(slots, setup.mode, setup.arena);
     el('chooseMap').disabled = !!config.error || !editable;
     el('lobbyHint').textContent = !isLeader()
@@ -242,7 +254,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   function changed() {
     render();
     if (client && isLeader())
-      request(() => client.request('configure', { slots, mode: setup.mode, level: setup.level }));
+      request(() => client.request('configure', { slots, mode: setup.mode, skill: setup.skill }));
   }
   async function request(send) {
     busy = true;
@@ -264,7 +276,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       s ? { ...s, connected: s.kind === 'human' } : { kind: 'empty', team: defaultTeam(i) },
     );
     setup.mode = next.mode;
-    setup.level = next.level;
+    setup.skill = next.skill;
     if (next.phase === 'closed') return onDisconnect('The host left the room.');
     if (next.phase === 'game') return onRemote(next, client);
     onWaiting();
@@ -291,13 +303,12 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         changed();
       }),
   );
-  document.querySelectorAll('[data-difficulty]').forEach(
-    b =>
-      (b.onclick = () => {
-        setup.level = Number(b.dataset.difficulty);
-        changed();
-      }),
-  );
+  // Live label while dragging; the lineup (and LAN room) updates on release.
+  el('botSkill').oninput = () => {
+    setup.skill = Number(el('botSkill').value);
+    el('skillLabel').textContent = `${setup.skill}% · ${skillName(setup.skill)}`;
+  };
+  el('botSkill').onchange = changed;
   document.querySelectorAll('[data-arena]').forEach(
     button =>
       (button.onclick = () => {
@@ -450,13 +461,13 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     const match = {
       ...config,
       layout: Number(el('mapChoice').value),
-      level: setup.level,
+      skill: setup.skill,
       gemTrial: config.theme === 1 && el('gemTrial').checked,
     };
     if (client && slots.filter(s => s.connected).length > 1) {
       el('launchMatch').disabled = true;
       try {
-        await client.request('configure', { slots, mode: setup.mode, level: setup.level });
+        await client.request('configure', { slots, mode: setup.mode, skill: setup.skill });
         await client.request('start', match);
       } catch (e) {
         el('arenaDescription').textContent = e.message;

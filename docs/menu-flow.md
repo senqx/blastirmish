@@ -32,7 +32,7 @@ Lobby → arena → [3-2-1 countdown → round → result] × up to 7 → match 
   round itself (6.8 seconds after the result, the same timing as offline), so it
   does not depend on any one browser. A paused room holds the countdown.
 - Offline matches end with **Rematch**, which keeps the lineup, arena, layout
-  and difficulty. LAN matches return everyone to the shared lobby.
+  and bot skill. LAN matches return everyone to the shared lobby.
 - Escape and the Android back button pause a match, close pause sub-pages, and
   step back through menu pages. On the result screen, back is ignored so a
   stray press cannot skip a round.

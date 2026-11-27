@@ -90,12 +90,13 @@ src/engine/arena.cpp       Core rules: movement, bombs, explosions, elimination,
 src/engine/maps.cpp        Map mechanisms: temple doors, spikes and flood, ice, conveyors, portals, hazards
 src/ui/classic.mjs, dunes.mjs, temple.mjs   Art for Classic, Dunes and Wildgrove
 src/engine/layout.cpp      Round setup, symmetric layouts, final-hazard schedules
-src/engine/bots.cpp        Bot perception and control (rule-based and neural)
+src/engine/bots.cpp        Bot planner: threat timing, safe routes, learned scoring, skill
+src/bots/                  Bot brain features, starter and trained weights
 src/engine/state_json.cpp  Snapshots for the browser and LAN clients
 src/engine/web.cpp         WebAssembly C interface
 src/ui/                    Menus, lobby, input, Canvas rendering, themes
 tools/lan/engine.cpp       Native engine process used by the LAN host
-tools/bot-training/        Offline neural bot trainer (never shipped in the game)
+tools/bot-training/        Offline bot trainer (never shipped in the game)
 scripts/                   App build and LAN host
 tests/                     Native engine tests and browser checks
 docs/                      Design notes, checkpoints, and the engineering review
@@ -141,16 +142,24 @@ known limitations.
 
 ## Bots
 
-The game ships rule-based bots combined with a small validated neural policy,
-with Easy, Normal, and Hard reactions. Offline training experiments with
-direct-control neural bots did not reach useful strength and are paused; see
-[bot training](tools/bot-training/README.md).
+Each bot plans with the same information a player has. It predicts when every
+visible bomb, chain reaction, fire, spike and announced hazard makes a tile
+lethal, finds every route that stays clear of those moments, and only places a
+bomb after confirming an escape. A small learned brain of 25 weights scores the
+reachable destinations and the option of bombing now; it was trained offline by
+self-play, see [bot training](tools/bot-training/README.md). Bots cannot see
+inside the Wildgrove temple or the hidden order of the final hazard.
+
+The lobby's bot skill slider runs from 0% to 110%. Lower skill means slower
+reactions to new bombs, slower and noisier decisions, overlooked chain
+reactions and less attention to opponents. 100% is the trained bot with
+human-like reaction time; 110% (Hardcore) removes every handicap.
 
 ## Code style
 
 C++ uses `.clang-format`; JavaScript, CSS, and HTML use Prettier, and ESLint
-checks the UI and browser tests. Python uses Black. Generated model weights in
-`src/bots/trained.hpp` are not formatted by hand.
+checks the UI and browser tests. Python uses Black. Generated weights in
+`src/bots/trained_brain.hpp` are written by the trainer.
 
 ```sh
 npm install        # pinned development tools only; the game has no npm dependencies

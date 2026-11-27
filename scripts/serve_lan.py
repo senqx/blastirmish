@@ -23,7 +23,7 @@ class Room:
         self.mode = "ffa"
         self.theme = 0
         self.layout = 0
-        self.level = 1
+        self.skill = 60
         self.phase = "lobby"
         self.state = None
         self.revision = 0
@@ -55,7 +55,7 @@ class Room:
             "mode": self.mode,
             "theme": self.theme,
             "layout": self.layout,
-            "level": self.level,
+            "skill": self.skill,
             "state": self.state,
             "paused": self.paused,
             "countdown": round(max(0.0, self.starts_at - time.monotonic()), 2),
@@ -439,33 +439,33 @@ class Handler(SimpleHTTPRequestHandler):
                                 if s.get("kind") == "bot"
                                 else None
                             )
-                    level = int(data.get("level", ROOM.level))
-                    if level not in range(3):
-                        raise ValueError("Invalid difficulty.")
+                    skill = int(data.get("skill", ROOM.skill))
+                    if skill not in range(111):
+                        raise ValueError("Invalid bot skill.")
                     ROOM.slots = updated
                     ROOM.mode = mode
-                    ROOM.level = level
+                    ROOM.skill = skill
                     ROOM.revision += 1
                 elif path == "/api/start":
                     if ROOM.phase != "lobby":
                         raise ValueError("A match is already running.")
                     theme = int(data.get("theme", 0))
                     layout = int(data.get("layout", 0))
-                    level = int(data.get("level", 1))
+                    skill = int(data.get("skill", ROOM.skill))
                     if (
                         theme not in range(6)
                         or layout not in range(3)
-                        or level not in range(3)
+                        or skill not in range(111)
                     ):
                         raise ValueError("Invalid arena settings.")
                     active, bots, teams = ROOM.config()
                     if not ROOM.command(
-                        f'start {secrets.randbits(32)} {theme} {layout} {level} {active} {bots} {teams} {int(bool(data.get("gemTrial",False)))}'
+                        f'start {secrets.randbits(32)} {theme} {layout} {skill} {active} {bots} {teams} {int(bool(data.get("gemTrial",False)))}'
                     ):
                         raise ValueError("Invalid match configuration.")
                     ROOM.theme = theme
                     ROOM.layout = layout
-                    ROOM.level = level
+                    ROOM.skill = skill
                     ROOM.phase = "game"
                     ROOM.paused = False
                     ROOM.begin_round()

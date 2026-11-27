@@ -13,13 +13,13 @@ int main() {
     bool ok = true;
     if (command == "start") {
       unsigned seed;
-      int theme, layout, level, active, bots, teams;
-      if (!(in >> seed >> theme >> layout >> level >> active >> bots >> teams))
+      int theme, layout, skill, active, bots, teams;
+      if (!(in >> seed >> theme >> layout >> skill >> active >> bots >> teams))
         ok = false;
       else {
         int gemTrial = 0;
         in >> gemTrial;
-        auto candidate = std::make_unique<Arena>(seed, layout, level);
+        auto candidate = std::make_unique<Arena>(seed, layout, skill);
         if (candidate->configureMatch(theme, active, bots, teams)) {
           candidate->gemTrial = gemTrial != 0;
           arena = std::move(candidate);
