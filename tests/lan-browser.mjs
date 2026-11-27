@@ -82,6 +82,7 @@ try {
   await b.wait('window.lanState.bombs.some(b=>b.owner===1)');
   await b.js("document.querySelector('#pause').click()");
   await b.wait("!document.querySelector('#pauseMenu').hidden");
+  await b.delay(250); // A snapshot sent just before the pause may still arrive.
   const time = await b.js('window.lanState.time');
   await b.delay(150);
   await b.assert(

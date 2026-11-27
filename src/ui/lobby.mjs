@@ -325,6 +325,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   function ask(nextRoute) {
     joinTicket++;
     route = nextRoute;
+    el('launchMatch').textContent = 'Start match';
     el('enterLobby').disabled = false;
     el('nickname').value = nickname;
     show('nickname');
@@ -388,6 +389,12 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   el('menuSettings').onclick = () => show('settings');
   el('hostPlay').onclick = () => ask('host');
   el('botPlay').onclick = () => ask('bots');
+  // Sandbox goes straight to the arena; the human plays alone.
+  el('sandboxPlay').onclick = () => {
+    route = 'sandbox';
+    el('launchMatch').textContent = 'Start sandbox';
+    show('map');
+  };
   el('connectPlay').onclick = () => {
     show('discovery');
     discover();
@@ -453,6 +460,14 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     if (!el('chooseMap').disabled) show('map');
   };
   el('launchMatch').onclick = async () => {
+    if (route === 'sandbox')
+      return onLaunch({
+        sandbox: true,
+        theme: setup.arena,
+        layout: Number(el('mapChoice').value),
+        skill: setup.skill,
+        names: [nickname || 'You', 'Bot 1', 'Bot 2', 'Bot 3'],
+      });
     const config = lobbyConfig(slots, setup.mode, setup.arena);
     if (config.error) {
       render();
@@ -489,7 +504,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     if (page === 'home') return false;
     joinTicket++;
     el('enterLobby').disabled = false;
-    if (page === 'map') {
+    if (page === 'map' && route === 'sandbox') show('play');
+    else if (page === 'map') {
       show('lobby');
       render();
     } else if (['lobby', 'nickname', 'discovery'].includes(page)) {

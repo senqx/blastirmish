@@ -174,21 +174,37 @@ void Arena::step(double dt, bool enableBots) {
             return false;
         return true;
       };
+      // A perpendicular request aligns to a usable junction instead of
+      // requiring exact key timing: the nearest one, or else the other
+      // neighbour if it is close (any distance on a belt, which keeps riders
+      // between centres).
+      const auto junction = [&](double along, double centre, bool vertical, int side) {
+        const auto usable = [&](int lane) {
+          return vertical ? open(lane, int(cy) + side) : open(int(cx) + side, lane);
+        };
+        if (usable(int(centre)))
+          return centre;
+        const int other = int(centre) + (along > centre ? 1 : -1);
+        const bool belt = theme == Theme::Lab && conveyors[cell(int(cx), int(cy))];
+        return usable(other) && (belt || std::abs(other - along) < .65) ? double(other) : NAN;
+      };
       if (std::abs(p.x - cx) > 1e-8) {
-        // A perpendicular request aligns to the nearest usable junction,
-        // including one just passed, instead of requiring exact key timing.
-        const bool turn = !inputX && inputY && open(int(cx), int(cy) + (inputY > 0 ? 1 : -1));
-        vx = turn ? (cx > p.x ? 1 : -1) : inputX ? (inputX > 0 ? 1 : -1) : p.travelX;
+        const double lane =
+            !inputX && inputY ? junction(p.x, cx, true, inputY > 0 ? 1 : -1) : double(NAN);
+        const bool turn = !std::isnan(lane);
+        vx = turn ? (lane > p.x ? 1 : -1) : inputX ? (inputX > 0 ? 1 : -1) : p.travelX;
         if (!vx)
           break;
-        const double center = turn ? cx : vx > 0 ? std::ceil(p.x) : std::floor(p.x);
+        const double center = turn ? lane : vx > 0 ? std::ceil(p.x) : std::floor(p.x);
         limit = std::min(limit, std::abs(center - p.x));
       } else if (std::abs(p.y - cy) > 1e-8) {
-        const bool turn = !inputY && inputX && open(int(cx) + (inputX > 0 ? 1 : -1), int(cy));
-        vy = turn ? (cy > p.y ? 1 : -1) : inputY ? (inputY > 0 ? 1 : -1) : p.travelY;
+        const double lane =
+            !inputY && inputX ? junction(p.y, cy, false, inputX > 0 ? 1 : -1) : double(NAN);
+        const bool turn = !std::isnan(lane);
+        vy = turn ? (lane > p.y ? 1 : -1) : inputY ? (inputY > 0 ? 1 : -1) : p.travelY;
         if (!vy)
           break;
-        const double center = turn ? cy : vy > 0 ? std::ceil(p.y) : std::floor(p.y);
+        const double center = turn ? lane : vy > 0 ? std::ceil(p.y) : std::floor(p.y);
         limit = std::min(limit, std::abs(center - p.y));
       } else {
         const int ix = inputX > 0 ? 1 : inputX < 0 ? -1 : 0;
@@ -301,9 +317,16 @@ void Arena::step(double dt, bool enableBots) {
       continue;
     FireDamage cause{b.id, b.owner, detonation.instigator, detonation.root, b.x,
                      b.y,  time,    time + FireDuration};
-    if (theme == Theme::Desert) {
+    if (theme == Theme::Desert && random() < WormChance) {
       const int d = std::min(3, int(random() * 4));
-      Worm worm{{}, d, detonation.instigator, time + WormDelay};
+      // Tiles from the arena edge it tunnels in from to the first tile it crosses.
+      const int x0 = b.x - dx[d], y0 = b.y - dy[d];
+      const int tunnel = dx[d] > 0   ? x0 + 1
+                         : dx[d] < 0 ? Width - x0
+                         : dy[d] > 0 ? y0 + 1
+                                     : Height - y0;
+      Worm worm{
+          {}, d, detonation.instigator, time, time + std::max(WormDelay, tunnel * WormApproach)};
       for (int i = 0; i < 3; ++i) {
         const int x = b.x + dx[d] * (i - 1), y = b.y + dy[d] * (i - 1);
         worm.cells[i] = x < 0 || y < 0 || x >= Width || y >= Height ? -1 : cell(x, y);
@@ -427,7 +450,7 @@ void Arena::step(double dt, bool enableBots) {
       blastY = lethalCause.y;
     } else if (swallower > -2)
       killer = swallower;
-    if (p.alive && lethal) {
+    if (p.alive && lethal && !(sandbox && invincible[p.id])) {
       p.alive = false;
       p.eliminatedAt = time;
       p.eliminatedBy = killer;
@@ -468,6 +491,21 @@ void Arena::step(double dt, bool enableBots) {
   }
   if (theme == Theme::Jungle && gemTrial && time >= HazardStart && resolveGemTrial())
     return;
+  if (sandbox) { // No winner: the eliminated return to their corner.
+    for (auto &p : players)
+      if (participating[p.id] && !p.alive && time >= p.eliminatedAt + SandboxRespawn) {
+        const Player old = p;
+        p = {};
+        p.id = old.id;
+        p.alive = true;
+        p.speed = old.speed;
+        p.range = old.range;
+        p.capacity = old.capacity;
+        p.nextThink = time;
+        spawn(p);
+      }
+    return;
+  }
   std::set<int> livingSides;
   int survivor = -1;
   for (const auto &p : players)

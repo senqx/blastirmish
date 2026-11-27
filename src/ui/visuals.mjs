@@ -360,6 +360,66 @@ export function floatingPickaxe(c, x, y, id, color, time, age, theme = 'volcano'
   c.stroke();
   c.restore();
 }
+// Frostfall skis on the snow under a character, seen from the south: front
+// ends with upturned tips toward the camera, short tails when facing away,
+// and a pair along the travel direction when facing sideways.
+function skis(c, color, facingX, facingY, stride, dead) {
+  c.save();
+  c.lineJoin = c.lineCap = 'round';
+  const ski = (x, y, w, h) => {
+    c.fillStyle = '#3b4e5a';
+    c.beginPath();
+    c.roundRect(x - 1, y - 1, w + 2, h + 2, 3);
+    c.fill();
+    c.fillStyle = '#eef6f8';
+    c.beginPath();
+    c.roundRect(x, y, w, h, 2.5);
+    c.fill();
+  };
+  if (Math.abs(facingX) > 0.5 && !dead) {
+    const f = Math.sign(facingX);
+    for (const [row, offset] of [
+      [12, stride],
+      [16, -stride],
+    ]) {
+      const tail = -18 * f + offset,
+        tip = 19 * f + offset;
+      ski(Math.min(tail, tip), row, Math.abs(tip - tail), 3);
+      c.fillStyle = color;
+      c.fillRect(Math.min(tail, tip) + 10, row + 0.5, Math.abs(tip - tail) - 20, 2);
+      c.strokeStyle = '#3b4e5a';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(tip, row + 1.5);
+      c.quadraticCurveTo(tip + 4 * f, row + 1, tip + 5 * f, row - 3);
+      c.stroke();
+    }
+  } else {
+    // Facing the camera or away, the pair sits in a slight V (a snowplough
+    // stance), so the skis never read as legs.
+    const toward = facingY >= -0.5 || dead;
+    for (const [side, offset] of [
+      [-1, stride],
+      [1, -stride],
+    ]) {
+      c.save();
+      c.translate(side * 7, 13 + offset);
+      c.rotate(side * (toward ? 0.3 : -0.3));
+      ski(-2.5, -8, 5, 18);
+      c.fillStyle = color;
+      c.fillRect(-1.5, -1, 3, 4);
+      if (toward) {
+        c.strokeStyle = '#3b4e5a';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(0, 8, 2.5, 0, Math.PI);
+        c.stroke();
+      }
+      c.restore();
+    }
+  }
+  c.restore();
+}
 export function explorer(c, x, y, id, color, time, motion, dead = false, theme = 'volcano') {
   const cold = theme === 'ice',
     jungle = theme === 'jungle',
@@ -389,13 +449,7 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
   }
   if (cold) {
     const stride = Math.sin(motion?.phase ?? 0) * (motion?.pace ?? 0) * 2;
-    if (Math.abs(facingY) > 0.5) {
-      box(c, -7, -3 + stride, 3, 29, 2, color);
-      box(c, 4, -3 - stride, 3, 29, 2, color);
-    } else {
-      box(c, -17, 12 + stride, 34, 3, 2, color);
-      box(c, -16, 15 - stride, 34, 3, 2, color);
-    }
+    skis(c, color, facingX, facingY, stride, dead);
     // A small bundled pair on the back, without widening the silhouette.
     c.strokeStyle = '#7c9caa';
     c.lineWidth = 2;
@@ -674,19 +728,26 @@ export function lavaHoles(c, cells, theme = 'volcano') {
   // Continuous ribbons blend south depth into thin sides and zero north depth.
   for (const [depth, color] of theme === 'desert'
     ? dunesRim
-    : theme === 'ice'
+    : theme === 'jungle'
       ? [
-          [17, '#16384faa'],
-          [13, '#39738e'],
-          [10, '#69a5bc'],
-          [7, '#b0dbe7'],
+          [17, '#0c2418aa'],
+          [13, '#18362a'],
+          [10, '#244635'],
+          [7, '#335a43'],
         ]
-      : [
-          [17, '#182329aa'],
-          [13, '#202b31'],
-          [10, '#2c373b'],
-          [7, '#3b4145'],
-        ]) {
+      : theme === 'ice'
+        ? [
+            [17, '#16384faa'],
+            [13, '#39738e'],
+            [10, '#69a5bc'],
+            [7, '#b0dbe7'],
+          ]
+        : [
+            [17, '#182329aa'],
+            [13, '#202b31'],
+            [10, '#2c373b'],
+            [7, '#3b4145'],
+          ]) {
     c.fillStyle = color;
     for (const rim of rimLoops) {
       c.beginPath();

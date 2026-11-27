@@ -310,7 +310,7 @@ try {
   );
   await b.screenshot('hazard-countdown.png');
   await b.js(
-    "(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=originalTick;document.querySelector('#confirmLeave').click();window.startLocal();})()",
+    "(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=originalTick;document.querySelector('#confirmLeave').click();await window.startLocal();})()",
   );
   await b.wait("document.querySelector('#timerPhase').textContent==='UNTIL HAZARD'");
   await b.assert(
@@ -347,7 +347,7 @@ try {
     'Host & Play is restored after leaving the results for the main menu',
   );
   await b.js(
-    "(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=originalTick;document.querySelector('#confirmLeave').click();window.startLocal();})()",
+    "(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=originalTick;document.querySelector('#confirmLeave').click();await window.startLocal();})()",
   );
   // Results continue automatically, and a finished match offers a rematch.
   const forceResult = result =>

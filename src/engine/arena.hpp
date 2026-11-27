@@ -10,9 +10,10 @@ constexpr int Width = 15, Height = 13;
 constexpr double SimulationStep = 1.0 / 120;
 constexpr double Fuse = 2.5, FireDuration = .65, Confirmation = 1, HazardStart = 100,
                  RoundLimit = 160;
-// Dunes: every blast summons a sandworm. The sand ripples for WormDelay, then
-// the worm crosses three tiles through the blast centre, WormStep per tile.
-constexpr double WormDelay = .7, WormStep = .2;
+// Dunes: a blast summons a sandworm with WormChance. It tunnels in from the
+// arena edge it starts from (WormApproach per tile, at least WormDelay), then
+// crosses three tiles through the blast centre, WormStep per tile.
+constexpr double WormChance = .5, WormDelay = .7, WormApproach = .1, WormStep = .2;
 enum Tile { Floor, Solid, Fragile, Void, Hazard };
 enum class Layout { Big, Small, Open };
 enum class Theme { Volcano, Jungle, Ice, Lab, Classic, Desert };
@@ -20,6 +21,7 @@ constexpr int ThemeCount = 6;
 // Bot skill in percent: 100 is the trained bot with human-like reactions,
 // 110 its fastest and error-free form, 0 a slow and clumsy beginner.
 constexpr int MaxBotSkill = 110, DefaultBotSkill = 60;
+constexpr double SandboxRespawn = 1.5;
 enum Power { Speed, Range, Capacity };
 struct Player {
   int id;
@@ -55,7 +57,8 @@ struct FireDamage {
 struct Worm {
   std::array<int, 3> cells; // in travel order; -1 outside the arena
   int direction, instigator;
-  double at; // surfaces at cells[0]; cells[i] is crossed during [at + i, at + i + 1) x WormStep
+  double born; // the blast that summoned it
+  double at;   // surfaces at cells[0]; cells[i] is crossed during [at + i, at + i + 1) x WormStep
 };
 struct Pickup {
   int x, y;
@@ -91,6 +94,7 @@ class Arena {
   void updateFreezing(Player &p, double startX, double startY, double dt);
   void transportLab(double dt);
   void collapseCrackedIce();
+  void spawn(Player &p);
   void moveWorms();
   int wormKiller(int cell) const;
   void consumeHazards();
@@ -141,6 +145,16 @@ public:
   int gemCell = -1;
   double windStrength() const;
   bool configureMatch(int themeId, int activeMask, int botMask, int teamMask);
+
+  // Sandbox: one human, optional bots, no round end. The eliminated respawn
+  // after SandboxRespawn; tiles, upgrades and the clock can be changed live.
+  bool sandbox = false;
+  std::array<bool, 4> invincible{};
+  bool configureSandbox(int themeId);
+  bool setTile(int x, int y, Tile tile);
+  bool adjustPower(int id, Power kind, int delta);
+  bool setBot(int id, bool present);
+  void jumpTo(double target);
 
   std::vector<HazardCell> hazardCells;
   double warningDuration() const;

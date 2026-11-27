@@ -41,25 +41,55 @@ export function templeDoor(c, x, y, direction) {
 }
 
 // Murky poison water: cached for flooded tiles and faded in for warned ones.
-export function poisonWater(c, x, y) {
+// Poison water seeping over a tile that floods next: a spreading sheen.
+export function poisonSeep(c, x, y, progress) {
   c.save();
-  c.translate(x, y);
-  box(c, 1, 1, 58, 58, 8, '#14351c');
-  box(c, 3, 6, 54, 51, 8, '#3fa33a');
-  c.fillStyle = '#8fe85e88';
+  c.globalAlpha = 0.25 + 0.55 * progress;
+  c.fillStyle = '#5fbf4a';
   c.beginPath();
-  c.ellipse(20, 24, 12, 5, 0, 0, Math.PI * 2);
-  c.ellipse(40, 40, 9, 4, 0, 0, Math.PI * 2);
+  c.ellipse(x + 30, y + 26, 8 + 18 * progress, 5 + 13 * progress, 0, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = '#e4ff9a';
-  for (const [bx, by, r] of [
-    [14, 40, 2.5],
-    [44, 18, 2],
-    [32, 32, 1.5],
-  ]) {
+  c.fillStyle = '#c9f58a';
+  c.beginPath();
+  c.ellipse(x + 24, y + 22, 3 + 6 * progress, 1.5 + 2 * progress, -0.3, 0, Math.PI * 2);
+  c.fill();
+  c.restore();
+}
+// Flooded tiles sink out of the floor and reveal one continuous pool of
+// murky poison water, slowly rippling, with bubbles rising and popping.
+export function poisonPool(c, cells, time) {
+  if (!cells.length) return;
+  c.save();
+  const region = new Path2D();
+  for (const cell of cells) region.rect((cell % 15) * 60, Math.floor(cell / 15) * 60, 60, 60);
+  c.clip(region);
+  c.fillStyle = '#1e4f2a';
+  c.fill(region);
+  c.lineCap = 'round';
+  c.lineWidth = 2;
+  for (let row = 0; row < 26; row++) {
+    const y = row * 30 + 10;
+    c.strokeStyle = row % 2 ? '#3f8a3e66' : '#6cc45255';
     c.beginPath();
-    c.arc(bx, by, r, 0, Math.PI * 2);
-    c.fill();
+    for (let x = 0; x <= 900; x += 15) {
+      const wave = y + Math.sin(x / 38 + time * 1.3 + row * 1.7) * 4;
+      x ? c.lineTo(x, wave) : c.moveTo(x, wave);
+    }
+    c.stroke();
+  }
+  for (const cell of cells) {
+    const x = (cell % 15) * 60,
+      y = Math.floor(cell / 15) * 60;
+    for (let i = 0; i < 2; i++) {
+      const t = (time * 0.6 + cell * 0.37 + i * 0.5) % 1,
+        bx = x + 16 + ((cell * 13 + i * 23) % 30),
+        by = y + 18 + ((cell * 7 + i * 17) % 26);
+      c.strokeStyle = `rgba(201, 245, 138, ${0.8 * (1 - t)})`;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.arc(bx, by, 2 + t * 5, 0, Math.PI * 2);
+      c.stroke();
+    }
   }
   c.restore();
 }

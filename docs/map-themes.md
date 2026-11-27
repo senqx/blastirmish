@@ -15,7 +15,7 @@ Warnings and labels follow the selected theme. Only Volcano uses the crater back
 
 Create lobby enters an empty guest lobby. Add bots or wait for LAN participants there; there is no separate bot-play shortcut. A match always requires at least two participants.
 
-Block materials follow each setting: Classic uses stone pillars and brick blocks; Dunes uses sandstone and clay jars; Volcano uses volcanic ore and timber crates; Wildgrove uses mossy boulders and tied bamboo crates; Frostfall uses darker frozen solid blocks, soft breakable snow blocks and blue ice flooring; Lab uses vented metal blocks and chemical canisters. Block height and perspective stay consistent across arenas. Breakable-block fragments match their materials. Blasts leave a trail that fades within 1.6 seconds (a cooling line, fused glass on Dunes, sparks on Lab); Classic and Frostfall have none.
+Block materials follow each setting: Classic uses stone pillars and brick blocks; Dunes uses sandstone and clay jars; Volcano uses volcanic ore and timber crates; Wildgrove uses mossy boulders and tied bamboo crates; Frostfall uses darker frozen solid blocks, soft breakable snow blocks and blue ice flooring; Lab uses vented metal blocks and chemical canisters. Block height and perspective stay consistent across arenas. Breakable-block fragments match their materials. Blasts leave a trail that appears 0.6 seconds before the flames die out and fades within 1.6 seconds (a cooling line, fused glass on Dunes, sparks on Lab); Classic and Frostfall have none. Everything is drawn as a 3D scene seen from the south and above: objects have a lit top and a shaded south face, cast a shadow, and cover whatever stands north of them.
 
 Only Volcano starts with an open edge. Other maps have a solid perimeter included in the final hazard. Frostfall sits on a thick floating iceberg surrounded by polar water; its perimeter also shelters players from the wind until the avalanche reaches it.
 
@@ -29,14 +29,15 @@ until it breaks. An explosion breaks the shell immediately without killing its o
 and protects the floor beneath them from that blast. Protection lasts through the
 remaining flame, so release does not cause an immediate fire death. Avalanche snow
 still eliminates frozen players. Wind-driven displacement counts as movement.
-Characters wear parkas and carry skis and poles; buried players leave ski tips visible.
+Characters wear parkas and ride skis with player-coloured stripes: seen from the front they sit in a slight V with upturned tips, from behind only the tails show, and from the side the pair runs along the direction of travel. Poles are bundled on the back; buried players leave ski tips visible. The avalanche is a deep, raised layer of snow with a visible south face, drawn in the same depth order as blocks and players.
 The first three separate explosions crack ice flooring; a fourth collapses it into water.
 
 ## Wildgrove temple and gem trial
 
 Each layout is a symmetric stone maze: corridors between pillars, rooms with
-random crates, and a five-by-three temple in the middle whose interior fully
-conceals players and effects (bots cannot see inside either).
+random crates, and a five-by-three stepped temple in the middle: four tiers,
+a central stair and a shrine on top. Its interior fully conceals players and
+effects (bots cannot see inside either).
 
 The only doors are one-way doors, drawn with a gold arrow. A door opens while
 someone stands next to it on the arrow's tail side, so it can only be passed in
@@ -47,6 +48,8 @@ doors form a loop: corners → top and bottom corridors → centre column → te
 Spike traps cycle every five seconds: a one-second rumble with an orange outline,
 then deadly spikes for 0.8 seconds. The final hazard is the poison flood in the
 table above; it defuses bombs and puts out fire on the tiles it covers.
+Flooded tiles sink out of the floor and reveal one continuous pool of murky
+poison water; a green sheen creeps over the tiles that flood next.
 Characters have swept rugged hair, colored headbands and large machetes.
 
 An optional **Experimental gem race** checkbox appears only for Wildgrove. At the
@@ -86,12 +89,13 @@ player colour with a white face plate.
 
 Sandstone pillars and painted clay jars on flat, rippled sand. Bombs are
 high-tech plasma charges: their blast is blue and leaves a short trail of fused
-glass. Every explosion wakes a sandworm. The sand ripples for 0.7 seconds, then
-the worm surfaces from a random side (north, east, south or west) and crosses
-three tiles through the blast centre, 0.2 seconds per tile, before diving back
-in. It bursts jars on its way and swallows anyone standing on the tile its head
-is crossing; the elimination goes to the bomb's owner. Pillars and pits are
-passed underground.
+glass. Half of all explosions wake a sandworm. It tunnels in from the arena edge
+on a random side (north, east, south or west), shown as a hump of churned sand,
+and takes 0.7 to 1.5 seconds to arrive. It then leaps out across three tiles
+through the blast centre, 0.2 seconds per tile, dives back in and tunnels away
+off the far side. It bursts jars on its way and swallows anyone standing on the
+tile its head is crossing; the elimination goes to the bomb's owner. Pillars
+and pits are passed underground.
 
 At 100 seconds the giant worm starts eating the arena in random chunks of about
 seven tiles, one bite every few seconds until 160 seconds. Rippling sand warns

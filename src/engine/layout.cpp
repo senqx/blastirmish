@@ -10,6 +10,14 @@
 #include <tuple>
 namespace skirmish {
 // Round setup, map layouts and final-hazard schedules.
+// Each player starts in their own corner of the layout.
+void Arena::spawn(Player &p) {
+  const int inset = layout == Layout::Small ? 2 : 0;
+  const int left = 1 + inset, right = Width - 2 - inset;
+  const int top = 1 + inset, bottom = Height - 2 - inset;
+  p.x = p.previousX = p.id == 0 || p.id == 3 ? left : right;
+  p.y = p.previousY = p.id < 2 ? top : bottom;
+}
 void Arena::resetRound() {
   ++round;
   ++terrainRevision;
@@ -39,14 +47,12 @@ void Arena::resetRound() {
   const int inset = layout == Layout::Small ? 2 : 0;
   const int left = 1 + inset, right = Width - 2 - inset;
   const int top = 1 + inset, bottom = Height - 2 - inset;
-  const int xs[] = {left, right, right, left}, ys[] = {top, top, bottom, bottom};
   for (int i = 0; i < 4; ++i) {
     players[i] = {};
     players[i].id = i;
     players[i].alive = participating[i];
-    players[i].x = players[i].previousX = xs[i];
-    players[i].y = players[i].previousY = ys[i];
     players[i].nextThink = .3 + i * .13;
+    spawn(players[i]);
   }
   for (int y = 0; y < Height; ++y)
     for (int x = 0; x < Width; ++x) {

@@ -118,16 +118,17 @@ public:
         d[c].add(at[i] - a.time, a.theme == Theme::Ice && a.iceHits[c] >= 3
                                      ? Never
                                      : at[i] - a.time + FireDuration);
-    // Dunes: a worm follows every blast; its direction is unknown until it
-    // surfaces, so the blast centre and its neighbours stay risky meanwhile.
+    // Dunes: a worm may follow a blast. Until it shows its direction, the
+    // blast centre and its neighbours stay risky for as long as it could take.
     if (a.theme == Theme::Desert) {
+      const double latest = WormApproach * std::max(Width, Height) + 3 * WormStep;
       for (std::size_t i = 0; i < known.size(); ++i) {
         const double surfaces = at[i] - a.time + WormDelay;
         for (int dir = -1; dir < 4; ++dir) {
           const int x = known[i].x + (dir < 0 ? 0 : dx[dir]),
                     y = known[i].y + (dir < 0 ? 0 : dy[dir]);
           if (x >= 0 && y >= 0 && x < Width && y < Height)
-            d[cell(x, y)].add(surfaces, surfaces + 3 * WormStep);
+            d[cell(x, y)].add(surfaces, at[i] - a.time + latest);
         }
       }
       for (const auto &w : a.worms)

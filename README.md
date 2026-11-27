@@ -11,11 +11,20 @@ graphics. The same engine runs natively as the local-network (LAN) host.
 ## Playing
 
 The game opens with a short logo animation and a main menu with **Play** and
-**Settings**. Play offers three routes:
+**Settings**. Play offers four routes:
 
 - **Host & play:** create a four-slot lobby, add bots or wait for LAN players.
 - **Connect:** find LAN lobbies on the same network and join one as a guest.
 - **Play vs bots:** an offline lobby with three bots already added.
+- **Sandbox:** play any arena and layout alone to test things. A tools panel
+  raises or lowers your upgrades within the power-up limits, jumps the clock
+  to 10 seconds before the final hazard or straight to it (every bomb and
+  flame keeps its remaining time), restarts the round, adds up to three bots,
+  and makes you invincible. **Edit map** pauses the round so you can paint
+  floor, crates, walls and holes on the arena; **Clear** removes every inner
+  block and **Save**/**Load saved** keep one map per arena and layout on the
+  device. Eliminated players respawn in their corner after 1.5 seconds, and
+  rounds never end.
 
 There are no accounts; the last nickname is remembered on the device. A match
 needs at least two participants; 2v2 needs exactly two on each side. The lobby

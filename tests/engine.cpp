@@ -1090,6 +1090,62 @@ int main() {
     check(classic.tile(x, y) == Solid && !classic.players[0].alive,
           "A falling wall crushes the player beneath it");
   }
+  // Sandbox: solo play, live edits and a movable clock.
+  {
+    Arena box;
+    check(box.configureSandbox(int(Theme::Classic)) && box.sandbox && box.participating[0] &&
+              !box.participating[1],
+          "Sandbox starts with the human alone");
+    for (int i = 0; i < 8; ++i) {
+      box.adjustPower(0, Speed, 1);
+      box.adjustPower(0, Range, 1);
+      box.adjustPower(0, Capacity, 1);
+    }
+    check(box.players[0].speed == 10 && box.players[0].range == 6 && box.players[0].capacity == 3,
+          "Sandbox upgrades stop at the power-up limits");
+    box.adjustPower(0, Range, -9);
+    check(box.players[0].range == 2, "Sandbox upgrades go back down to the start");
+    check(box.setTile(2, 1, Solid) && box.tile(2, 1) == Solid && !box.setTile(-1, 0, Floor),
+          "Sandbox edits tiles inside the arena");
+    check(box.setBot(2, true) && box.players[2].alive && box.botControlled[2],
+          "Sandbox adds a bot in its corner");
+    box.setBot(2, false);
+    box.place(0);
+    const double left = box.bombs[0].at - box.time;
+    box.jumpTo(HazardStart - 10);
+    check(std::abs(box.time - (HazardStart - 10)) < 1e-9 &&
+              std::abs(box.bombs[0].at - box.time - left) < 1e-9,
+          "Jumping the clock keeps a bomb's remaining fuse");
+    box.invincible[0] = true;
+    box.tick(Fuse + .1, false);
+    check(box.players[0].alive, "An invincible sandbox player survives their own bomb");
+    box.tick(1, false); // Let the fire burn out.
+    box.invincible[0] = false;
+    box.place(0);
+    box.tick(Fuse + .1, false);
+    check(!box.players[0].alive && !box.ended, "Sandbox rounds do not end");
+    box.tick(SandboxRespawn + .1, false);
+    check(box.players[0].alive && box.players[0].x == 1 && box.players[0].range == 2,
+          "The eliminated respawn in their corner with their upgrades");
+  }
+  // Lab: a rider between centres can still leave the belt at the next opening.
+  {
+    Arena lab(5, 0);
+    lab.configureMatch(int(Theme::Lab), 15, 0, -1);
+    lab.botControlled.fill(false);
+    const int row = 3;
+    check(lab.conveyors[row * Width + 4] != 0, "Lab layout has a belt on row 3");
+    for (int x = 1; x < Width - 1; ++x)
+      lab.grid[row - 1][x] = x == 5 ? Floor : Solid;
+    lab.players[0].x = 4.385;
+    lab.players[0].y = row;
+    for (int i = 0; i < 90; ++i) {
+      lab.move(0, 0, -1);
+      lab.tick(SimulationStep, false);
+    }
+    check(lab.players[0].x == 5 && lab.players[0].y < row,
+          "Pressing up on a belt walks to the open junction ahead and off the belt");
+  }
   // Dunes: the giant worm eats the arena chunk by chunk.
   {
     Arena dunes;
@@ -1105,18 +1161,31 @@ int main() {
     dunes.tick(.01, false);
     check(dunes.tile(first % Width, first / Width) == Void, "A bitten chunk becomes a sand pit");
   }
-  // Dunes: every blast summons a worm across three tiles through its centre.
-  {
-    Arena dunes;
+  // Dunes: a blast summons a worm half the time; it crosses three tiles
+  // through the blast centre after tunnelling in from the edge.
+  const auto dunesBlast = [&](unsigned seed, Arena &dunes) {
+    dunes = Arena(seed);
     dunes.configureMatch(int(Theme::Desert), 3, 0, -1);
     empty(dunes);
     dunes.players[0].x = dunes.players[0].y = 5;
     dunes.players[1].x = dunes.players[1].y = 11;
-    check(dunes.place(0), "Place a Dunes bomb");
+    dunes.place(0);
     dunes.players[0].x = dunes.players[0].y = 11;
     dunes.tick(Fuse + .01, false);
-    check(dunes.worms.size() == 1 && dunes.worms[0].cells[1] == 5 + 5 * Width,
-          "A blast summons a worm through its centre");
+    return !dunes.worms.empty();
+  };
+  {
+    Arena dunes;
+    int summoned = 0;
+    unsigned seed = 0;
+    for (unsigned s = 1; s <= 40; ++s)
+      if (dunesBlast(s, dunes) && ++summoned && !seed)
+        seed = s;
+    check(summoned >= 10 && summoned <= 30, "About half of Dunes blasts summon a worm");
+    dunesBlast(seed, dunes);
+    check(dunes.worms.size() == 1 && dunes.worms[0].cells[1] == 5 + 5 * Width &&
+              dunes.worms[0].at - dunes.worms[0].born >= WormDelay - 1e-9,
+          "A worm crosses the blast centre after tunnelling in");
     const auto worm = dunes.worms[0];
     const int last = worm.cells[2];
     dunes.grid[last / Width][last % Width] = Fragile;

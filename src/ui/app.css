@@ -2083,13 +2083,15 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   font-weight: 500;
   line-height: 1.4;
 }
-.flow-card .primary {
+.flow-card .primary,
+#pauseMenu .primary {
   background: linear-gradient(#a1ebcf, #65c6aa);
   color: #173a3b;
   border-color: #c6f7dc;
   box-shadow: 0 5px 0 #2f7467;
 }
-.flow-card .secondary {
+.flow-card .secondary,
+#pauseMenu .secondary {
   background: linear-gradient(#455a76, #30435c);
   color: #edf5ff;
   border-color: #7187a4;
@@ -2308,4 +2310,147 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
 .in-menu .game-shell {
   z-index: 7;
   background: transparent;
+}
+
+/* In-match menus share the main menu's card, buttons and spacing. */
+#pauseMenu .menu-card {
+  background: linear-gradient(155deg, #26384bef, #172736f5);
+  border: 2px solid #78929b88;
+  border-radius: 28px;
+  box-shadow:
+    0 7px 0 #0c1926,
+    0 20px 65px #0005;
+}
+#pauseActions,
+#leavePanel {
+  display: grid;
+  gap: 12px;
+}
+#pauseActions > button,
+#leavePanel > button {
+  margin: 0;
+}
+#pauseActions .leave-match {
+  margin-top: 8px; /* A destructive action sits a little apart. */
+}
+#pauseBack {
+  margin-top: 12px;
+}
+#pauseMenu .leave-match {
+  color: #ffc8b3;
+}
+
+/* Sandbox tools: a card in the HUD style, docked right; folded on phones. */
+.sandbox-panel {
+  position: fixed;
+  z-index: 6;
+  top: 76px;
+  right: 14px;
+  width: 232px;
+  max-height: calc(100dvh - 96px);
+  overflow: auto;
+  padding: 12px;
+  border: 2px solid #78929b88;
+  border-radius: 18px;
+  background: linear-gradient(155deg, #26384bf2, #172736f7);
+  box-shadow:
+    0 5px 0 #0c1926,
+    0 14px 40px #0006;
+  color: #e3eef2;
+  font-size: 13px;
+}
+.sandbox-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #fff2d7;
+  font: inherit;
+  font-size: 16px;
+}
+.sandbox-panel section {
+  margin-top: 12px;
+}
+.sandbox-panel h3 {
+  margin: 0 0 8px;
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: #a7c4c7;
+}
+.sandbox-panel button:not(.sandbox-title) {
+  min-height: 38px;
+  border: 1px solid #7187a4;
+  border-radius: 10px;
+  background: linear-gradient(#455a76, #30435c);
+  color: #edf5ff;
+  font: inherit;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+.sandbox-panel button:disabled {
+  opacity: 0.4;
+}
+.sandbox-panel button[aria-pressed='true'] {
+  background: linear-gradient(#a1ebcf, #65c6aa);
+  border-color: #c6f7dc;
+  color: #173a3b;
+}
+.sandbox-row {
+  display: grid;
+  grid-template-columns: 1fr 38px 52px 38px;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.sandbox-row output {
+  text-align: center;
+  font-weight: 900;
+}
+.sandbox-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+.sandbox-panel .wide {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.sandbox-panel p {
+  min-height: 1em;
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #b8c9d4;
+}
+.sandbox-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+}
+.sandbox-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: #65c6aa;
+}
+@media (min-width: 801px) {
+  body.sandbox .game-shell {
+    padding-right: 260px; /* The arena stays clear of the docked tools. */
+  }
+}
+@media (max-width: 800px) {
+  .sandbox-panel {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: 55dvh;
+  }
 }

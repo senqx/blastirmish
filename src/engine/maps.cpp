@@ -391,3 +391,93 @@ bool Arena::resolveGemTrial() {
   return false;
 }
 } // namespace skirmish
+
+namespace skirmish {
+bool Arena::configureSandbox(int themeId) {
+  if (!configureMatch(themeId, 3, 2, -1))
+    return false;
+  sandbox = true;
+  gemTrial = false;
+  return setBot(1, false);
+}
+bool Arena::setTile(int x, int y, Tile t) {
+  if (!sandbox || x < 0 || y < 0 || x >= Width || y >= Height || t == Hazard)
+    return false;
+  const int c = cell(x, y);
+  grid[y][x] = t;
+  iceHits[c] = 0;
+  if (t != Floor) {
+    bombs.erase(std::remove_if(bombs.begin(), bombs.end(),
+                               [&](const Bomb &b) { return cell(b.x, b.y) == c; }),
+                bombs.end());
+    pickups.erase(std::remove_if(pickups.begin(), pickups.end(),
+                                 [&](const Pickup &p) { return cell(p.x, p.y) == c; }),
+                  pickups.end());
+  }
+  ++terrainRevision;
+  return true;
+}
+// Upgrade levels: speed 1-5 (6.25 to 10), blast range 1-5 (2 to 6 tiles),
+// bombs 1-3, the same limits as power-ups.
+bool Arena::adjustPower(int id, Power kind, int delta) {
+  if (!sandbox || id < 0 || id >= 4)
+    return false;
+  auto &p = players[id];
+  if (kind == Speed) {
+    const int level = std::clamp(int(std::ceil(p.speed - 6.25 - 1e-9)) + 1 + delta, 1, 5);
+    p.speed = std::min(10.0, 6.25 + level - 1);
+  } else if (kind == Range)
+    p.range = std::clamp(p.range + delta, 2, 6);
+  else
+    p.capacity = std::clamp(p.capacity + delta, 1, 3);
+  return true;
+}
+bool Arena::setBot(int id, bool present) {
+  if (!sandbox || id < 1 || id >= 4)
+    return false;
+  participating[id] = botControlled[id] = present;
+  auto &p = players[id];
+  p = {};
+  p.id = id;
+  p.alive = present;
+  p.nextThink = time + .3;
+  spawn(p);
+  return true;
+}
+// Move the round clock; every pending timer moves with it, so bombs, fire and
+// worms keep their remaining time.
+void Arena::jumpTo(double target) {
+  if (!sandbox)
+    return;
+  target = std::clamp(target, 0., RoundLimit);
+  const double delta = target - time;
+  for (auto &b : bombs)
+    b.at += delta;
+  for (auto &[c, end] : fire)
+    end += delta;
+  for (auto &[c, causes] : fireDamage)
+    for (auto &cause : causes) {
+      cause.ignitedAt += delta;
+      cause.expires += delta;
+    }
+  for (auto &w : worms) {
+    w.born += delta;
+    w.at += delta;
+  }
+  for (auto &p : players) {
+    p.nextThink += delta;
+    p.nextBombAt += delta;
+    p.blastShieldUntil += delta;
+    if (p.eliminatedAt >= 0)
+      p.eliminatedAt += delta;
+  }
+  nextConveyorAt += delta;
+  nextFloodAt = std::max(HazardStart, nextFloodAt + delta);
+  time = target;
+  if (delta < 0) { // Going back re-arms hazards that are still ahead.
+    consumed = 0;
+    while (consumed < int(hazardCells.size()) && hazardCells[consumed].at <= time)
+      ++consumed;
+  }
+}
+} // namespace skirmish

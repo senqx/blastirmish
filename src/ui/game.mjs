@@ -2,8 +2,10 @@ import { paintScene } from './depth.mjs';
 import { RemoteArena } from './network.mjs';
 import { doorDirection, templeDoor } from './temple.mjs';
 import { fallingWall } from './classic.mjs';
-import { blastWorm, BLAST_WORM_SPAN, giantWormBite, plasmaBomb } from './dunes.mjs';
+import { blastWorm, giantWormBite, plasmaBomb, wormGone } from './dunes.mjs';
+import { poisonPool } from './temple.mjs';
 import { ARENAS, installLobby } from './lobby.mjs';
+import { installSandbox } from './sandbox.mjs';
 import {
   arenaSurface,
   arenaScenery,
@@ -66,6 +68,8 @@ let visualTime = 0,
   celebrationAt = -Infinity;
 // Dunes: giant-worm bites { cells, at } and blast worms kept until they dive
 // (the engine forgets a worm as soon as its head has crossed its tiles).
+// Explosion trails start this long before the flames die out.
+const TRAIL_LEAD = 0.6;
 const bites = [],
   blastWorms = new Map();
 const eliminations = new Map(),
@@ -150,6 +154,7 @@ async function keepAwake(on) {
   }
 }
 function leaveMatch() {
+  sandbox.show(false);
   running = false;
   game = null;
   paused = false;
@@ -171,6 +176,14 @@ function showMainMenu() {
   lobby.home();
   document.body.removeAttribute('data-theme');
 }
+// Arena tile under a pointer, or null outside the arena.
+function tileAt(clientX, clientY) {
+  const r = canvas.getBoundingClientRect();
+  const x = Math.floor((((clientX - r.left) * canvas.width) / r.width - PAD) / TILE),
+    y = Math.floor((((clientY - r.top) * canvas.height) / r.height - PAD) / TILE);
+  return x >= 0 && y >= 0 && x < WIDTH && y < HEIGHT ? [x, y] : null;
+}
+const sandbox = installSandbox({ getGame: () => game, humanId: () => humanId, tileAt });
 const lobby = installLobby({
   onHome: showMainMenu,
   onName: name => {
@@ -267,7 +280,8 @@ function start() {
   blastWorms.clear();
   revealAt = advanceAt = 0;
   hazardAt = celebrationAt = -Infinity;
-  startsAt = visualTime + ROUND_INTRO;
+  startsAt = visualTime + (game.sandbox ? -1 : ROUND_INTRO);
+  sandbox.show(!!game.sandbox);
   running = true;
   paused = localPause = shownResult = false;
   held.clear();
@@ -499,12 +513,13 @@ function update(dt) {
       if ((d === 1 && cell % WIDTH === WIDTH - 1) || (d === 3 && cell % WIDTH === 0)) continue;
       if (game.fire.has(neighbors[d])) trace.links |= 1 << d;
     }
+    // The trail forms under the flames, TRAIL_LEAD seconds before they die.
+    const trail = cooling.get(cell) ?? { start: -Infinity };
+    trail.start = Math.max(trail.start, game.fire.get(cell) - TRAIL_LEAD);
+    trail.links = trace.links;
+    cooling.set(cell, trail);
   }
-  for (const [cell, trace] of fireBirths)
-    if (!game.fire.has(cell)) {
-      cooling.set(cell, { at: visualTime, links: trace.links });
-      fireBirths.delete(cell);
-    }
+  for (const cell of fireBirths.keys()) if (!game.fire.has(cell)) fireBirths.delete(cell);
   for (const p of game.players)
     if (living[p.id] && !p.alive)
       eliminations.set(p.id, {
@@ -609,15 +624,17 @@ function powerIcon(kind, x, y) {
 // Lab warnings remove shaking tiles from the cache; they are redrawn live.
 const terrainShaken = () => new Set(game.arena === 'lab' ? game.warnings.map(([c]) => c) : []);
 const outside = (x, y) => x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT;
+// Wildgrove's flooded tiles sink like holes, over a pool of poison water.
+const flooded = (x, y) => game.arena === 'jungle' && game.tile(x, y) === 'hazard';
 function terrainHoles() {
   const holes = [];
   for (let y = -1; y <= HEIGHT; y++)
     for (let x = -1; x <= WIDTH; x++)
-      if (outside(x, y) || game.tile(x, y) === 'void') holes.push([x, y]);
+      if (outside(x, y) || game.tile(x, y) === 'void' || flooded(x, y)) holes.push([x, y]);
   return holes;
 }
 function drawFloorCell(x, y, shaken, damagedIce) {
-  if (outside(x, y) || game.tile(x, y) === 'void' || shaken.has(key(x, y))) return;
+  if (outside(x, y) || game.tile(x, y) === 'void' || flooded(x, y) || shaken.has(key(x, y))) return;
   const px = x * TILE,
     py = y * TILE;
   floorTile(floorContext, px, py, x + y, game.arena);
@@ -658,11 +675,14 @@ function drawBlockRow(y, shaken) {
       mineCrate(c, px, py, key(x, y));
   }
 }
+// Seen between floor slabs and at rounded hole corners; Dunes sand is one
+// continuous surface, so its base is sand too.
+const terrainBase = () => (game.arena === 'desert' ? '#c99d62' : '#16191f');
 function drawTerrain() {
   const shaken = terrainShaken();
   const damagedIce = new Map(game.iceDamage ?? []);
   floorContext.clearRect(-PAD, -PAD, VIEW_WIDTH, VIEW_HEIGHT);
-  floorContext.fillStyle = '#16191f';
+  floorContext.fillStyle = terrainBase();
   floorContext.fillRect(-PAD, -PAD, VIEW_WIDTH, VIEW_HEIGHT);
   for (let y = 0; y < HEIGHT; y++)
     for (let x = 0; x < WIDTH; x++) drawFloorCell(x, y, shaken, damagedIce);
@@ -683,7 +703,7 @@ function repaintTerrainCells(cells) {
     floorContext.beginPath();
     floorContext.rect((x - 1) * TILE, (y - 1) * TILE, TILE * 3, TILE * 3);
     floorContext.clip();
-    floorContext.fillStyle = '#16191f';
+    floorContext.fillStyle = terrainBase();
     floorContext.fillRect((x - 1) * TILE, (y - 1) * TILE, TILE * 3, TILE * 3);
     for (let ny = y - 2; ny <= y + 2; ny++)
       for (let nx = x - 2; nx <= x + 2; nx++) drawFloorCell(nx, ny, shaken, damagedIce);
@@ -736,6 +756,13 @@ function draw() {
   ctx.save();
   ctx.translate(PAD, PAD);
   drawIceberg(ctx, game);
+  if (game.arena === 'jungle') {
+    const pool = [];
+    game.grid.forEach((row, y) =>
+      row.forEach((tile, x) => tile === 'hazard' && pool.push(key(x, y))),
+    );
+    poisonPool(ctx, pool, visualTime);
+  }
   ctx.restore();
   ctx.drawImage(terrain, 0, 0);
   ctx.save();
@@ -743,12 +770,13 @@ function draw() {
   drawMechanisms(ctx, game, visualTime);
 
   for (const [cell, trace] of cooling) {
-    const age = visualTime - trace.at;
+    const age = game.time - trace.start;
+    if (age < 0) continue;
     if (age >= TRAIL_SECONDS || game.tile(cell % WIDTH, Math.floor(cell / WIDTH)) !== 'floor') {
       cooling.delete(cell);
       continue;
     }
-    if (game.arena === 'lab' && !game.fire.has(cell))
+    if (game.arena === 'lab')
       electricTrail(
         ctx,
         (cell % WIDTH) * 60,
@@ -757,7 +785,7 @@ function draw() {
         trace.links,
         visualTime,
       );
-    else if (game.arena !== 'ice' && game.arena !== 'classic' && !game.fire.has(cell))
+    else if (game.arena !== 'ice' && game.arena !== 'classic')
       coolingStone(
         ctx,
         (cell % WIDTH) * 60,
@@ -818,7 +846,7 @@ function draw() {
         ),
       );
   drawWind(ctx, game, visualTime);
-  drawAvalanche(ctx, game, visualTime);
+  drawAvalanche(ctx, game, visualTime, at);
   for (const [c, fall] of floorFalls) {
     const age = visualTime - fall.at;
     if (age >= (game.arena === 'lab' ? 2.2 : 0.95)) {
@@ -1085,9 +1113,16 @@ function draw() {
     if (game.fire.has(key(item.x, item.y))) continue;
     const x = item.x * 60 + 30,
       y = item.y * 60 + 30;
+    // A floating token with its shadow on the floor, bobbing gently.
+    const lift = 9 + Math.sin(visualTime * 3 + item.x * 1.3 + item.y) * 2.5;
     at(y, () => {
-      rect(x - 15, y - 15, 30, 30, 7, '#e8e3b7');
-      powerIcon(item.kind, x, y);
+      ctx.fillStyle = '#07121a55';
+      ctx.beginPath();
+      ctx.ellipse(x, y + 12, 13 - lift * 0.3, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      rect(x - 15, y - 12 - lift, 30, 30, 8, '#a59a6c');
+      rect(x - 15, y - 15 - lift, 30, 30, 8, '#efe9c0');
+      powerIcon(item.kind, x, y - lift);
     });
   }
   paintScene(scene);
@@ -1097,8 +1132,8 @@ function draw() {
     else giantWormBite(ctx, bites[i].cells, age);
   }
   for (const [id, worm] of blastWorms) {
-    if (game.time > worm.at + BLAST_WORM_SPAN * RULES.wormStep) blastWorms.delete(id);
-    else blastWorm(ctx, worm, game.time, RULES.wormDelay, RULES.wormStep);
+    if (wormGone(worm, game.time, RULES.wormStep)) blastWorms.delete(id);
+    else blastWorm(ctx, worm, game.time, RULES.wormStep);
   }
   // A quick squash-and-pop, with a fading ring and colored sparks.
   for (const [id, e] of eliminations) {
@@ -1227,6 +1262,7 @@ function draw() {
   ctx.restore();
 }
 function updateHud() {
+  if (game.sandbox) sandbox.render();
   setText('pauseLabel', paused ? 'Resume' : 'Pause');
   el('pauseMenu').hidden = !(paused && running);
   el('pause').setAttribute('aria-label', paused ? 'Resume game' : 'Pause game');
@@ -1320,7 +1356,12 @@ export function renderFrame(now) {
     else setText('nextRound', `Next round in ${Math.max(1, Math.ceil(left))}`);
   }
   // Offline rounds wait for the countdown; a LAN host holds its own simulation.
-  if (running && (!paused || remoteClient) && (remoteClient || visualTime >= startsAt)) {
+  if (
+    running &&
+    !sandbox.editing &&
+    (!paused || remoteClient) &&
+    (remoteClient || visualTime >= startsAt)
+  ) {
     accumulator += delta;
     const steps = Math.floor((accumulator + 1e-10) / STEP);
     if (steps > 0) {

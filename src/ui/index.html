@@ -413,7 +413,10 @@
               ><button id="connectPlay" class="secondary play-option">
                 <strong>Connect</strong><small>Find a lobby on your local network</small></button
               ><button id="botPlay" class="secondary play-option">
-                <strong>Play vs bots</strong><small>Offline · just you and the bots</small>
+                <strong>Play vs bots</strong><small>Offline · just you and the bots</small></button
+              ><button id="sandboxPlay" class="secondary play-option">
+                <strong>Sandbox</strong
+                ><small>Test any arena · edit the map, upgrades and hazards</small>
               </button>
             </div>
           </div>
@@ -470,7 +473,7 @@
             <div class="config-label">GAME MODE</div>
             <div class="choice-buttons" role="group" aria-label="Game mode">
               <button data-mode="ffa">Free for all</button
-              ><button data-mode="teams">Team battle · 2 vs 2</button>
+              ><button data-mode="teams">Teams · 2 vs 2</button>
             </div>
             <div id="lobbySlots"></div>
             <div id="botControls" class="bot-counter">
@@ -575,6 +578,59 @@
           <button id="pauseBack" class="primary" hidden>Back</button>
         </div>
       </section>
+      <aside id="sandboxPanel" class="sandbox-panel" hidden aria-label="Sandbox tools">
+        <button id="sandboxToggle" class="sandbox-title" aria-expanded="true">
+          <strong>Sandbox</strong><span aria-hidden="true">▾</span>
+        </button>
+        <div id="sandboxBody">
+          <section>
+            <h3>Upgrades</h3>
+            <div class="sandbox-row" data-power="0">
+              <span>Speed</span><button data-step="-1" aria-label="Lower speed">−</button
+              ><output></output><button data-step="1" aria-label="Raise speed">+</button>
+            </div>
+            <div class="sandbox-row" data-power="1">
+              <span>Blast</span><button data-step="-1" aria-label="Lower blast range">−</button
+              ><output></output><button data-step="1" aria-label="Raise blast range">+</button>
+            </div>
+            <div class="sandbox-row" data-power="2">
+              <span>Bombs</span><button data-step="-1" aria-label="Fewer bombs">−</button
+              ><output></output><button data-step="1" aria-label="More bombs">+</button>
+            </div>
+          </section>
+          <section>
+            <h3>Hazard</h3>
+            <div class="sandbox-grid">
+              <button id="hazardSoon">In 10 s</button><button id="hazardNow">Start now</button
+              ><button id="sandboxRestart" class="wide">Restart round</button>
+            </div>
+          </section>
+          <section>
+            <h3>Arena</h3>
+            <button id="editMap" class="wide" aria-pressed="false">Edit map</button>
+            <div id="brushes" class="sandbox-grid" hidden>
+              <button data-brush="floor" aria-pressed="true">Floor</button
+              ><button data-brush="fragile">Crate</button><button data-brush="solid">Wall</button
+              ><button data-brush="void">Hole</button>
+            </div>
+            <div class="sandbox-grid">
+              <button id="clearArena">Clear</button><button id="saveArena">Save</button
+              ><button id="loadArena" class="wide">Load saved</button>
+            </div>
+            <p id="sandboxNote" role="status"></p>
+          </section>
+          <section>
+            <h3>Players</h3>
+            <div class="sandbox-row" id="sandboxBots">
+              <span>Bots</span><button data-step="-1" aria-label="Remove a bot">−</button
+              ><output></output><button data-step="1" aria-label="Add a bot">+</button>
+            </div>
+            <label class="sandbox-check"
+              ><input id="invincible" type="checkbox" /> Invincible</label
+            >
+          </section>
+        </div>
+      </aside>
     </main>
     <script type="module" src="game.mjs"></script>
   </body>

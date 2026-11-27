@@ -23,6 +23,38 @@ int game_configure_match(int theme, int map, int skill, int activeMask, int botM
   arena = std::move(candidate);
   return 1;
 }
+int game_sandbox(int theme, int map) {
+  auto candidate = std::make_unique<skirmish::Arena>(seed(), map);
+  if (!candidate->configureSandbox(theme))
+    return 0;
+  arena = std::move(candidate);
+  return 1;
+}
+int game_set_tile(int x, int y, int tile) {
+  return arena && tile >= 0 && tile <= skirmish::Void &&
+         arena->setTile(x, y, static_cast<skirmish::Tile>(tile));
+}
+int game_adjust_power(int id, int kind, int delta) {
+  return arena && kind >= 0 && kind <= 2 &&
+         arena->adjustPower(id, static_cast<skirmish::Power>(kind), delta);
+}
+int game_set_bot(int id, int present) {
+  return arena && arena->setBot(id, present != 0);
+}
+int game_set_invincible(int id, int on) {
+  if (!arena || !arena->sandbox || id < 0 || id > 3)
+    return 0;
+  arena->invincible[id] = on != 0;
+  return 1;
+}
+void game_jump_to(double time) {
+  if (arena)
+    arena->jumpTo(time);
+}
+void game_restart() {
+  if (arena && arena->sandbox)
+    arena->resetRound();
+}
 void game_next() {
   if (arena && arena->ended && !arena->result.matchOver)
     arena->resetRound();

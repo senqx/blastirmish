@@ -196,24 +196,60 @@ function burrow(c, x, y, open) {
 }
 const WORM_LENGTH = 2.3,
   WORM_SEGMENTS = 10;
-// A blast's sandworm (state: cells, direction, at; step: seconds per tile).
-// The sand first bulges toward the entry, then the worm arcs out of one
-// burrow across three tiles and dives into a second.
-export function blastWorm(c, worm, now, delay, step) {
+// The underground worm shows as a travelling hump of churned sand.
+function sandHump(c, x, y, horizontal, time) {
+  c.save();
+  c.fillStyle = '#b98d56aa';
+  c.beginPath();
+  c.ellipse(x, y + 8, horizontal ? 20 : 13, horizontal ? 8 : 11, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#e9cb94';
+  c.beginPath();
+  c.ellipse(x, y + 4, horizontal ? 15 : 10, horizontal ? 6 : 8, 0, Math.PI, 0);
+  c.fill();
+  c.fillStyle = '#f4dcaa';
+  for (let i = 0; i < 3; i++) {
+    const a = time * 9 + i * 2.1;
+    c.beginPath();
+    c.arc(x + Math.cos(a) * 9, y + 2 - Math.abs(Math.sin(a)) * 6, 1.8, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+// Path geometry of a blast worm: s = 0 is the first tile it crosses, in tiles
+// along its travel direction; `start` and `end` are just outside the arena.
+function wormPath(worm) {
   const dirX = [0, 1, 0, -1][worm.direction],
     dirY = [-1, 0, 1, 0][worm.direction];
-  const centre = worm.cells[1];
-  const ox = (centre % 15) * 60 + 30 - dirX * 60,
-    oy = Math.floor(centre / 15) * 60 + 30 - dirY * 60;
-  const point = s => [ox + dirX * s * 60, oy + dirY * s * 60];
+  const cx = worm.cells[1] % 15,
+    cy = Math.floor(worm.cells[1] / 15);
+  const along = dirX ? cx : cy,
+    size = dirX ? 15 : 13,
+    forward = dirX || dirY;
+  const start = forward > 0 ? -along : along + 1 - size,
+    end = forward > 0 ? size - along + 1 : along + 2;
+  const point = s => [(cx - dirX + dirX * s) * 60 + 30, (cy - dirY + dirY * s) * 60 + 30];
+  return { dirX, dirY, start, end, point };
+}
+export const wormHead = (worm, now, step) => (now - worm.at) / step - 0.5;
+// True once the worm has tunnelled off the far side of the arena.
+export function wormGone(worm, now, step) {
+  return wormHead(worm, now, step) - WORM_LENGTH > wormPath(worm).end;
+}
+// A blast's sandworm (state: cells, direction, born, at; step: seconds per
+// tile). A hump tunnels in from the arena edge, the worm arcs out of one
+// burrow across three tiles, dives into a second and tunnels away.
+export function blastWorm(c, worm, now, step) {
+  const { dirX, dirY, start, end, point } = wormPath(worm);
   const entry = -0.75,
     exit = 2.75;
-  const head = (now - worm.at) / step - 0.5;
+  const head = wormHead(worm, now, step);
   c.save();
-  if (now < worm.at) {
-    // Warning: a mound of sand runs toward the entry while the path trembles.
-    const p = Math.max(0, 1 - (worm.at - now) / delay);
-    c.strokeStyle = `rgba(110, 72, 34, ${0.25 + 0.4 * p})`;
+  if (head < entry) {
+    // Approach: the hump reaches the entry just as the head breaks out.
+    const p = Math.min(1, Math.max(0, (now - worm.born) / (worm.at - worm.born - step / 4)));
+    sandHump(c, ...point(start + (entry - start) * p), !!dirX, now);
+    c.strokeStyle = `rgba(110, 72, 34, ${0.2 + 0.35 * p})`;
     c.lineWidth = 2;
     for (let i = 0; i < 3; i++) {
       const [x, y] = point(i);
@@ -222,14 +258,11 @@ export function blastWorm(c, worm, now, delay, step) {
       c.ellipse(x, y + 6, 8 + 16 * r, 4 + 7 * r, 0, 0, Math.PI * 2);
       c.stroke();
     }
-    const [mx, my] = point(entry - 1.6 * (1 - p));
-    c.fillStyle = `rgba(196, 150, 92, ${0.5 + 0.4 * p})`;
-    c.beginPath();
-    c.ellipse(mx, my + 6, 14, 6 + 3 * p, 0, Math.PI, 0);
-    c.fill();
     c.restore();
     return;
   }
+  // Departure: the head runs on underground toward the far edge.
+  if (head > exit && head < end + 0.5) sandHump(c, ...point(head), !!dirX, now);
   const tail = head - WORM_LENGTH;
   const around = (s, edge) => Math.max(0, 1 - Math.abs(s - edge) / 1.2);
   const entryOpen = Math.max(around(head, entry), tail < entry && head > entry ? 1 : 0);
@@ -291,8 +324,6 @@ export function blastWorm(c, worm, now, delay, step) {
   sandSpray(c, ...point(exit), (tail - exit + 0.4) / 0.9, seed + 0.3);
   c.restore();
 }
-// Tiles the head travels from surfacing until the tail is back underground.
-export const BLAST_WORM_SPAN = 3.25 + WORM_LENGTH;
 
 // The final hazard: a giant worm bursts up under a chunk of the arena, bites
 // and drags it down. `cells` are the tiles swallowed together.

@@ -1,4 +1,4 @@
-import { drawTempleFloor, poisonWater } from './temple.mjs';
+import { drawTempleFloor, poisonSeep } from './temple.mjs';
 import { classicBlock, classicScenery, classicSurface, classicWarning } from './classic.mjs';
 import { dunesBlock, dunesScenery, dunesSurface, dunesWarning } from './dunes.mjs';
 import { floorTile, TRAIL_SECONDS } from './visuals.mjs';
@@ -179,6 +179,7 @@ export function drawMechanisms(c, game, time) {
 export function themedHazard(c, x, y, theme, time, progress = 1) {
   if (theme === 'classic') return classicWarning(c, x, y, progress);
   if (theme === 'desert') return dunesWarning(c, x, y, time, progress);
+  if (theme === 'jungle') return poisonSeep(c, x, y, progress);
   c.save();
   c.translate(x, y);
   c.globalAlpha = 0.25 + 0.75 * progress;
@@ -187,8 +188,6 @@ export function themedHazard(c, x, y, theme, time, progress = 1) {
     c.fillRect(0, 0, 60, 60);
     c.fillStyle = '#eff8fa';
     c.fillRect(0, 0, 60, 60);
-  } else if (theme === 'jungle') {
-    poisonWater(c, 0, 0);
   } else {
     // The floor remains usable throughout the warning; show its imminent pull.
     c.strokeStyle = '#c1a6ff';
@@ -529,15 +528,17 @@ export function drawWind(c, game, time) {
   c.restore();
 }
 
-// Connected snow mask with rounded outer and inner corners.
-function snowMask(c, game) {
+// Connected snow mask with rounded outer and inner corners, for the cells in
+// `rows` (all rows by default), lifted by `lift` pixels.
+function snowMask(c, game, rows = null, lift = 0) {
   const snow = (x, y) => game.tile(x, y) === 'hazard';
   const radius = 18;
   c.beginPath();
-  for (let y = 0; y < 13; y++)
+  for (let y = 0; y < 13; y++) {
+    if (rows && !rows.includes(y)) continue;
     for (let x = 0; x < 15; x++) {
       const px = x * 60,
-        py = y * 60,
+        py = y * 60 - lift,
         n = snow(x, y - 1),
         e = snow(x + 1, y),
         s = snow(x, y + 1),
@@ -572,10 +573,14 @@ function snowMask(c, game) {
           }
       }
     }
+  }
 }
 
-// Snow rolls over the covered area; the moving lip stays close to actual danger.
-export function drawAvalanche(c, game, time) {
+// The avalanche is a deep layer of snow: its lifted top hides what lies
+// behind it, its south edges show a snow face, and objects in front of it
+// still paint over it. `at(depth, paint)` schedules into the depth-sorted scene.
+const SNOW_DEPTH = 22;
+export function drawAvalanche(c, game, time, at) {
   if (game.arena !== 'ice' || game.time < 95) return;
   const [dx, dy] = game.wind;
   const inset = game.layout === 'small' ? 2 : 0;
@@ -583,100 +588,101 @@ export function drawAvalanche(c, game, time) {
     right = (15 - inset) * 60,
     top = inset * 60,
     bottom = (13 - inset) * 60;
+  const H = SNOW_DEPTH;
+  // Before 1:40 a wall of snow rolls toward the arena edge.
   const distance = Math.max(0, 100 - game.time) * 16;
-  c.save();
-  c.fillStyle = '#edf8fc';
-  c.beginPath();
-  if (dx) {
-    const edge = (dx > 0 ? left : right) - dx * distance;
-    c.rect(dx > 0 ? edge - 85 : edge, top - 45, 85, bottom - top + 90);
-  } else {
-    const edge = (dy > 0 ? top : bottom) - dy * distance;
-    c.rect(left - 45, dy > 0 ? edge - 85 : edge, right - left + 90, 85);
-  }
-  c.fill();
-  const approachEdge =
-    (dx ? (dx > 0 ? left : right) : dy > 0 ? top : bottom) - (dx || dy) * distance;
-  if (game.time < 100)
-    for (let i = 0; i < 18; i++) {
-      const wave = Math.sin(time * 4 + i * 0.8) * 5,
-        along = (dx ? top : left) - 30 + (i * ((dx ? bottom - top : right - left) + 60)) / 17;
-      c.fillStyle = '#ffffff';
-      c.beginPath();
-      c.ellipse(
-        dx ? approachEdge : along,
-        dy ? approachEdge : along,
-        11 + wave * 0.4,
-        9 + wave * 0.3,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      c.fill();
-    }
-  c.restore();
+  const edge = (dx ? (dx > 0 ? left : right) : dy > 0 ? top : bottom) - (dx || dy) * distance;
+  const wall = dx
+    ? [dx > 0 ? edge - 85 : edge, top - 45, 85, bottom - top + 90]
+    : [left - 45, dy > 0 ? edge - 85 : edge, right - left + 90, 85];
+  at(wall[1] + wall[3], () => {
+    c.save();
+    c.fillStyle = '#c3dde8';
+    c.fillRect(wall[0], wall[1], wall[2], wall[3]);
+    c.fillStyle = '#edf8fc';
+    c.fillRect(wall[0], wall[1] - H, wall[2], wall[3]);
+    if (game.time < 100)
+      for (let i = 0; i < 18; i++) {
+        const wave = Math.sin(time * 4 + i * 0.8) * 5,
+          along = (dx ? top : left) - 30 + (i * ((dx ? bottom - top : right - left) + 60)) / 17;
+        c.fillStyle = '#ffffff';
+        c.beginPath();
+        c.ellipse(
+          dx ? edge : along,
+          (dy ? edge : along) - H,
+          11 + wave * 0.4,
+          9 + wave * 0.3,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        c.fill();
+      }
+    c.restore();
+  });
   if (game.time < 100) return;
-  const cells = [],
-    edges = [];
-  for (let y = 0; y < 13; y++)
-    for (let x = 0; x < 15; x++)
-      if (game.tile(x, y) === 'hazard') {
-        cells.push([x, y]);
+  for (let y = 0; y < 13; y++) {
+    if (!game.grid[y].includes('hazard')) continue;
+    at(y * 60 + 60, () => {
+      c.save();
+      snowMask(c, game, [y]);
+      c.fillStyle = '#bfdbe7';
+      c.fill(); // South-facing snow face, revealed below the lifted top.
+      snowMask(c, game, [y], H);
+      c.fillStyle = '#eff8fa';
+      c.fill();
+      c.clip();
+      c.strokeStyle = '#aacbd955';
+      c.lineWidth = 4;
+      for (let i = 0; i < 22; i++) {
+        const shift = (time * 65 + i * 63) % 1000;
+        const sx = dx ? (dx > 0 ? shift : 900 - shift) : i * 43,
+          sy = (dy ? (dy > 0 ? shift : 780 - shift) : i * 37) - H;
+        c.beginPath();
+        c.moveTo(sx - dy * 55, sy - dx * 55);
+        c.quadraticCurveTo(sx + dx * 15, sy + dy * 15, sx + dy * 55, sy + dx * 55);
+        c.stroke();
+      }
+      for (let i = 0; i < 70; i++) {
+        const sx = (((i * 173 + dx * time * 135) % 900) + 900) % 900,
+          sy = ((((i * 113 + dy * time * 135) % 780) + 780) % 780) - H;
+        c.fillStyle = i % 3 ? '#ffffffbb' : '#c4dce6';
+        c.beginPath();
+        c.ellipse(sx, sy, 3 + (i % 4), 2 + (i % 3), 0.3, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+      // Rolling puffs along the advancing lip of this row.
+      for (let x = 0; x < 15; x++) {
         const next = game.tile(x + dx, y + dy);
         if (
-          next !== 'hazard' &&
-          next !== 'void' &&
-          x + dx >= 0 &&
-          x + dx < 15 &&
-          y + dy >= 0 &&
-          y + dy < 13
+          game.tile(x, y) !== 'hazard' ||
+          next === 'hazard' ||
+          next === 'void' ||
+          x + dx < 0 ||
+          x + dx >= 15 ||
+          y + dy < 0 ||
+          y + dy >= 13
         )
-          edges.push([x, y]);
+          continue;
+        for (let i = 0; i < 3; i++) {
+          const along = (i + 0.5) * 20,
+            phase = time * 5 + x * 0.7 + y * 0.9 + i;
+          const px = x * 60 + (dx ? (dx > 0 ? 57 : 3) : along),
+            py = y * 60 + (dy ? (dy > 0 ? 57 : 3) : along) - H;
+          const puff = 7 + Math.sin(phase) * 2;
+          c.fillStyle = '#aecddc';
+          c.beginPath();
+          c.ellipse(px - dx * 4, py - dy * 4 + 6, puff + 4, puff, 0, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#f9ffff';
+          c.beginPath();
+          c.ellipse(px - dx * 2, py - dy * 2, puff + 1, puff * 0.75, 0, 0, Math.PI * 2);
+          c.fill();
+        }
       }
-  if (!cells.length) return;
-  c.save();
-  snowMask(c, game);
-  c.fillStyle = '#eff8fa';
-  c.fill();
-  c.clip();
-  c.strokeStyle = '#aacbd955';
-  c.lineWidth = 4;
-  for (let i = 0; i < 22; i++) {
-    const shift = (time * 65 + i * 63) % 1000;
-    const x = dx ? (dx > 0 ? shift : 900 - shift) : i * 43,
-      y = dy ? (dy > 0 ? shift : 780 - shift) : i * 37;
-    c.beginPath();
-    c.moveTo(x - dy * 55, y - dx * 55);
-    c.quadraticCurveTo(x + dx * 15, y + dy * 15, x + dy * 55, y + dx * 55);
-    c.stroke();
+    });
   }
-  for (let i = 0; i < 70; i++) {
-    const x = (((i * 173 + dx * time * 135) % 900) + 900) % 900,
-      y = (((i * 113 + dy * time * 135) % 780) + 780) % 780;
-    c.fillStyle = i % 3 ? '#ffffffbb' : '#c4dce6';
-    c.beginPath();
-    c.ellipse(x, y, 3 + (i % 4), 2 + (i % 3), 0.3, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.restore();
-  c.save();
-  for (const [x, y] of edges)
-    for (let i = 0; i < 3; i++) {
-      const along = (i + 0.5) * 20,
-        phase = time * 5 + x * 0.7 + y * 0.9 + i;
-      const px = x * 60 + (dx ? (dx > 0 ? 57 : 3) : along),
-        py = y * 60 + (dy ? (dy > 0 ? 57 : 3) : along);
-      const puff = 7 + Math.sin(phase) * 2;
-      c.fillStyle = '#aecddc88';
-      c.beginPath();
-      c.ellipse(px - dx * 4, py - dy * 4, puff + 4, puff, 0, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#f9ffff';
-      c.beginPath();
-      c.ellipse(px - dx * 2, py - dy * 2, puff + 1, puff * 0.75, 0, 0, Math.PI * 2);
-      c.fill();
-    }
-  c.restore();
 }
 
 export function drawIceberg(c, game) {
@@ -839,49 +845,110 @@ const ARENA_ICONS = {
 export function arenaIcon(theme) {
   return `<svg viewBox="0 0 160 110" aria-hidden="true"><ellipse cx="80" cy="102" rx="70" ry="6" fill="#0a141c55"/>${ARENA_ICONS[theme]}</svg>`;
 }
+// The Wildgrove temple, seen like everything else from the south and above:
+// four stepped tiers, each with a lit top face and a shaded south face, a
+// central stair, side passages and a shrine on top. Covers the 5x3 footprint
+// and anyone inside it.
 export function sacredTree(c, x, y) {
   c.save();
   c.translate(x, y);
-  const slab = (sx, sy, w, h, color) => {
+  const face = (px, py, w, h, color, r = 3) => {
     c.fillStyle = color;
     c.beginPath();
-    c.roundRect(sx, sy, w, h, 4);
+    c.roundRect(px, py, w, h, r);
     c.fill();
   };
-  slab(-148, -73, 296, 174, '#425748');
-  slab(-141, -75, 282, 164, '#7f9065');
-  slab(-125, -68, 250, 144, '#637c53');
-  slab(-105, -62, 210, 126, '#8e9b70');
-  slab(-82, -53, 164, 107, '#657c52');
-  slab(-57, -44, 114, 88, '#a0a87d');
-  slab(-35, -37, 70, 73, '#73865c');
-  for (const [px, py, w, h] of [
-    [-27, 48, 54, 52],
-    [-27, -84, 54, 39],
-    [-149, -12, 44, 42],
-    [105, -12, 44, 42],
-  ]) {
-    slab(px, py, w, h, '#344c3a');
-    slab(px + 5, py + 5, w - 10, h - 5, '#162f29');
-  }
-  c.strokeStyle = '#bcc49499';
-  c.lineWidth = 2;
-  for (const row of [-60, -38, 8, 35, 67]) {
+  c.fillStyle = '#0a1a1166';
+  c.beginPath();
+  c.roundRect(-154, -86, 308, 184, 14);
+  c.fill();
+  const tops = ['#93a378', '#a0ae84', '#aebb90', '#bcc69d'],
+    fronts = ['#55684a', '#5f7252', '#6a7d5b', '#768863'];
+  for (let k = 0; k < 4; k++) {
+    const w = 148 - 28 * k,
+      north = -94 - 3 * k,
+      south = 70 - 33 * k;
+    face(-w, south - 2, 2 * w, 20, fronts[k]);
+    face(-w, north, 2 * w, south - north + 2, tops[k], 5);
+    c.fillStyle = '#e4ebc855';
+    c.fillRect(-w + 6, north + 2, 2 * w - 12, 2);
+    // Carved band on each riser.
+    c.strokeStyle = '#3f5139';
+    c.lineWidth = 1.5;
     c.beginPath();
-    c.moveTo(-111, row);
-    c.lineTo(-38, row);
-    c.moveTo(38, row);
-    c.lineTo(111, row);
+    for (let bx = -w + 14; bx < w - 8; bx += 22) {
+      c.moveTo(bx, south + 6);
+      c.lineTo(bx + 8, south + 6);
+      c.lineTo(bx + 8, south + 12);
+    }
     c.stroke();
   }
-  c.strokeStyle = '#3c673c';
-  c.lineWidth = 5;
+  // Side passages at the temple's east and west doors.
+  for (const side of [-1, 1]) {
+    face(side < 0 ? -150 : 128, -22, 22, 40, '#16271f', 4);
+    face(side < 0 ? -150 : 128, -22, 22, 6, '#2b3e30', 2);
+  }
+  // Central stair up the south face, and the south doorway beneath it.
+  for (let step = 0; step < 9; step++) {
+    const sy = 72 - step * 11,
+      sw = 22 - step * 0.6;
+    face(-sw, sy, 2 * sw, 7, step % 2 ? '#b9c49a' : '#c7d0a8', 2);
+    face(-sw, sy + 7, 2 * sw, 4, '#5d704e', 1);
+  }
+  face(-18, 64, 36, 26, '#12231b', 9);
+  // The shrine on the top tier.
+  face(-40, -76, 80, 34, '#6a7d5b', 4);
+  face(-46, -98, 92, 26, '#b2be92', 6);
+  face(-46, -76, 92, 6, '#5c6f4f', 2);
+  face(-12, -66, 24, 24, '#132219', 8);
+  c.fillStyle = '#7fe0d0';
   c.beginPath();
-  c.moveTo(-125, -57);
-  c.quadraticCurveTo(-101, -8, -122, 48);
-  c.moveTo(84, -56);
-  c.quadraticCurveTo(111, -7, 83, 57);
+  c.ellipse(0, -88, 10, 4.5, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#132219';
+  c.beginPath();
+  c.arc(0, -88, 2.4, 0, Math.PI * 2);
+  c.fill();
+  // Moss and hanging vines.
+  c.fillStyle = '#5f8f4a';
+  for (const [mx, my, r] of [
+    [-120, -60, 14],
+    [104, -40, 12],
+    [-70, 20, 10],
+    [80, 30, 9],
+    [-30, -50, 8],
+  ]) {
+    c.beginPath();
+    c.ellipse(mx, my, r, r * 0.55, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.strokeStyle = '#3f7a3a';
+  c.lineWidth = 4;
+  c.lineCap = 'round';
+  c.beginPath();
+  for (const [vx, top, len] of [
+    [-128, 68, 18],
+    [-96, 36, 30],
+    [100, 68, 16],
+    [70, 4, 34],
+    [-58, 4, 22],
+  ]) {
+    c.moveTo(vx, top);
+    c.quadraticCurveTo(vx + 6, top + len / 2, vx - 2, top + len);
+  }
   c.stroke();
+  c.fillStyle = '#6fae55';
+  for (const [lx, ly] of [
+    [-128, 86],
+    [-96, 66],
+    [100, 84],
+    [70, 38],
+    [-58, 26],
+  ]) {
+    c.beginPath();
+    c.ellipse(lx, ly, 5, 3, 0.6, 0, Math.PI * 2);
+    c.fill();
+  }
   c.restore();
 }
 // Frost grows during the last two seconds before the shell forms.

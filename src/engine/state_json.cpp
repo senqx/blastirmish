@@ -17,8 +17,8 @@ std::string Arena::json() const {
   auto boolstr = [](bool b) { return b ? "true" : "false"; };
   o << "{\"rules\":{\"fuse\":" << Fuse << ",\"hazardStart\":" << HazardStart
     << ",\"step\":" << SimulationStep << ",\"roundLimit\":" << RoundLimit
-    << ",\"wormDelay\":" << WormDelay << ",\"wormStep\":" << WormStep
-    << "},\"skill\":" << botSkill[1] << ",\"terrainRevision\":" << terrainRevision
+    << ",\"wormStep\":" << WormStep << "},\"skill\":" << botSkill[1]
+    << ",\"sandbox\":" << boolstr(sandbox) << ",\"terrainRevision\":" << terrainRevision
     << ",\"round\":" << round << ",\"time\":" << time << ",\"scores\":[";
   for (int i = 0; i < 4; ++i) {
     if (i)
@@ -95,8 +95,8 @@ std::string Arena::json() const {
       << ",\"eliminatedBy\":" << p.eliminatedBy << ",\"lethalBombOwner\":" << p.lethalBombOwner
       << ",\"lethalBombId\":" << p.lethalBombId
       << ",\"selfEliminated\":" << boolstr(p.selfEliminated)
-      << ",\"eliminations\":" << p.eliminations << ",\"bombsPlaced\":" << p.bombsPlaced
-      << ",\"cratesDestroyed\":" << p.cratesDestroyed
+      << ",\"invincible\":" << boolstr(invincible[i]) << ",\"eliminations\":" << p.eliminations
+      << ",\"bombsPlaced\":" << p.bombsPlaced << ",\"cratesDestroyed\":" << p.cratesDestroyed
       << ",\"upgradesCollected\":" << p.upgradesCollected << ",\"blastX\":" << p.blastX
       << ",\"blastY\":" << p.blastY << ",\"deathX\":" << p.deathX << ",\"deathY\":" << p.deathY
       << '}';
@@ -113,7 +113,7 @@ std::string Arena::json() const {
   for (std::size_t i = 0; i < worms.size(); ++i) {
     const auto &w = worms[i];
     o << (i ? "," : "") << "{\"cells\":[" << w.cells[0] << ',' << w.cells[1] << ',' << w.cells[2]
-      << "],\"direction\":" << w.direction << ",\"at\":" << w.at << '}';
+      << "],\"direction\":" << w.direction << ",\"born\":" << w.born << ",\"at\":" << w.at << '}';
   }
   o << "],\"pickups\":[";
   for (std::size_t i = 0; i < pickups.size(); ++i) {
