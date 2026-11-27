@@ -8,6 +8,8 @@ The project follows the CircuIT Lab structure: an authoritative **C++17 engine**
 compiled to WebAssembly, plus a separate browser UI drawn with vector Canvas
 graphics. The same engine runs natively as the local-network (LAN) host.
 
+Android: download the signed APK from the [1.0.0 release](https://github.com/senqx/blastirmish/releases/tag/v1.0.0).
+
 ## Playing
 
 The game opens with a short logo animation and a main menu with **Play** and
