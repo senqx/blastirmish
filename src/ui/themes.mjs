@@ -2,6 +2,7 @@ import { drawTempleFloor, poisonSeep } from './temple.mjs';
 import { classicBlock, classicScenery, classicSurface, classicWarning } from './classic.mjs';
 import { dunesBlock, dunesScenery, dunesSurface, dunesWarning } from './dunes.mjs';
 import { floorTile, TRAIL_SECONDS } from './visuals.mjs';
+import { cellsPath } from './depth.mjs';
 // Shared geometry and theme accents; gameplay mechanisms come from C++ snapshots.
 export function arenaSurface(c, w, h, time, theme) {
   if (theme === 'classic') return classicSurface(c, w, h);
@@ -528,53 +529,10 @@ export function drawWind(c, game, time) {
   c.restore();
 }
 
-// Connected snow mask with rounded outer and inner corners, for the cells in
-// `rows` (all rows by default), lifted by `lift` pixels.
-function snowMask(c, game, rows = null, lift = 0) {
-  const snow = (x, y) => game.tile(x, y) === 'hazard';
-  const radius = 18;
-  c.beginPath();
-  for (let y = 0; y < 13; y++) {
-    if (rows && !rows.includes(y)) continue;
-    for (let x = 0; x < 15; x++) {
-      const px = x * 60,
-        py = y * 60 - lift,
-        n = snow(x, y - 1),
-        e = snow(x + 1, y),
-        s = snow(x, y + 1),
-        w = snow(x - 1, y);
-      if (snow(x, y)) {
-        const tl = !n && !w ? radius : 0,
-          tr = !n && !e ? radius : 0,
-          br = !s && !e ? radius : 0,
-          bl = !s && !w ? radius : 0;
-        c.moveTo(px + tl, py);
-        c.lineTo(px + 60 - tr, py);
-        c.quadraticCurveTo(px + 60, py, px + 60, py + tr);
-        c.lineTo(px + 60, py + 60 - br);
-        c.quadraticCurveTo(px + 60, py + 60, px + 60 - br, py + 60);
-        c.lineTo(px + bl, py + 60);
-        c.quadraticCurveTo(px, py + 60, px, py + 60 - bl);
-        c.lineTo(px, py + tl);
-        c.quadraticCurveTo(px, py, px + tl, py);
-        c.closePath();
-      } else {
-        for (const [active, cx, cy, dx, dy] of [
-          [n && w, px, py, 1, 1],
-          [n && e, px + 60, py, -1, 1],
-          [s && e, px + 60, py + 60, -1, -1],
-          [s && w, px, py + 60, 1, -1],
-        ])
-          if (active) {
-            c.moveTo(cx, cy);
-            c.lineTo(cx + dx * radius, cy);
-            c.quadraticCurveTo(cx, cy, cx, cy + dy * radius);
-            c.closePath();
-          }
-      }
-    }
-  }
-}
+// Connected snow outline for the cells in `rows` (all rows by default),
+// lifted by `lift` pixels.
+const snowMask = (game, rows = null, lift = 0) =>
+  cellsPath((x, y) => game.tile(x, y) === 'hazard', 18, lift, rows);
 
 // The avalanche is a deep layer of snow: its lifted top hides what lies
 // behind it, its south edges show a snow face, and objects in front of it
@@ -625,13 +583,12 @@ export function drawAvalanche(c, game, time, at) {
     if (!game.grid[y].includes('hazard')) continue;
     at(y * 60 + 60, () => {
       c.save();
-      snowMask(c, game, [y]);
       c.fillStyle = '#bfdbe7';
-      c.fill(); // South-facing snow face, revealed below the lifted top.
-      snowMask(c, game, [y], H);
+      c.fill(snowMask(game, [y])); // South-facing snow face, revealed below the lifted top.
+      const snowTop = snowMask(game, [y], H);
       c.fillStyle = '#eff8fa';
-      c.fill();
-      c.clip();
+      c.fill(snowTop);
+      c.clip(snowTop);
       c.strokeStyle = '#aacbd955';
       c.lineWidth = 4;
       for (let i = 0; i < 22; i++) {

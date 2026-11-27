@@ -75,7 +75,8 @@ const bites = [],
 const eliminations = new Map(),
   crateBreaks = new Map(),
   fireBirths = new Map(),
-  floorFalls = new Map();
+  floorFalls = new Map(),
+  floodBirths = new Map();
 const bombMotion = new Map();
 const poses = new Map(),
   bombBirths = new Map(),
@@ -274,6 +275,7 @@ function start() {
     crateBreaks,
     fireBirths,
     floorFalls,
+    floodBirths,
   ])
     effects.clear();
   bites.length = 0;
@@ -483,6 +485,7 @@ function update(dt) {
         const before = oldGrid[y][x],
           after = game.tile(x, y);
         if (before === 'fragile' && after === 'floor') crateBreaks.set(key(x, y), visualTime);
+        if (before !== 'hazard' && after === 'hazard') floodBirths.set(key(x, y), visualTime);
         if (before !== 'void' && after === 'void')
           floorFalls.set(key(x, y), { at: visualTime, material: before });
       }
@@ -624,17 +627,15 @@ function powerIcon(kind, x, y) {
 // Lab warnings remove shaking tiles from the cache; they are redrawn live.
 const terrainShaken = () => new Set(game.arena === 'lab' ? game.warnings.map(([c]) => c) : []);
 const outside = (x, y) => x < 0 || y < 0 || x >= WIDTH || y >= HEIGHT;
-// Wildgrove's flooded tiles sink like holes, over a pool of poison water.
-const flooded = (x, y) => game.arena === 'jungle' && game.tile(x, y) === 'hazard';
 function terrainHoles() {
   const holes = [];
   for (let y = -1; y <= HEIGHT; y++)
     for (let x = -1; x <= WIDTH; x++)
-      if (outside(x, y) || game.tile(x, y) === 'void' || flooded(x, y)) holes.push([x, y]);
+      if (outside(x, y) || game.tile(x, y) === 'void') holes.push([x, y]);
   return holes;
 }
 function drawFloorCell(x, y, shaken, damagedIce) {
-  if (outside(x, y) || game.tile(x, y) === 'void' || flooded(x, y) || shaken.has(key(x, y))) return;
+  if (outside(x, y) || game.tile(x, y) === 'void' || shaken.has(key(x, y))) return;
   const px = x * TILE,
     py = y * TILE;
   floorTile(floorContext, px, py, x + y, game.arena);
@@ -642,7 +643,7 @@ function drawFloorCell(x, y, shaken, damagedIce) {
     const hits = damagedIce.get(key(x, y));
     floorCrack(floorContext, px, py, hits === 1 ? 0.2 : hits === 2 ? 0.45 : 0.75, 'ice');
   }
-  if (game.tile(x, y) === 'hazard' && game.arena !== 'ice')
+  if (game.tile(x, y) === 'hazard' && game.arena !== 'ice' && game.arena !== 'jungle')
     themedHazard(floorContext, px, py, game.arena, 0);
 }
 function drawBlockRow(y, shaken) {
@@ -756,18 +757,12 @@ function draw() {
   ctx.save();
   ctx.translate(PAD, PAD);
   drawIceberg(ctx, game);
-  if (game.arena === 'jungle') {
-    const pool = [];
-    game.grid.forEach((row, y) =>
-      row.forEach((tile, x) => tile === 'hazard' && pool.push(key(x, y))),
-    );
-    poisonPool(ctx, pool, visualTime);
-  }
   ctx.restore();
   ctx.drawImage(terrain, 0, 0);
   ctx.save();
   ctx.translate(PAD, PAD);
   drawMechanisms(ctx, game, visualTime);
+  if (game.arena === 'jungle') poisonPool(ctx, game, floodBirths, visualTime);
 
   for (const [cell, trace] of cooling) {
     const age = game.time - trace.start;

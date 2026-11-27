@@ -50,8 +50,10 @@ walls and crate rooms than the other arenas.
 Spike traps cycle every five seconds: a one-second rumble with an orange outline,
 then deadly spikes for 0.8 seconds. The final hazard is the poison flood in the
 table above; it defuses bombs and puts out fire on the tiles it covers.
-Flooded tiles sink out of the floor and reveal one continuous pool of murky
-poison water; a green sheen creeps over the tiles that flood next.
+Poison water spreads over the floor as one connected sheet with rounded edges,
+a wet rim and a little thickness at its lower edge; each newly flooded tile
+fills from the side the water came from, and a green sheen creeps over the
+tiles that flood next.
 Characters have swept rugged hair, colored headbands and large machetes.
 
 An optional **Experimental gem race** checkbox appears only for Wildgrove. At the

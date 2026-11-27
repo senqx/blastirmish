@@ -728,26 +728,19 @@ export function lavaHoles(c, cells, theme = 'volcano') {
   // Continuous ribbons blend south depth into thin sides and zero north depth.
   for (const [depth, color] of theme === 'desert'
     ? dunesRim
-    : theme === 'jungle'
+    : theme === 'ice'
       ? [
-          [17, '#0c2418aa'],
-          [13, '#18362a'],
-          [10, '#244635'],
-          [7, '#335a43'],
+          [17, '#16384faa'],
+          [13, '#39738e'],
+          [10, '#69a5bc'],
+          [7, '#b0dbe7'],
         ]
-      : theme === 'ice'
-        ? [
-            [17, '#16384faa'],
-            [13, '#39738e'],
-            [10, '#69a5bc'],
-            [7, '#b0dbe7'],
-          ]
-        : [
-            [17, '#182329aa'],
-            [13, '#202b31'],
-            [10, '#2c373b'],
-            [7, '#3b4145'],
-          ]) {
+      : [
+          [17, '#182329aa'],
+          [13, '#202b31'],
+          [10, '#2c373b'],
+          [7, '#3b4145'],
+        ]) {
     c.fillStyle = color;
     for (const rim of rimLoops) {
       c.beginPath();

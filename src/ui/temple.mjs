@@ -1,3 +1,4 @@
+import { cellsPath } from './depth.mjs';
 // Wildgrove temple visuals: one-way doors, spike traps and the poison flood.
 const WIDTH = 15;
 const ARROW = '#e7c46a';
@@ -55,21 +56,55 @@ export function poisonSeep(c, x, y, progress) {
   c.fill();
   c.restore();
 }
-// Flooded tiles sink out of the floor and reveal one continuous pool of
-// murky poison water, slowly rippling, with bubbles rising and popping.
-export function poisonPool(c, cells, time) {
-  if (!cells.length) return;
+// Poison water lies ON the floor as one connected, rounded sheet with a wet
+// rim and a little thickness at its lower edge. A newly flooded tile fills
+// from the side the water came from. `births` maps cell -> time it flooded.
+const FILL_SECONDS = 0.6;
+export function poisonPool(c, game, births, time) {
+  const hazard = (x, y) => game.tile(x, y) === 'hazard';
+  const settled = (x, y) =>
+    hazard(x, y) && !(time - (births.get(y * 15 + x) ?? -Infinity) < FILL_SECONDS);
+  const sheet = new Path2D(cellsPath(settled, 20));
+  // Filling tiles: a rounded tongue growing from a flooded neighbour.
+  for (const [cell, born] of births) {
+    const age = time - born,
+      x = cell % 15,
+      y = Math.floor(cell / 15);
+    if (age >= FILL_SECONDS || !hazard(x, y)) continue;
+    const p = 1 - (1 - age / FILL_SECONDS) ** 2,
+      grow = 60 * p,
+      px = x * 60,
+      py = y * 60;
+    const from = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ].find(([dx, dy]) => settled(x + dx, y + dy));
+    if (!from) sheet.roundRect(px + 30 - grow / 2, py + 30 - grow / 2, grow, grow, 20);
+    else if (from[0])
+      sheet.roundRect(from[0] < 0 ? px - 10 : px + 70 - grow - 10, py + 4, grow + 10, 52, 20);
+    else sheet.roundRect(px + 4, from[1] < 0 ? py - 10 : py + 70 - grow - 10, 52, grow + 10, 20);
+  }
   c.save();
-  const region = new Path2D();
-  for (const cell of cells) region.rect((cell % 15) * 60, Math.floor(cell / 15) * 60, 60, 60);
-  c.clip(region);
-  c.fillStyle = '#1e4f2a';
-  c.fill(region);
+  c.translate(0, 3);
+  c.fillStyle = '#0f2c18cc';
+  c.fill(sheet, 'nonzero'); // Thickness, seen along the lower edges.
+  c.restore();
+  // The wet rim is stroked first; the sheet then covers its inner half and
+  // every seam between flooded tiles, so only the outer edge stays visible.
+  c.strokeStyle = '#a6ec7cbb';
+  c.lineWidth = 4;
+  c.stroke(sheet);
+  c.save();
+  c.fillStyle = '#2b6a34';
+  c.fill(sheet, 'nonzero');
+  c.clip(sheet, 'nonzero');
   c.lineCap = 'round';
   c.lineWidth = 2;
   for (let row = 0; row < 26; row++) {
     const y = row * 30 + 10;
-    c.strokeStyle = row % 2 ? '#3f8a3e66' : '#6cc45255';
+    c.strokeStyle = row % 2 ? '#4f9a4766' : '#7fd05e55';
     c.beginPath();
     for (let x = 0; x <= 900; x += 15) {
       const wave = y + Math.sin(x / 38 + time * 1.3 + row * 1.7) * 4;
@@ -77,20 +112,22 @@ export function poisonPool(c, cells, time) {
     }
     c.stroke();
   }
-  for (const cell of cells) {
-    const x = (cell % 15) * 60,
-      y = Math.floor(cell / 15) * 60;
-    for (let i = 0; i < 2; i++) {
-      const t = (time * 0.6 + cell * 0.37 + i * 0.5) % 1,
-        bx = x + 16 + ((cell * 13 + i * 23) % 30),
-        by = y + 18 + ((cell * 7 + i * 17) % 26);
-      c.strokeStyle = `rgba(201, 245, 138, ${0.8 * (1 - t)})`;
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.arc(bx, by, 2 + t * 5, 0, Math.PI * 2);
-      c.stroke();
-    }
-  }
+  game.grid.forEach((cells, y) =>
+    cells.forEach((tile, x) => {
+      if (tile !== 'hazard') return;
+      const cell = y * 15 + x;
+      for (let i = 0; i < 2; i++) {
+        const t = (time * 0.6 + cell * 0.37 + i * 0.5) % 1,
+          bx = x * 60 + 16 + ((cell * 13 + i * 23) % 30),
+          by = y * 60 + 18 + ((cell * 7 + i * 17) % 26);
+        c.strokeStyle = `rgba(201, 245, 138, ${0.8 * (1 - t)})`;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(bx, by, 2 + t * 5, 0, Math.PI * 2);
+        c.stroke();
+      }
+    }),
+  );
   c.restore();
 }
 
