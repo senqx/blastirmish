@@ -2,7 +2,7 @@ import { paintScene } from './depth.mjs';
 import { RemoteArena } from './network.mjs';
 import { doorDirection, templeDoor } from './temple.mjs';
 import { fallingWall } from './classic.mjs';
-import { sandworm } from './dunes.mjs';
+import { blastWorm, BLAST_WORM_SPAN, giantWormBite, plasmaBomb } from './dunes.mjs';
 import { ARENAS, installLobby } from './lobby.mjs';
 import {
   arenaSurface,
@@ -30,6 +30,7 @@ import {
   bomb,
   brokenCrate,
   coolingStone,
+  TRAIL_SECONDS,
   explorer,
   fallingStone,
   flame,
@@ -63,8 +64,10 @@ let visualTime = 0,
   revealAt = 0,
   hazardAt = -Infinity,
   celebrationAt = -Infinity;
-// Dunes sandworm strikes: { cells, at } while the worm crosses a line.
-const wormStrikes = [];
+// Dunes: giant-worm bites { cells, at } and blast worms kept until they dive
+// (the engine forgets a worm as soon as its head has crossed its tiles).
+const bites = [],
+  blastWorms = new Map();
 const eliminations = new Map(),
   crateBreaks = new Map(),
   fireBirths = new Map(),
@@ -260,7 +263,8 @@ function start() {
     floorFalls,
   ])
     effects.clear();
-  wormStrikes.length = 0;
+  bites.length = 0;
+  blastWorms.clear();
   revealAt = advanceAt = 0;
   hazardAt = celebrationAt = -Infinity;
   startsAt = visualTime + ROUND_INTRO;
@@ -469,15 +473,23 @@ function update(dt) {
           floorFalls.set(key(x, y), { at: visualTime, material: before });
       }
     if (game.arena === 'desert') {
-      // Tiles swallowed together form the sandworm's row or column.
-      const sunk = [...floorFalls].filter(([, fall]) => fall.at === visualTime).map(([c]) => c);
-      for (const line of [c => Math.floor(c / WIDTH), c => c % WIDTH]) {
-        const groups = new Map();
-        for (const c of sunk) groups.set(line(c), [...(groups.get(line(c)) ?? []), c]);
-        for (const cells of groups.values())
-          if (cells.length >= 3) wormStrikes.push({ cells, at: visualTime });
+      // Each group of connected tiles sunk together is one giant-worm bite.
+      const sunk = new Set(
+        [...floorFalls].filter(([, fall]) => fall.at === visualTime).map(([c]) => c),
+      );
+      for (const seed of sunk) {
+        const cells = [seed];
+        sunk.delete(seed);
+        for (let i = 0; i < cells.length; i++)
+          for (const n of [cells[i] - WIDTH, cells[i] + WIDTH, cells[i] - 1, cells[i] + 1])
+            if (sunk.delete(n)) cells.push(n);
+        bites.push({ cells, at: visualTime });
       }
     }
+  }
+  for (const worm of game.worms ?? []) {
+    const id = `${worm.at}:${worm.cells}`;
+    if (!blastWorms.has(id)) blastWorms.set(id, worm);
   }
   for (const cell of game.fire.keys()) {
     if (!fireBirths.has(cell)) fireBirths.set(cell, { at: visualTime, links: 0 });
@@ -732,7 +744,7 @@ function draw() {
 
   for (const [cell, trace] of cooling) {
     const age = visualTime - trace.at;
-    if (age >= 3.2 || game.tile(cell % WIDTH, Math.floor(cell / WIDTH)) !== 'floor') {
+    if (age >= TRAIL_SECONDS || game.tile(cell % WIDTH, Math.floor(cell / WIDTH)) !== 'floor') {
       cooling.delete(cell);
       continue;
     }
@@ -745,8 +757,15 @@ function draw() {
         trace.links,
         visualTime,
       );
-    else if (game.arena !== 'ice' && !game.fire.has(cell))
-      coolingStone(ctx, (cell % WIDTH) * 60, Math.floor(cell / WIDTH) * 60, age, trace.links);
+    else if (game.arena !== 'ice' && game.arena !== 'classic' && !game.fire.has(cell))
+      coolingStone(
+        ctx,
+        (cell % WIDTH) * 60,
+        Math.floor(cell / WIDTH) * 60,
+        age,
+        trace.links,
+        game.arena === 'desert',
+      );
   }
   for (const p of game.players) {
     if (game.arena === 'lab' || p.alive || p.deathX < 0 || game.tile(p.deathX, p.deathY) !== 'void')
@@ -868,6 +887,7 @@ function draw() {
           game.fire,
           visualTime - (fireBirths.get(c)?.at ?? visualTime),
           WIDTH,
+          game.arena === 'desert',
         );
     });
   for (const [cell, born] of crateBreaks) {
@@ -935,7 +955,7 @@ function draw() {
       );
     } else
       at(by * TILE + 30, () =>
-        bomb(
+        (game.arena === 'desert' ? plasmaBomb : bomb)(
           ctx,
           b.x * 60 + 30,
           b.y * 60 + 31,
@@ -1071,10 +1091,14 @@ function draw() {
     });
   }
   paintScene(scene);
-  for (let i = wormStrikes.length - 1; i >= 0; i--) {
-    const age = visualTime - wormStrikes[i].at;
-    if (age > 0.9) wormStrikes.splice(i, 1);
-    else sandworm(ctx, wormStrikes[i].cells, age);
+  for (let i = bites.length - 1; i >= 0; i--) {
+    const age = visualTime - bites[i].at;
+    if (age > 1.2) bites.splice(i, 1);
+    else giantWormBite(ctx, bites[i].cells, age);
+  }
+  for (const [id, worm] of blastWorms) {
+    if (game.time > worm.at + BLAST_WORM_SPAN * RULES.wormStep) blastWorms.delete(id);
+    else blastWorm(ctx, worm, game.time, RULES.wormDelay, RULES.wormStep);
   }
   // A quick squash-and-pop, with a fading ring and colored sparks.
   for (const [id, e] of eliminations) {
@@ -1275,7 +1299,7 @@ function updateHud() {
   const active = game.bombs.filter(b => b.owner === humanId).length;
   setText('speedLevel', 'LV ' + (1 + Math.ceil(Math.max(0, you.speed - 6.25) - 1e-9)));
   setText('speedValue', Math.round((you.speed / 6.25) * 100) + '%');
-  setText('blastLevel', 'LV ' + (you.range - 2));
+  setText('blastLevel', 'LV ' + (you.range - 1));
   setText('blastValue', you.range + ' tiles');
   setText('bombLevel', 'LV ' + you.capacity);
   setText('bombValue', you.capacity - active + ' / ' + you.capacity);

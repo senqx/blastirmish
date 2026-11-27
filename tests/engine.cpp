@@ -34,7 +34,7 @@ int main() {
     settings.resetRound();
     check(settings.botSkill[2] == skill, "Bot skill persists between rounds");
     for (const auto &p : settings.players)
-      check(p.speed == 6.25 && p.range == 3 && p.capacity == 1,
+      check(p.speed == 6.25 && p.range == 2 && p.capacity == 1,
             "Bot skill keeps starting abilities equal");
     Arena retreat(42, 0, skill);
     empty(retreat);
@@ -412,7 +412,7 @@ int main() {
   check(g.players[0].speed > 6.25, "Speed pickup");
   g.pickups = {{1, 1, Range}, {1, 1, Capacity}};
   g.tick(.01, false);
-  check(g.players[0].range == 4 && g.players[0].capacity == 2, "Range and capacity");
+  check(g.players[0].range == 3 && g.players[0].capacity == 2, "Range and capacity");
   for (int n = 0; n < 20; ++n) {
     g.pickups = {{1, 1, Speed}, {1, 1, Range}, {1, 1, Capacity}};
     g.tick(.01, false);
@@ -1090,19 +1090,48 @@ int main() {
     check(classic.tile(x, y) == Solid && !classic.players[0].alive,
           "A falling wall crushes the player beneath it");
   }
-  // Dunes: the sandworm swallows a whole outer line at once.
+  // Dunes: the giant worm eats the arena chunk by chunk.
   {
     Arena dunes;
     dunes.configureMatch(int(Theme::Desert), 3, 0, -1);
-    const double strike = dunes.hazardCells.front().at;
-    int line = 0;
+    const double bite = dunes.hazardCells.front().at;
+    int size = 0;
     for (const auto &h : dunes.hazardCells)
-      line += std::abs(h.at - strike) < 1e-9;
-    check(line >= Width - 2, "A sandworm strike covers a full outer row");
-    dunes.time = strike - .005;
+      size += std::abs(h.at - bite) < 1e-9;
+    check(size >= 2 && size <= 16 && dunes.hazardCells.back().at <= RoundLimit + 1e-9,
+          "The giant worm bites chunks and finishes by the round limit");
+    const int first = dunes.hazardCells.front().cell;
+    dunes.time = bite - .005;
     dunes.tick(.01, false);
-    check(dunes.tile(Width / 2, 1) == Void && dunes.tile(Width / 2, 2) != Void,
-          "Swallowed sand becomes a pit while the next row stands");
+    check(dunes.tile(first % Width, first / Width) == Void, "A bitten chunk becomes a sand pit");
+  }
+  // Dunes: every blast summons a worm across three tiles through its centre.
+  {
+    Arena dunes;
+    dunes.configureMatch(int(Theme::Desert), 3, 0, -1);
+    empty(dunes);
+    dunes.players[0].x = dunes.players[0].y = 5;
+    dunes.players[1].x = dunes.players[1].y = 11;
+    check(dunes.place(0), "Place a Dunes bomb");
+    dunes.players[0].x = dunes.players[0].y = 11;
+    dunes.tick(Fuse + .01, false);
+    check(dunes.worms.size() == 1 && dunes.worms[0].cells[1] == 5 + 5 * Width,
+          "A blast summons a worm through its centre");
+    const auto worm = dunes.worms[0];
+    const int last = worm.cells[2];
+    dunes.grid[last / Width][last % Width] = Fragile;
+    dunes.tick(worm.at - .02 - dunes.time, false); // The blast has burned out.
+    check(dunes.fire.empty() && dunes.players[1].alive, "The worm surfaces after the fire");
+    dunes.players[1].x = worm.cells[1] % Width;
+    dunes.players[1].y = worm.cells[1] / Width;
+    dunes.tick(worm.at + 1.5 * WormStep - dunes.time, false);
+    check(!dunes.players[1].alive && dunes.players[1].eliminatedBy == 0 &&
+              dunes.players[0].eliminations == 1,
+          "The worm swallows a player and credits the bomb's owner");
+    dunes.tick(WormStep, false);
+    check(dunes.tile(last % Width, last / Width) == Floor, "The worm bursts a jar on its path");
+    dunes.tick(WormStep, false);
+    check(dunes.worms.empty(), "The worm dives after three tiles");
   }
   std::cout << "C++ engine checks passed\n";
 }

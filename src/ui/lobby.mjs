@@ -44,9 +44,9 @@ export const ARENAS = [
     id: 'desert',
     name: 'Dunes',
     description:
-      'Sandstone pillars and clay jars under a hot sun. At 1:40, the sandworm wakes: it swallows whole rows and columns from the edges inward. Watch for rippling sand before it strikes.',
-    hazard: 'SANDWORM',
-    message: 'The sandworm is hunting!',
+      'Sandstone pillars and clay jars under a hot sun. Every blast wakes a sandworm that bursts across three tiles a moment later. At 1:40, the giant worm starts eating the arena chunk by chunk. Rippling sand warns of both.',
+    hazard: 'GIANT WORM',
+    message: 'The giant worm is feeding!',
   },
 ];
 

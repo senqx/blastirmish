@@ -301,6 +301,15 @@ void Arena::step(double dt, bool enableBots) {
       continue;
     FireDamage cause{b.id, b.owner, detonation.instigator, detonation.root, b.x,
                      b.y,  time,    time + FireDuration};
+    if (theme == Theme::Desert) {
+      const int d = std::min(3, int(random() * 4));
+      Worm worm{{}, d, detonation.instigator, time + WormDelay};
+      for (int i = 0; i < 3; ++i) {
+        const int x = b.x + dx[d] * (i - 1), y = b.y + dy[d] * (i - 1);
+        worm.cells[i] = x < 0 || y < 0 || x >= Width || y >= Height ? -1 : cell(x, y);
+      }
+      worms.push_back(worm);
+    }
     for (int c : blastCells(b)) {
       // Count distinct fire exposures, not every tick or overlapping chain blast.
       const Tile surface = tile(c % Width, c / Width);
@@ -345,6 +354,8 @@ void Arena::step(double dt, bool enableBots) {
   }
   if (theme == Theme::Ice)
     collapseCrackedIce();
+  if (theme == Theme::Desert)
+    moveWorms();
   bombs.erase(
       std::remove_if(bombs.begin(), bombs.end(), [&](auto b) { return exploded.count(b.id); }),
       bombs.end());
@@ -365,6 +376,10 @@ void Arena::step(double dt, bool enableBots) {
     const bool fell = lethal;
     // Raised temple spikes impale anyone standing over their tile.
     if (theme == Theme::Jungle && spikesRaised(cell(centerX, centerY)))
+      lethal = true;
+    // Dunes: a passing sandworm swallows whoever stands on its tile.
+    const int swallower = theme == Theme::Desert ? wormKiller(cell(centerX, centerY)) : -2;
+    if (swallower > -2)
       lethal = true;
     // Classic: a wall that drops onto a player's tile crushes them.
     if (theme == Theme::Classic && tile(centerX, centerY) == Solid)
@@ -410,14 +425,15 @@ void Arena::step(double dt, bool enableBots) {
       killer = lethalCause.instigator;
       blastX = lethalCause.x;
       blastY = lethalCause.y;
-    }
+    } else if (swallower > -2)
+      killer = swallower;
     if (p.alive && lethal) {
       p.alive = false;
       p.eliminatedAt = time;
       p.eliminatedBy = killer;
       p.lethalBombOwner = hasCause ? lethalCause.owner : -1;
       p.lethalBombId = hasCause ? lethalCause.bombId : -1;
-      p.selfEliminated = (fell && !hasCause) || (hasCause && killer == p.id);
+      p.selfEliminated = (fell && !hasCause) || killer == p.id;
       p.blastX = blastX;
       p.blastY = blastY;
       if (killer >= 0 && killer < 4 && killer != p.id && teams[killer] != teams[p.id])

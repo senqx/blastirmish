@@ -1,13 +1,7 @@
 import { drawTempleFloor, poisonWater } from './temple.mjs';
-import {
-  classicBlock,
-  classicIcon,
-  classicScenery,
-  classicSurface,
-  classicWarning,
-} from './classic.mjs';
-import { dunesBlock, dunesIcon, dunesScenery, dunesSurface, dunesWarning } from './dunes.mjs';
-import { floorTile } from './visuals.mjs';
+import { classicBlock, classicScenery, classicSurface, classicWarning } from './classic.mjs';
+import { dunesBlock, dunesScenery, dunesSurface, dunesWarning } from './dunes.mjs';
+import { floorTile, TRAIL_SECONDS } from './visuals.mjs';
 // Shared geometry and theme accents; gameplay mechanisms come from C++ snapshots.
 export function arenaSurface(c, w, h, time, theme) {
   if (theme === 'classic') return classicSurface(c, w, h);
@@ -763,63 +757,87 @@ export function drawIceberg(c, game) {
 // Map cards: one small vector diorama per arena, sharing framing and lighting
 // (light from the upper left, a soft ground shadow, one hazard accent each).
 const ARENA_ICONS = {
-  classic: classicIcon,
-  desert: dunesIcon,
+  classic: `
+    <defs><linearGradient id="ic-grass" x2="0" y2="1"><stop stop-color="#7cc864"/><stop offset="1" stop-color="#4f9a45"/></linearGradient></defs>
+    <path d="M18 50q0-8 8-8h108q8 0 8 8v34H18Z" fill="url(#ic-grass)" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M18 84h124v8q0 6-6 6H24q-6 0-6-6Z" fill="#7a5233" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M30 88h100" stroke="#5aa44d" stroke-width="3" stroke-dasharray="4 5"/>
+    <g stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"><rect x="30" y="34" width="24" height="24" rx="4" fill="#a1adb7"/><rect x="30" y="52" width="24" height="10" rx="3" fill="#4d5660"/>
+    <rect x="106" y="34" width="24" height="24" rx="4" fill="#a1adb7"/><rect x="106" y="52" width="24" height="10" rx="3" fill="#4d5660"/>
+    <rect x="68" y="26" width="24" height="24" rx="4" fill="#d06d42"/><rect x="68" y="44" width="24" height="10" rx="3" fill="#7a3d2a"/></g>
+    <path d="M72 33h16M72 40h16M80 26v7M76 33v7M84 33v7" stroke="#f3c2a0" stroke-width="1.6"/>
+    <path d="M34 38h16M110 38h16" stroke="#d6dee4" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="80" cy="74" r="13" fill="#2b3644" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/><circle cx="75" cy="69" r="3.5" fill="#cfd9ea"/>
+    <path d="M86 63q5-9 12-6" fill="none" stroke="#d8a868" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="99" cy="57" r="4" fill="#ffd36b"/><path d="M99 49v3M105 55h-3M104 51l-2 2" stroke="#ffe7a3" stroke-width="2" stroke-linecap="round"/>
+    <path d="M40 74l3-5 3 5M118 72l3-5 3 5" fill="none" stroke="#b6ec8f" stroke-width="2" stroke-linecap="round"/>`,
   volcano: `
-    <circle cx="56" cy="20" r="9" fill="#9aa3a466"/><circle cx="68" cy="12" r="7" fill="#9aa3a455"/><circle cx="96" cy="16" r="8" fill="#9aa3a444"/>
-    <path d="M14 94 54 30h52l40 64Z" fill="#46525a"/>
-    <path d="M14 94 54 30h14L52 94Z" fill="#6a767c"/>
-    <path d="M106 30H94l22 64h30Z" fill="#2f3a42"/>
-    <ellipse cx="80" cy="30" rx="27" ry="7" fill="#273138"/>
-    <ellipse cx="80" cy="31" rx="19" ry="4.5" fill="#ffc35f"/>
-    <path d="M72 34c-3 13 8 19 1 32s7 17 4 28M92 34c5 11-4 17 5 29" fill="none" stroke="#e5633a" stroke-width="7" stroke-linecap="round"/>
-    <path d="M72 34c-3 13 8 19 1 32s7 17 4 28M92 34c5 11-4 17 5 29" fill="none" stroke="#ffd786" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M30 80l10-5 5 7M115 70l9 5-3 7" fill="none" stroke="#8d9a98" stroke-width="3" stroke-linejoin="round"/>
-    <circle cx="62" cy="22" r="2.5" fill="#ffb35c"/><circle cx="100" cy="24" r="2" fill="#ff8c4c"/><circle cx="84" cy="8" r="2" fill="#ffcf73"/>`,
+    <defs><linearGradient id="ic-rock" x2="1"><stop stop-color="#76838a"/><stop offset=".55" stop-color="#4d5960"/><stop offset="1" stop-color="#2f3a41"/></linearGradient>
+    <radialGradient id="ic-glow" cy=".3"><stop stop-color="#ffd36b"/><stop offset="1" stop-color="#ff7a2f" stop-opacity="0"/></radialGradient></defs>
+    <circle cx="58" cy="18" r="9" fill="#a4adb0aa"/><circle cx="72" cy="10" r="7" fill="#a4adb088"/><circle cx="98" cy="14" r="8" fill="#a4adb066"/>
+    <ellipse cx="80" cy="30" rx="34" ry="16" fill="url(#ic-glow)"/>
+    <path d="M12 96 52 32q4-5 10-5h36q6 0 10 5l40 64Z" fill="url(#ic-rock)" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <ellipse cx="80" cy="30" rx="25" ry="6.5" fill="#3a2a25" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <ellipse cx="80" cy="31" rx="18" ry="3.8" fill="#ffc35f"/>
+    <path d="M70 34c-4 14 8 20 0 34s6 18 3 28M92 34c6 12-4 18 5 30s-2 20 4 32" fill="none" stroke="#c9472a" stroke-width="8" stroke-linecap="round"/>
+    <path d="M70 34c-4 14 8 20 0 34s6 18 3 28M92 34c6 12-4 18 5 30s-2 20 4 32" fill="none" stroke="#ffb14f" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M28 82l10-6 6 8M118 70l9 6-3 8" fill="none" stroke="#97a4a6" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M44 56q6-10 14-14" stroke="#9aa7ad" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <circle cx="64" cy="20" r="2.5" fill="#ffb35c"/><circle cx="100" cy="22" r="2" fill="#ff8c4c"/><circle cx="86" cy="6" r="2" fill="#ffcf73"/>`,
   jungle: `
-    <circle cx="22" cy="56" r="20" fill="#2f5a3a"/><circle cx="38" cy="44" r="16" fill="#4a7d45"/>
-    <circle cx="138" cy="54" r="21" fill="#2f5a3a"/><circle cx="124" cy="42" r="15" fill="#4a7d45"/>
-    <path d="M26 90h108V78H26Z" fill="#56664a"/>
-    <path d="M38 78h84V65H38Z" fill="#6a7a56"/>
-    <path d="M50 65h60V52H50Z" fill="#7e8f66"/>
-    <path d="M62 52h36V40H62Z" fill="#93a479"/>
-    <path d="M58 40h44l-7-12H65Z" fill="#a8b88a"/>
-    <path d="M26 78h108M38 65h84M50 52h60" stroke="#c5cfa2" stroke-width="2"/>
-    <path d="M70 90V74q10-10 20 0v16Z" fill="#14271f"/>
-    <path d="M73 33q7-5 14 0-7 5-14 0Z" fill="#7fe0d0"/><circle cx="80" cy="33" r="1.8" fill="#14271f"/>
-    <path d="M44 66q-4 10 2 16M116 66q4 9-2 15M60 53q-3 8 2 12" fill="none" stroke="#3f7a3a" stroke-width="3" stroke-linecap="round"/>
-    <path d="M10 94q12-5 24 0t24 0 24 0 24 0 24 0 20 0v8H10Z" fill="#4e8a3e"/>
-    <path d="M18 95q8-3 16 0M70 96q10-4 20 0M120 95q8-3 16 0" fill="none" stroke="#b6e07a" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="52" cy="99" r="2" fill="#b6e07a"/><circle cx="104" cy="98" r="1.6" fill="#b6e07a"/>`,
+    <defs><linearGradient id="ic-stone" x2="0" y2="1"><stop stop-color="#b3c08e"/><stop offset="1" stop-color="#6f8059"/></linearGradient></defs>
+    <circle cx="22" cy="58" r="20" fill="#2f6a3e" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/><circle cx="38" cy="44" r="15" fill="#4c8f4a" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/><circle cx="33" cy="39" r="4" fill="#8ccf78"/>
+    <circle cx="138" cy="56" r="21" fill="#2f6a3e" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/><circle cx="123" cy="42" r="14" fill="#4c8f4a" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/><circle cx="118" cy="37" r="4" fill="#8ccf78"/>
+    <g stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round" fill="url(#ic-stone)"><path d="M26 92V78h108v14Z"/><path d="M38 78V65h84v13Z"/><path d="M50 65V52h60v13Z"/><path d="M62 52V40h36v12Z"/><path d="M58 40l7-12h30l7 12Z"/></g>
+    <path d="M29 80h102M41 67h78M53 54h54" stroke="#e2e8c2" stroke-width="2"/>
+    <path d="M70 92V76q10-11 20 0v16Z" fill="#14271f" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M73 34q7-6 14 0-7 6-14 0Z" fill="#7fe0d0" stroke="#1f2a33" stroke-width="1.5"/>
+    <path d="M44 66q-5 10 2 18M116 66q5 10-2 18M60 53q-4 8 2 13M100 53q4 8-2 13" fill="none" stroke="#3f7a3a" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="46" cy="84" r="2.5" fill="#f58fa4"/><circle cx="114" cy="84" r="2.5" fill="#ffd46d"/>
+    <path d="M8 96q12-6 24 0t24 0 24 0 24 0 24 0 24 0v6H8Z" fill="#4e8a3e" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>`,
   ice: `
-    <path d="M8 96q16-6 32 0t32 0 32 0 32 0 16 0v8H8Z" fill="#3a7fa3"/>
-    <path d="M18 78 40 52l74-2 30 26-20 20H40Z" fill="#5f9fbd"/>
-    <path d="M18 78 40 52l74-2 30 26-22 8H42Z" fill="#d7f0f6"/>
-    <path d="M42 84h80l-6 12H40Z" fill="#9dd0e2"/>
-    <path d="M36 66 58 26l22 40Z" fill="#7fbcd4"/><path d="M58 26 67 46 58 42 49 49Z" fill="#f7ffff"/>
-    <path d="M68 66 94 16l30 50Z" fill="#66a7c3"/><path d="M94 16 108 40 97 36 88 43 81 40Z" fill="#f7ffff"/>
-    <path d="M120 40q16-6 30 4-12-2-22 6Z" fill="#ffffffcc"/><path d="M128 52q12-3 22 3" stroke="#ffffffaa" stroke-width="3" fill="none" stroke-linecap="round"/>
-    <circle cx="140" cy="34" r="3" fill="#fff"/><circle cx="150" cy="42" r="2" fill="#fff"/>
-    <path d="M56 88l6 3-3 5M106 86l-6 8" stroke="#4b8ba7" stroke-width="2" fill="none"/>`,
+    <defs><linearGradient id="ic-ice" x2="1" y2="1"><stop stop-color="#f4fdff"/><stop offset="1" stop-color="#8fcbe2"/></linearGradient>
+    <linearGradient id="ic-sea" x2="0" y2="1"><stop stop-color="#4f9ec4"/><stop offset="1" stop-color="#2c6f96"/></linearGradient></defs>
+    <path d="M6 88q18-6 36 0t36 0 36 0 36 0v14H6Z" fill="url(#ic-sea)" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M20 86 34 56l16-6 20-28 18 18 14-14 22 30 12 30Z" fill="url(#ic-ice)" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M34 56l16-6 20-28 18 18 14-14 22 30-8 4-12-14-12 10-16-18-14 20-14 4Z" fill="#ffffff"/>
+    <path d="M50 50l8 16M88 40l-6 22M102 26l4 20M70 22l-2 26" stroke="#9dd0e2" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <path d="M24 86h112" stroke="#d7f0f6" stroke-width="3" stroke-linecap="round"/>
+    <path d="M118 22q14-4 26 4-10-1-18 5M124 34q12-2 20 3" fill="none" stroke="#e8f8ff" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="140" cy="16" r="3" fill="#fff"/><circle cx="20" cy="30" r="2.5" fill="#fff"/><circle cx="30" cy="20" r="2" fill="#fff"/>`,
   lab: `
-    <path d="M18 86V30h124v56Z" fill="#3e5672"/>
-    <path d="M18 30 30 18h100l12 12Z" fill="#7f9bb0"/>
-    <path d="M26 36h108v42H26Z" fill="#8aa8bd"/>
-    <path d="M32 40h28v10H32ZM100 40h28v10h-28Z" fill="#284d6b"/>
-    <path d="M36 44h20M104 44h20" stroke="#c1eeee" stroke-width="2.5"/>
-    <ellipse cx="80" cy="76" rx="30" ry="9" fill="#344d68"/>
-    <path d="M54 74V56q0-26 52 0v18q-26 14-52 0Z" fill="#c3eef355" stroke="#d2f6f7" stroke-width="2"/>
-    <circle cx="80" cy="58" r="11" fill="#0b1018"/>
-    <ellipse cx="80" cy="58" rx="20" ry="6" fill="none" stroke="#9fd8e0" stroke-width="2.5"/>
-    <path d="M64 58q16-12 32 0" stroke="#e7fbff" stroke-width="1.5" fill="none"/>
-    <path d="M8 92h144" stroke="#223a52" stroke-width="12"/>
-    <path d="M10 91h140" stroke="#8fb5c8" stroke-width="3"/>
-    <path d="m22 88 6 4-6 4m18-8 6 4-6 4m78-8 6 4-6 4m18-8 6 4-6 4" stroke="#a7e8df" stroke-width="2" fill="none"/>
-    <path d="M40 66h5v7l7 11q2 5-5 5H38q-7 0-4-5l6-11Z" fill="#cde6ee" stroke="#57758e" stroke-width="2"/>
-    <path d="m37 81-2 4h16l-2-4" fill="#6dc9ae"/>`,
+    <defs><linearGradient id="ic-metal" x2="0" y2="1"><stop stop-color="#a9c0cf"/><stop offset="1" stop-color="#5c7790"/></linearGradient>
+    <radialGradient id="ic-hole"><stop offset=".45" stop-color="#05070c"/><stop offset=".75" stop-color="#6a4fd0"/><stop offset="1" stop-color="#6a4fd0" stop-opacity="0"/></radialGradient></defs>
+    <path d="M14 80q0-8 8-8h116q8 0 8 8v10q0 6-6 6H20q-6 0-6-6Z" fill="url(#ic-metal)" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M24 86h112" stroke="#2d4357" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="34" cy="86" r="2.5" fill="#7ff0c8"/><circle cx="126" cy="86" r="2.5" fill="#ff7a8a"/><circle cx="80" cy="86" r="2.5" fill="#ffd46d"/>
+    <path d="M44 74V48q0-30 36-30t36 30v26Z" fill="#c6eef544" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="80" cy="50" r="20" fill="url(#ic-hole)"/>
+    <circle cx="80" cy="50" r="10" fill="#05070c" stroke="#b8a6ff" stroke-width="1.5"/>
+    <ellipse cx="80" cy="50" rx="26" ry="7" fill="none" stroke="#9fe8ee" stroke-width="2.5" transform="rotate(-12 80 50)"/>
+    <path d="M54 34q8-12 22-14" stroke="#ffffffcc" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M22 72V44h14v28M124 72V44h14v28" fill="#3e5672" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M26 50h6M26 56h6M128 50h6M128 56h6" stroke="#7ff0c8" stroke-width="2.5" stroke-linecap="round"/>`,
+  desert: `
+    <defs><linearGradient id="ic-sand" x2="0" y2="1"><stop stop-color="#f0cf92"/><stop offset="1" stop-color="#c99556"/></linearGradient>
+    <linearGradient id="ic-worm" x2="1"><stop stop-color="#e2ab74"/><stop offset="1" stop-color="#9a6238"/></linearGradient></defs>
+    <circle cx="128" cy="22" r="11" fill="#ffe39a" stroke="#f3b65a" stroke-width="2.5"/>
+    <path d="M6 70q30-18 62-6t86-8v42H6Z" fill="url(#ic-sand)" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M14 82q14-5 28 0M96 78q14-5 28 0M60 92q12-4 24 0" fill="none" stroke="#f6e0b3" stroke-width="2.5" stroke-linecap="round"/>
+    <ellipse cx="62" cy="78" rx="16" ry="5" fill="#7a532d"/>
+    <path d="M58 80q-4-30 14-42t30 2" fill="none" stroke="#1f2a33" stroke-width="22" stroke-linecap="round"/>
+    <path d="M58 80q-4-30 14-42t30 2" fill="none" stroke="url(#ic-worm)" stroke-width="17" stroke-linecap="round"/>
+    <path d="M52 66h12M54 54l11 4M64 42l7 9M78 36l1 11" stroke="#8e5c33" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="101" cy="42" r="12" fill="#e0a874" stroke="#1f2a33" stroke-width="2.5"/>
+    <circle cx="103" cy="43" r="8" fill="#4f1714"/>
+    <path d="M96 43l2-3 2 3 2-3 2 3 2-3 2 3 2-3" fill="none" stroke="#f7ead0" stroke-width="1.6"/>
+    <path d="M97 48l2 2 2-2 2 2 2-2 2 2 2-2" fill="none" stroke="#f7ead0" stroke-width="1.4"/>
+    <circle cx="52" cy="66" r="3" fill="#e8c78d"/><circle cx="100" cy="64" r="2.5" fill="#e8c78d"/><circle cx="96" cy="56" r="2" fill="#e8c78d"/>
+    <path d="M18 74v-16q0-4 4-4h14q4 0 4 4v16Z" fill="#bd8a50" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/><path d="M18 62h22" stroke="#9a6a3a" stroke-width="2"/>
+    <path d="M122 76q-8-2-8-12 0-8 10-9 10 1 10 9 0 10-8 12Z" fill="#c8763f" stroke="#1f2a33" stroke-width="2.5" stroke-linejoin="round"/><path d="M115 64h18" stroke="#2f7d8e" stroke-width="3"/>`,
 };
 export function arenaIcon(theme) {
-  return `<svg viewBox="0 0 160 110" aria-hidden="true"><ellipse cx="80" cy="100" rx="70" ry="7" fill="#0a141c55"/>${ARENA_ICONS[theme]}</svg>`;
+  return `<svg viewBox="0 0 160 110" aria-hidden="true"><ellipse cx="80" cy="102" rx="70" ry="6" fill="#0a141c55"/>${ARENA_ICONS[theme]}</svg>`;
 }
 export function sacredTree(c, x, y) {
   c.save();
@@ -1154,7 +1172,7 @@ export function orbitTile(c, cell, age, material, game) {
   c.restore();
 }
 export function electricTrail(c, x, y, age, links, time) {
-  const alpha = Math.max(0, 1 - age / 3.2);
+  const alpha = Math.max(0, 1 - age / TRAIL_SECONDS);
   c.save();
   c.translate(x + 30, y + 30);
   c.lineJoin = 'round';

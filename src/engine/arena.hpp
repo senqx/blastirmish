@@ -10,6 +10,9 @@ constexpr int Width = 15, Height = 13;
 constexpr double SimulationStep = 1.0 / 120;
 constexpr double Fuse = 2.5, FireDuration = .65, Confirmation = 1, HazardStart = 100,
                  RoundLimit = 160;
+// Dunes: every blast summons a sandworm. The sand ripples for WormDelay, then
+// the worm crosses three tiles through the blast centre, WormStep per tile.
+constexpr double WormDelay = .7, WormStep = .2;
 enum Tile { Floor, Solid, Fragile, Void, Hazard };
 enum class Layout { Big, Small, Open };
 enum class Theme { Volcano, Jungle, Ice, Lab, Classic, Desert };
@@ -36,7 +39,7 @@ struct Player {
   bool alive = true, frozen = false;
   double stillFor = 0, breakIce = 0, blastShieldUntil = 0;
   double nextThink = 0, speed = 6.25;
-  int range = 3, capacity = 1;
+  int range = 2, capacity = 1;
 };
 struct Bomb {
   int id, owner, x, y, range;
@@ -48,6 +51,11 @@ struct Bomb {
 struct FireDamage {
   int bombId, owner, instigator, rootBomb, x, y;
   double ignitedAt, expires;
+};
+struct Worm {
+  std::array<int, 3> cells; // in travel order; -1 outside the arena
+  int direction, instigator;
+  double at; // surfaces at cells[0]; cells[i] is crossed during [at + i, at + i + 1) x WormStep
 };
 struct Pickup {
   int x, y;
@@ -83,6 +91,8 @@ class Arena {
   void updateFreezing(Player &p, double startX, double startY, double dt);
   void transportLab(double dt);
   void collapseCrackedIce();
+  void moveWorms();
+  int wormKiller(int cell) const;
   void consumeHazards();
   bool resolveGemTrial();
 
@@ -98,6 +108,7 @@ public:
   std::array<int, 4> botSkill{{DefaultBotSkill, DefaultBotSkill, DefaultBotSkill, DefaultBotSkill}};
   void setBotSkill(int percent);
   std::vector<Bomb> bombs;
+  std::vector<Worm> worms;
   std::vector<Pickup> pickups;
   std::map<int, double> fire;
   std::map<int, std::vector<FireDamage>> fireDamage;

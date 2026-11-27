@@ -29,7 +29,7 @@ try {
     'Main menu hides the arena and gameplay HUD',
   );
   await b.assert(
-    `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();w._game_select_map(2,150);w._game_tick(.5);const a=JSON.parse(w.UTF8ToString(w._game_state()));w._game_select_map(2,-5);const b=JSON.parse(w.UTF8ToString(w._game_state()));return a.skill===110 && b.skill===0 && a.players.every(q=>q.speed===6.25 && q.range===3 && q.capacity===1);})()`,
+    `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();w._game_select_map(2,150);w._game_tick(.5);const a=JSON.parse(w.UTF8ToString(w._game_state()));w._game_select_map(2,-5);const b=JSON.parse(w.UTF8ToString(w._game_state()));return a.skill===110 && b.skill===0 && a.players.every(q=>q.speed===6.25 && q.range===2 && q.capacity===1);})()`,
     'Engine clamps bot skill to 0-110% and keeps starting abilities equal',
   );
   // Bot planning cost per simulation step at the most demanding skill.
@@ -115,11 +115,11 @@ try {
     `(()=>{window.botMoved=[false,false,false];function sample(){for(const p of readState().players.slice(1))if(Math.hypot(p.x-(p.id===3?1:13),p.y-(p.id===1?1:11))>.1)botMoved[p.id-1]=true;if(!botMoved.every(Boolean))requestAnimationFrame(sample);}sample();})()`,
   );
   await b.assert(
-    "document.querySelector('#speedValue').textContent==='100%' && document.querySelector('#blastValue').textContent==='3 tiles'",
+    "document.querySelector('#speedValue').textContent==='100%' && document.querySelector('#blastValue').textContent==='2 tiles'",
     'Attribute HUD shows starting speed and blast range',
   );
   await b.assert(
-    'readState().players.every(p=>p.range===3 && p.capacity===1 && p.speed===6.25)',
+    'readState().players.every(p=>p.range===2 && p.capacity===1 && p.speed===6.25)',
     'Equal starting abilities from C++',
   );
   await b.assert(

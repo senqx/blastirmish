@@ -331,6 +331,36 @@ void Arena::consumeHazards() {
     ++terrainRevision;
 }
 
+// The worm's head crosses one tile per WormStep. Jars on its path burst;
+// pillars and pits are passed underground.
+int Arena::wormKiller(int c) const {
+  for (const auto &w : worms)
+    for (int i = 0; i < 3; ++i)
+      if (w.cells[i] == c && tile(c % Width, c / Width) == Floor && time >= w.at + i * WormStep &&
+          time < w.at + (i + 1) * WormStep)
+        return w.instigator;
+  return -2;
+}
+void Arena::moveWorms() {
+  for (const auto &w : worms)
+    for (int i = 0; i < 3; ++i) {
+      const int c = w.cells[i];
+      if (c < 0 || time < w.at + i * WormStep || time >= w.at + (i + 1) * WormStep ||
+          tile(c % Width, c / Width) != Fragile)
+        continue;
+      grid[c / Width][c % Width] = Floor;
+      ++terrainRevision;
+      if (w.instigator >= 0 && w.instigator < 4)
+        ++players[w.instigator].cratesDestroyed;
+      if (random() < .3)
+        pickups.push_back(
+            {c % Width, c / Width, static_cast<Power>(std::min(2, int(random() * 3)))});
+    }
+  worms.erase(std::remove_if(worms.begin(), worms.end(),
+                             [&](const Worm &w) { return time >= w.at + 3 * WormStep; }),
+              worms.end());
+}
+
 bool Arena::resolveGemTrial() {
   if (gemCell < 0) {
     // The gem appears on an open outer site as the flood begins.

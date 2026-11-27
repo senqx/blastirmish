@@ -7,25 +7,74 @@ function box(c, x, y, w, h, r, fill) {
   c.fill();
 }
 
+// Turf blocks: the shared floor slab with grass on top and soil in front.
 export const classicFloor = {
-  '#182022': '#1d4426',
-  '#273032': '#3c8640',
-  '#20292c': '#2e6a35',
-  '#303a3b': '#55a64b',
-  '#343e3f': '#62b356',
-  '#68736c66': '#d4f5ae55',
-  '#4c5955': '#7cc164',
+  '#182022': '#2e2116',
+  '#273032': '#6b4a2e',
+  '#20292c': '#563a22',
+  '#303a3b': '#5aa44d',
+  '#343e3f': '#63ad54',
+  '#68736c66': '#c9f0a077',
+  '#4c5955': '#3f7d39',
+  '#15202488': '#3a281888',
+  '#6d797255': '#8fd47755',
+  '#69766e55': '#8fd47755',
 };
+// Grass details drawn over the slab: a fringe over the soil, tufts and the
+// occasional flower.
+export function classicTurf(c, x, y, variant) {
+  c.save();
+  c.fillStyle = '#4d9443';
+  c.beginPath();
+  c.moveTo(x + 9, y + 46);
+  for (let i = 0; i <= 8; i++) c.lineTo(x + 9 + i * 5.5, y + (i % 2 ? 51 : 46));
+  c.lineTo(x + 53, y + 46);
+  c.fill();
+  c.strokeStyle = '#8fd477';
+  c.lineWidth = 1.6;
+  c.lineCap = 'round';
+  for (const [tx, ty] of [
+    [14 + (variant % 3) * 9, 14 + (variant % 4) * 4],
+    [38 - (variant % 2) * 8, 33 - (variant % 3) * 5],
+  ]) {
+    c.beginPath();
+    c.moveTo(x + tx - 3, y + ty - 4);
+    c.lineTo(x + tx, y + ty);
+    c.lineTo(x + tx + 1, y + ty - 6);
+    c.moveTo(x + tx, y + ty);
+    c.lineTo(x + tx + 4, y + ty - 3);
+    c.stroke();
+  }
+  if (variant % 7 === 3) {
+    c.fillStyle = '#fff7d6';
+    for (const [fx, fy] of [
+      [0, -2.5],
+      [2.5, 0],
+      [0, 2.5],
+      [-2.5, 0],
+    ]) {
+      c.beginPath();
+      c.arc(x + 42 + fx, y + 17 + fy, 2, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.fillStyle = '#ffc94d';
+    c.beginPath();
+    c.arc(x + 42, y + 17, 1.6, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
 
 export function classicBlock(c, x, y, fragile) {
   c.save();
   c.translate(x, y);
   box(c, 5, 12, 50, 44, 8, '#0f1d1266');
   if (fragile) {
-    // Breakable brick block.
+    // Breakable brick block with mortar lines and a lit top edge.
     box(c, 6, 1, 48, 53, 6, '#7a3d2a');
     box(c, 6, -6, 48, 44, 6, '#c8673f');
-    c.strokeStyle = '#8f4630';
+    box(c, 6, 30, 48, 8, 4, '#b25a36');
+    c.strokeStyle = '#efc7a3aa';
     c.lineWidth = 2;
     c.beginPath();
     for (const row of [5, 16, 27]) {
@@ -48,14 +97,41 @@ export function classicBlock(c, x, y, fragile) {
       c.lineTo(bx, row + 10);
     }
     c.stroke();
+    c.strokeStyle = '#5c2a1c';
+    c.lineWidth = 2;
+    c.beginPath();
+    for (const row of [44, 50]) {
+      c.moveTo(9, row);
+      c.lineTo(51, row);
+    }
+    c.stroke();
     box(c, 9, -4, 18, 3, 1.5, '#f0a27a');
   } else {
-    // Indestructible stone pillar with a bevelled top.
+    // Indestructible cut-stone pillar with a bevelled cap.
     box(c, 5, 1, 50, 53, 8, '#4d5660');
-    box(c, 5, -6, 50, 45, 8, '#97a3ae');
-    box(c, 11, -1, 38, 33, 5, '#7d8994');
-    box(c, 11, -1, 38, 6, 3, '#b8c3cc');
-    box(c, 13, 42, 34, 4, 2, '#3b434b');
+    box(c, 5, -6, 50, 45, 8, '#a1adb7');
+    box(c, 11, -1, 38, 33, 5, '#8693a0');
+    box(c, 11, -1, 38, 6, 3, '#c3ced6');
+    c.strokeStyle = '#6c7884';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(14, 16);
+    c.lineTo(46, 16);
+    c.moveTo(30, 16);
+    c.lineTo(30, 29);
+    c.moveTo(20, 5);
+    c.lineTo(20, 16);
+    c.moveTo(40, 5);
+    c.lineTo(40, 16);
+    c.stroke();
+    c.strokeStyle = '#3b434b';
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(9, 47);
+    c.lineTo(51, 47);
+    c.moveTo(30, 40);
+    c.lineTo(30, 53);
+    c.stroke();
   }
   c.restore();
 }
@@ -78,34 +154,54 @@ export function fallingWall(c, x, y, progress) {
   c.restore();
 }
 
+// The field around and under the arena: mown stripes of grass.
 export function classicSurface(c, w, h) {
-  c.fillStyle = '#16301c';
+  c.fillStyle = '#2f6331';
   c.fillRect(0, 0, w, h);
+  c.fillStyle = '#346c36';
+  for (let x = 0; x < w; x += 120) c.fillRect(x, 0, 60, h);
 }
 
-// A tidy sports field: striped grass with a white boundary line.
+// A park around the pitch: mown stripes, a hedge border, round trees and
+// flower beds, all in the cartoon style of the arena.
 export function classicScenery() {
-  let markup = '<rect width="1020" height="960" fill="#2c5a31"/>';
-  for (let i = 0; i < 12; i++)
-    markup += `<rect x="${i * 85}" y="0" width="42" height="960" fill="#336839"/>`;
+  let markup = '<rect width="1020" height="960" fill="#2f6331"/>';
+  for (let i = 0; i < 9; i++)
+    markup += `<rect x="${i * 120}" y="0" width="60" height="960" fill="#346c36"/>`;
   markup +=
-    '<path d="M0 0H1020V960H0Z M115 155V805H905V155Z" fill="#00000022" fill-rule="evenodd"/>' +
-    '<rect x="88" y="128" width="844" height="704" rx="18" fill="none" stroke="#e9f5dd" stroke-width="6" opacity=".7"/>';
-  for (let i = 0; i < 10; i++) {
-    const x = 120 + i * 88;
-    markup += `<circle cx="${x}" cy="62" r="14" fill="${['#5dd9c0', '#f4b565', '#b497f5', '#ee879f'][i % 4]}" opacity=".55"/><circle cx="${x + 30}" cy="900" r="14" fill="${['#ee879f', '#5dd9c0', '#f4b565', '#b497f5'][i % 4]}" opacity=".55"/>`;
-  }
+    '<path d="M0 0H1020V960H0Z M100 140V820H920V140Z" fill="#1d3f2155" fill-rule="evenodd"/>' +
+    '<rect x="78" y="118" width="864" height="724" rx="26" fill="none" stroke="#2a5a2b" stroke-width="34"/>' +
+    '<rect x="78" y="118" width="864" height="724" rx="26" fill="none" stroke="#3f7f3a" stroke-width="24"/>' +
+    '<rect x="78" y="112" width="864" height="724" rx="26" fill="none" stroke="#5aa04f" stroke-width="6" stroke-dasharray="3 14" stroke-linecap="round"/>';
+  const tree = (x, y, r) =>
+    `<ellipse cx="${x}" cy="${y + r * 0.95}" rx="${r * 0.9}" ry="${r * 0.3}" fill="#0f2a1466"/>` +
+    `<rect x="${x - 5}" y="${y}" width="10" height="${r * 0.9}" rx="4" fill="#6b4a2e"/>` +
+    `<circle cx="${x}" cy="${y - r * 0.2}" r="${r}" fill="#2f7a3a"/>` +
+    `<circle cx="${x - r * 0.35}" cy="${y - r * 0.45}" r="${r * 0.55}" fill="#3f9246"/>` +
+    `<circle cx="${x - r * 0.45}" cy="${y - r * 0.6}" r="${r * 0.18}" fill="#7cc66f"/>`;
+  const flowers = (x, y) =>
+    `<ellipse cx="${x}" cy="${y}" rx="34" ry="13" fill="#5a3d24"/><ellipse cx="${x}" cy="${y - 3}" rx="30" ry="10" fill="#6d4c2e"/>` +
+    [-18, -6, 6, 18]
+      .map(
+        (dx, i) =>
+          `<circle cx="${x + dx}" cy="${y - 5 + (i % 2) * 4}" r="5" fill="${['#ffd46d', '#f58fa4', '#fff4d6', '#b497f5'][i]}"/>`,
+      )
+      .join('');
+  for (const [x, y, r] of [
+    [44, 70, 30],
+    [976, 76, 32],
+    [40, 520, 26],
+    [982, 430, 28],
+    [50, 900, 30],
+    [970, 896, 30],
+  ])
+    markup += tree(x, y, r);
+  for (const [x, y] of [
+    [300, 62],
+    [720, 62],
+    [300, 905],
+    [720, 905],
+  ])
+    markup += flowers(x, y);
   return markup;
 }
-
-export const classicIcon = `
-  <path d="M20 88 32 30h96l12 58Z" fill="#3c8640"/>
-  <path d="M20 88h120v8H20Z" fill="#1d4426"/>
-  <path d="M40 40h16v14H40ZM72 40h16v14H72ZM104 40h16v14h-16ZM40 64h16v14H40ZM104 64h16v14h-16Z" fill="#97a3ae"/>
-  <path d="M40 54h16v4H40ZM72 54h16v4H72ZM104 54h16v4h-16ZM40 78h16v4H40ZM104 78h16v4h-16Z" fill="#4d5660"/>
-  <path d="M56 40h16v14H56ZM88 64h16v14H88Z" fill="#c8673f"/>
-  <path d="M56 54h16v4H56ZM88 78h16v4H88Z" fill="#7a3d2a"/>
-  <circle cx="72" cy="70" r="9" fill="#2a3140"/><circle cx="69" cy="67" r="2.5" fill="#cfd9ea"/>
-  <path d="M76 62q4-8 10-6" fill="none" stroke="#e0b06a" stroke-width="2"/><circle cx="87" cy="55" r="2.5" fill="#ffd36b"/>
-  <path d="M34 20h20v8H34Z" fill="#97a3ae"/><path d="M34 28h20v3H34Z" fill="#4d5660"/>
-  <path d="M44 4v12M40 12l4 5 4-5" stroke="#f4efe6" stroke-width="2" fill="none"/>`;

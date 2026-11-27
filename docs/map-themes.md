@@ -15,7 +15,7 @@ Warnings and labels follow the selected theme. Only Volcano uses the crater back
 
 Create lobby enters an empty guest lobby. Add bots or wait for LAN participants there; there is no separate bot-play shortcut. A match always requires at least two participants.
 
-Block materials follow each setting: Classic uses stone pillars and brick blocks; Dunes uses sandstone and clay jars; Volcano uses volcanic ore and timber crates; Wildgrove uses mossy boulders and tied bamboo crates; Frostfall uses darker frozen solid blocks, soft breakable snow blocks and blue ice flooring; Lab uses vented metal blocks and chemical canisters. Block height and perspective stay consistent across arenas. Breakable-block fragments match their materials.
+Block materials follow each setting: Classic uses stone pillars and brick blocks; Dunes uses sandstone and clay jars; Volcano uses volcanic ore and timber crates; Wildgrove uses mossy boulders and tied bamboo crates; Frostfall uses darker frozen solid blocks, soft breakable snow blocks and blue ice flooring; Lab uses vented metal blocks and chemical canisters. Block height and perspective stay consistent across arenas. Breakable-block fragments match their materials. Blasts leave a trail that fades within 1.6 seconds (a cooling line, fused glass on Dunes, sparks on Lab); Classic and Frostfall have none.
 
 Only Volcano starts with an open edge. Other maps have a solid perimeter included in the final hazard. Frostfall sits on a thick floating iceberg surrounded by polar water; its perimeter also shelters players from the wind until the avalanche reaches it.
 
@@ -75,7 +75,7 @@ During the last ten seconds it pulses faster and the container lights flash.
 
 ## Classic
 
-Nothing but stone pillars and brick blocks on a grass field, with the same
+Nothing but cut-stone pillars and brick blocks on grass turf in a small park, with the same
 mirrored layouts as Volcano. At 100 seconds walls start dropping one at a time,
 about every 0.4 seconds on the Big layout, in a spiral from a random corner toward the centre. A growing
 shadow marks the next walls; a wall landing on a player's tile crushes them. By
@@ -84,9 +84,17 @@ player colour with a white face plate.
 
 ## Dunes
 
-Sandstone pillars and clay jars on a sand island. At 100 seconds the sandworm
-wakes and swallows a whole outer row or column about every 2.5 seconds (Big layout), alternating
-top, bottom, left and right, so the safe area shrinks evenly toward the centre.
-Rippling sand warns two seconds before each strike; swallowed tiles become sand
-pits. Characters are desert nomads: a hood in their player colour, goggles and a
-sand scarf, with a curved knife on the back.
+Sandstone pillars and painted clay jars on flat, rippled sand. Bombs are
+high-tech plasma charges: their blast is blue and leaves a short trail of fused
+glass. Every explosion wakes a sandworm. The sand ripples for 0.7 seconds, then
+the worm surfaces from a random side (north, east, south or west) and crosses
+three tiles through the blast centre, 0.2 seconds per tile, before diving back
+in. It bursts jars on its way and swallows anyone standing on the tile its head
+is crossing; the elimination goes to the bomb's owner. Pillars and pits are
+passed underground.
+
+At 100 seconds the giant worm starts eating the arena in random chunks of about
+seven tiles, one bite every few seconds until 160 seconds. Rippling sand warns
+two seconds before each bite; eaten tiles become sand pits. Characters are
+desert nomads: a hood in their player colour, goggles and a sand scarf, with a
+curved knife on the back.

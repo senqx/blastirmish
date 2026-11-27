@@ -1,16 +1,39 @@
-import { classicFloor } from './classic.mjs';
-import { dunesFloor, dunesRim } from './dunes.mjs';
-// Small vector shapes and one cached light texture keep effects inexpensive.
-const light = document.createElement('canvas');
-light.width = 96;
-light.height = 96;
-const lightContext = light.getContext('2d');
-const glow = lightContext.createRadialGradient(48, 48, 3, 48, 48, 48);
-glow.addColorStop(0, '#ffbd5b66');
-glow.addColorStop(0.45, '#ff6b242b');
-glow.addColorStop(1, '#ff6b2400');
-lightContext.fillStyle = glow;
-lightContext.fillRect(0, 0, 96, 96);
+import { classicFloor, classicTurf } from './classic.mjs';
+import { dunesFloorTile, dunesRim } from './dunes.mjs';
+// Small vector shapes and cached glow textures keep effects inexpensive.
+// Pre-rendered blast glows: orange fire, and the Dunes' blue plasma.
+function glowCanvas(inner, outer) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  const context = canvas.getContext('2d');
+  const gradient = context.createRadialGradient(48, 48, 3, 48, 48, 48);
+  gradient.addColorStop(0, inner);
+  gradient.addColorStop(0.45, outer + '2b');
+  gradient.addColorStop(1, outer + '00');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 96, 96);
+  return canvas;
+}
+const FIRE = {
+  light: glowCanvas('#ffbd5b66', '#ff6b24'),
+  body: '#e95026',
+  arm: '#f8792c',
+  tongue: '#ffad43',
+  tip: '#ffd779',
+  core: '#fff0b0',
+  spark: '#ffd681',
+  ring: '#ffe2a0',
+};
+const PLASMA = {
+  light: glowCanvas('#7fd8ff66', '#2f8cff'),
+  body: '#2367d8',
+  arm: '#348fe8',
+  tongue: '#4fc3ff',
+  tip: '#aef0ff',
+  core: '#f0fdff',
+  spark: '#c4f4ff',
+  ring: '#d6f6ff',
+};
 function box(c, x, y, w, h, r, color) {
   c.fillStyle = color;
   c.beginPath();
@@ -42,7 +65,6 @@ const floorPalettes = {
     '#4c5955': '#5f7852',
   },
   classic: classicFloor,
-  desert: dunesFloor,
   lab: {
     '#182022': '#1d2930',
     '#273032': '#2d3b45',
@@ -54,6 +76,7 @@ const floorPalettes = {
   },
 };
 export function floorTile(c, x, y, variant, theme = 'volcano') {
+  if (theme === 'desert') return dunesFloorTile(c, x, y, variant);
   const color = value => floorPalettes[theme]?.[value] ?? value;
   c.save();
   c.lineJoin = 'round';
@@ -116,6 +139,7 @@ export function floorTile(c, x, y, variant, theme = 'volcano') {
     box(c, x + 39, y + 18, 3, 2, 1, color('#69766e55'));
   }
   c.restore();
+  if (theme === 'classic') classicTurf(c, x, y, variant);
 }
 export function mineBlock(c, x, y, cell) {
   c.save();
@@ -751,8 +775,11 @@ export function lavaSplash(c, x, y, age, strength = 1) {
   }
   c.restore();
 }
-export function coolingStone(c, px, py, age, links = 10) {
-  const p = Math.min(1, age / 3.2),
+// Seconds an explosion trail stays visible.
+export const TRAIL_SECONDS = 1.6;
+// Fire leaves a cooling line in the stone; Dunes plasma leaves fused blue glass.
+export function coolingStone(c, px, py, age, links = 10, glass = false) {
+  const p = Math.min(1, age / TRAIL_SECONDS),
     heat = Math.pow(1 - p, 2);
   c.save();
   // Neighboring strokes meet without overlapping translucent end caps.
@@ -798,17 +825,17 @@ export function coolingStone(c, px, py, age, links = 10) {
     }
   }
   c.globalAlpha = (1 - p) * 0.35;
-  c.strokeStyle = '#3a2823';
+  c.strokeStyle = glass ? '#2a5f80' : '#3a2823';
   c.lineWidth = 7;
   c.stroke();
-  c.globalAlpha = heat * 0.45;
-  c.strokeStyle = '#d46c2e';
+  c.globalAlpha = (glass ? 1 - p : heat) * 0.45;
+  c.strokeStyle = glass ? '#57b8e8' : '#d46c2e';
   c.lineWidth = 5;
   c.stroke();
   c.globalAlpha = heat * 0.8;
-  c.strokeStyle = `rgb(${Math.round(255 - 27 * p)},${Math.round(
-    209 - 70 * p,
-  )},${Math.round(122 - 55 * p)})`;
+  c.strokeStyle = glass
+    ? '#e4fbff'
+    : `rgb(${Math.round(255 - 27 * p)},${Math.round(209 - 70 * p)},${Math.round(122 - 55 * p)})`;
   c.lineWidth = 2.8;
   c.stroke();
   c.restore();
@@ -975,25 +1002,26 @@ export function fallingStone(c, px, py, cell, age, material = 'floor', theme = '
   lavaSplash(c, px + 30, py + 46, age - 0.42, 0.8);
   c.restore();
 }
-export function flame(c, px, py, cell, time, fire, age, width = 15) {
+export function flame(c, px, py, cell, time, fire, age, width = 15, plasma = false) {
+  const look = plasma ? PLASMA : FIRE;
   const x = px + 30,
     y = py + 30,
     pulse = Math.sin(time * 22 + cell * 1.7);
-  c.drawImage(light, x - 48, y - 48);
+  c.drawImage(look.light, x - 48, y - 48);
   // Connected arms make the blast read as a continuous path, with rounded ends.
-  c.fillStyle = '#e95026';
+  c.fillStyle = look.body;
   c.beginPath();
   c.roundRect(x - 24, y - 22, 48, 44, 13);
   c.fill();
-  if (cell % width > 0 && fire.has(cell - 1)) box(c, px - 2, y - 17, 33, 34, 8, '#f8792c');
-  if (cell % width < width - 1 && fire.has(cell + 1)) box(c, x, y - 17, 33, 34, 8, '#f8792c');
-  if (fire.has(cell - width)) box(c, x - 17, py - 2, 34, 33, 8, '#f8792c');
-  if (fire.has(cell + width)) box(c, x - 17, y, 34, 33, 8, '#f8792c');
+  if (cell % width > 0 && fire.has(cell - 1)) box(c, px - 2, y - 17, 33, 34, 8, look.arm);
+  if (cell % width < width - 1 && fire.has(cell + 1)) box(c, x, y - 17, 33, 34, 8, look.arm);
+  if (fire.has(cell - width)) box(c, x - 17, py - 2, 34, 33, 8, look.arm);
+  if (fire.has(cell + width)) box(c, x - 17, y, 34, 33, 8, look.arm);
   for (let i = 0; i < 3; i++) {
     const fx = x + (i - 1) * 13,
       fy = y + 13 + Math.sin(time * 18 + cell + i) * 3;
     const height = 24 + 7 * Math.sin(time * 16 + cell * 2 + i * 2);
-    c.fillStyle = i === 1 ? '#ffd779' : '#ffad43';
+    c.fillStyle = i === 1 ? look.tip : look.tongue;
     c.beginPath();
     c.moveTo(fx - 9, fy);
     c.quadraticCurveTo(fx - 15, fy - 12, fx + 3 + pulse * 3, fy - height);
@@ -1001,20 +1029,20 @@ export function flame(c, px, py, cell, time, fire, age, width = 15) {
     c.quadraticCurveTo(fx, fy + 6, fx - 9, fy);
     c.fill();
   }
-  c.fillStyle = '#fff0b0';
+  c.fillStyle = look.core;
   c.beginPath();
   c.ellipse(x, y + 6, 8, 11, 0, 0, Math.PI * 2);
   c.fill();
   for (let i = 0; i < 2; i++) {
     const t = (time * 2 + cell * 0.31 + i * 0.5) % 1;
     c.globalAlpha = 1 - t;
-    c.fillStyle = '#ffd681';
+    c.fillStyle = look.spark;
     c.fillRect(x + (i ? 16 : -15) + pulse * 4, y - 10 - t * 29, 2, 4);
   }
   c.globalAlpha = 1;
   // The initial pressure wave is brief; no fullscreen flashes or screen shake.
   if (age < 0.18) {
-    c.strokeStyle = '#ffe2a0';
+    c.strokeStyle = look.ring;
     c.lineWidth = 2;
     c.globalAlpha = 1 - age / 0.18;
     c.beginPath();

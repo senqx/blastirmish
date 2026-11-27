@@ -18,6 +18,7 @@ void Arena::resetRound() {
   result = {};
   confirmId = -1;
   bombs.clear();
+  worms.clear();
   fire.clear();
   fireOwners.clear();
   fireDamage.clear();
@@ -158,15 +159,30 @@ void Arena::resetRound() {
     order.erase(std::remove_if(order.begin(), order.end(), [&](int c) { return spiral[c] < 0; }),
                 order.end()); // The solid rim is already a wall.
   }
-  // Dunes: the sandworm strikes whole rows and columns, alternating sides from
-  // the edges inward. A tile sinks with the first line that contains it.
-  const auto wormStrike = [&](int c) {
-    const int x = c % Width, y = c / Width;
-    const int row = std::max(0, std::min(y - top, bottom - y));
-    const int column = std::max(0, std::min(x - left, right - x));
-    return std::min(4 * row + (y - top <= bottom - y ? 0 : 1),
-                    4 * column + 2 + (x - left <= right - x ? 0 : 1));
-  };
+  // Dunes: the giant worm eats the arena in random chunks of about seven
+  // tiles, grown around random seeds; each chunk goes in one bite.
+  std::array<int, Width * Height> chunk;
+  chunk.fill(0);
+  int chunks = 1;
+  if (theme == Theme::Desert) {
+    std::vector<int> seeds(order);
+    std::shuffle(seeds.begin(), seeds.end(), rng);
+    seeds.resize(std::max<std::size_t>(6, order.size() / 7));
+    chunks = int(seeds.size());
+    for (int c : order) {
+      int nearest = 0, best = 1 << 20;
+      for (int i = 0; i < chunks; ++i) {
+        const int distance =
+            4 * (std::abs(seeds[i] % Width - c % Width) + std::abs(seeds[i] / Width - c / Width)) +
+            int((c * 7 + i * 13) % 3); // Jitter keeps borders ragged.
+        if (distance < best) {
+          best = distance;
+          nearest = i;
+        }
+      }
+      chunk[c] = nearest;
+    }
+  }
   // Distinct, deterministic fronts preserve opposing spawn fairness.
   if (theme != Theme::Volcano) {
     auto priority = [&](int c) {
@@ -174,7 +190,7 @@ void Arena::resetRound() {
       if (theme == Theme::Classic)
         return spiral[c];
       if (theme == Theme::Desert)
-        return wormStrike(c);
+        return chunk[c];
       if (theme == Theme::Jungle)
         return std::abs(x) + std::abs(y);
       if (theme == Theme::Ice)
@@ -202,15 +218,12 @@ void Arena::resetRound() {
     }
   const int batch = theme == Theme::Classic ? 1 : 3;
   const int batches = (int(order.size()) + batch - 1) / batch;
-  int lastStrike = 1;
-  for (int c : order)
-    lastStrike = std::max(lastStrike, wormStrike(c));
   for (std::size_t i = 0; i < order.size(); ++i) {
     double phase = batches > 1 ? double(int(i) / batch) / (batches - 1) : 1;
     if (theme == Theme::Ice)
       phase = (snowPosition(order[i]) - snowFirst) / (snowLast - snowFirst);
     if (theme == Theme::Desert)
-      phase = double(wormStrike(order[i])) / lastStrike;
+      phase = double(chunk[order[i]]) / std::max(1, chunks - 1);
     // The temple flood spreads on its own; this schedule only guarantees that
     // walls and sealed rooms are also submerged by the round limit.
     const double start = theme == Theme::Ice      ? HazardStart

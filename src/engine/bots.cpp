@@ -118,6 +118,23 @@ public:
         d[c].add(at[i] - a.time, a.theme == Theme::Ice && a.iceHits[c] >= 3
                                      ? Never
                                      : at[i] - a.time + FireDuration);
+    // Dunes: a worm follows every blast; its direction is unknown until it
+    // surfaces, so the blast centre and its neighbours stay risky meanwhile.
+    if (a.theme == Theme::Desert) {
+      for (std::size_t i = 0; i < known.size(); ++i) {
+        const double surfaces = at[i] - a.time + WormDelay;
+        for (int dir = -1; dir < 4; ++dir) {
+          const int x = known[i].x + (dir < 0 ? 0 : dx[dir]),
+                    y = known[i].y + (dir < 0 ? 0 : dy[dir]);
+          if (x >= 0 && y >= 0 && x < Width && y < Height)
+            d[cell(x, y)].add(surfaces, surfaces + 3 * WormStep);
+        }
+      }
+      for (const auto &w : a.worms)
+        for (int i = 0; i < 3; ++i)
+          if (w.cells[i] >= 0)
+            d[w.cells[i]].add(w.at + i * WormStep - a.time, w.at + (i + 1) * WormStep - a.time);
+    }
     for (const auto &[c, end] : a.fire)
       if (a.observed(id, c % Width, c / Width))
         d[c].add(0, end - a.time);
@@ -383,7 +400,7 @@ void Arena::bots() {
     const BotBrain &brain = *brains[id];
     const double phase = time / RoundLimit;
     const float power =
-        float(((p.range - 3) / 3. + (p.capacity - 1) / 2. + (p.speed - 6.25) / 3.75) / 3);
+        float(((p.range - 2) / 4. + (p.capacity - 1) / 2. + (p.speed - 6.25) / 3.75) / 3);
     const float rivals = plan.enemies.size() / 3.f;
 
     std::vector<bool> alreadyTrapped;

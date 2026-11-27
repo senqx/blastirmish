@@ -36,7 +36,7 @@ get a joystick and a bomb button; portrait and landscape layouts are supported.
 
 ## Rules
 
-- Equal starting abilities: one active bomb, blast range three, same speed.
+- Equal starting abilities: one active bomb, blast range two, same speed.
 - Bombs have a 2.5-second fuse; explosions last 0.65 seconds, travel in four
   directions, stop at solid blocks, and break the first crate they reach.
 - Chain reactions, self-damage, and traps that outlive their owner all apply.
