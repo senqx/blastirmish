@@ -845,8 +845,17 @@ function draw() {
           reduceMotion(),
         ),
       );
-  drawWind(ctx, game, visualTime);
   drawAvalanche(ctx, game, visualTime, at);
+  // Dunes worms: ground marks now, bodies sorted into the scene.
+  for (let i = bites.length - 1; i >= 0; i--) {
+    const age = visualTime - bites[i].at;
+    if (age > 1.2) bites.splice(i, 1);
+    else giantWormBite(ctx, bites[i].cells, age, at);
+  }
+  for (const [id, worm] of blastWorms) {
+    if (wormGone(worm, game.time, RULES.wormStep)) blastWorms.delete(id);
+    else blastWorm(ctx, worm, game.time, RULES.wormStep, at);
+  }
   for (const [c, fall] of floorFalls) {
     const age = visualTime - fall.at;
     if (age >= (game.arena === 'lab' ? 2.2 : 0.95)) {
@@ -1125,16 +1134,36 @@ function draw() {
       powerIcon(item.kind, x, y - lift);
     });
   }
-  paintScene(scene);
-  for (let i = bites.length - 1; i >= 0; i--) {
-    const age = visualTime - bites[i].at;
-    if (age > 1.2) bites.splice(i, 1);
-    else giantWormBite(ctx, bites[i].cells, age);
-  }
-  for (const [id, worm] of blastWorms) {
-    if (wormGone(worm, game.time, RULES.wormStep)) blastWorms.delete(id);
-    else blastWorm(ctx, worm, game.time, RULES.wormStep);
-  }
+  // Death marks lie on the ground of their tile: under that tile's fire and
+  // anything standing further south; buried skis poke out of the snow.
+  for (const p of game.players)
+    if (!p.alive && p.deathX >= 0 && game.tile(p.deathX, p.deathY) !== 'void') {
+      if (game.arena === 'jungle' && Math.abs(p.deathX - 7) < 1.5 && Math.abs(p.deathY - 6) < 1.5)
+        continue;
+      const x = p.deathX * 60 + 30,
+        y = p.deathY * 60 + 30;
+      if (game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard') {
+        at(y + 30.5, () => skiMarker(ctx, x, y, colors[p.id], visualTime));
+        continue;
+      }
+      at(y - 0.1, () => {
+        ctx.lineCap = 'round';
+        for (const [width, color] of [
+          [6, '#10232cbb'],
+          [3, colors[p.id]],
+        ]) {
+          ctx.lineWidth = width;
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(x - 7, y - 7);
+          ctx.lineTo(x + 7, y + 7);
+          ctx.moveTo(x + 7, y - 7);
+          ctx.lineTo(x - 7, y + 7);
+          ctx.stroke();
+        }
+      });
+    }
+  const airborne = [];
   // A quick squash-and-pop, with a fading ring and colored sparks.
   for (const [id, e] of eliminations) {
     const age = visualTime - e.at;
@@ -1149,116 +1178,106 @@ function draw() {
       eliminations.delete(id);
       continue;
     }
-    let x = e.x * 60 + 30,
-      y = e.y * 60 + 28;
-    if (flight) {
-      let dx = e.x - e.blastX,
-        dy = e.y - e.blastY;
-      if (Math.hypot(dx, dy) < 0.01) {
-        dx = id % 2 ? 1 : -1;
-        dy = -0.4;
+    // A blown-away character is in the air above everything; every other
+    // animation stays at its tile in the depth-sorted scene.
+    const paint = () => {
+      let x = e.x * 60 + 30,
+        y = e.y * 60 + 28;
+      if (flight) {
+        let dx = e.x - e.blastX,
+          dy = e.y - e.blastY;
+        if (Math.hypot(dx, dy) < 0.01) {
+          dx = id % 2 ? 1 : -1;
+          dy = -0.4;
+        }
+        const length = Math.hypot(dx, dy),
+          progress = Math.min(1, age);
+        x += (dx / length) * 150 * (1 - (1 - progress) ** 2);
+        y += (dy / length) * 150 * (1 - (1 - progress) ** 2) - Math.sin(progress * Math.PI) * 55;
+        if (age < 1) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(progress * Math.PI * 3 * Math.sign(dx || 1));
+          explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
+          ctx.restore();
+          return;
+        }
       }
-      const length = Math.hypot(dx, dy),
-        progress = Math.min(1, age);
-      x += (dx / length) * 150 * (1 - (1 - progress) ** 2);
-      y += (dy / length) * 150 * (1 - (1 - progress) ** 2) - Math.sin(progress * Math.PI) * 55;
-      if (age < 1) {
+      const pop = flight ? (age - 1) / 0.35 : t;
+      if (e.fall && game.arena === 'lab') {
+        const phase = Math.min(1, age / 1.05),
+          cx = (WIDTH / 2) * 60,
+          cy = (HEIGHT / 2) * 60;
+        const angle = Math.atan2(y - cy, x - cx) + phase * 2.7,
+          dist = Math.hypot(x - cx, y - cy) * (1 - phase);
         ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(progress * Math.PI * 3 * Math.sign(dx || 1));
+        ctx.translate(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist);
+        ctx.rotate(phase * 4);
+        ctx.scale(1 - phase * 0.95, 1 - phase * 0.95);
+        ctx.globalAlpha = 1 - phase;
         explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
         ctx.restore();
-        continue;
+        return;
       }
-    }
-    const pop = flight ? (age - 1) / 0.35 : t;
-    if (e.fall && game.arena === 'lab') {
-      const phase = Math.min(1, age / 1.05),
-        cx = (WIDTH / 2) * 60,
-        cy = (HEIGHT / 2) * 60;
-      const angle = Math.atan2(y - cy, x - cx) + phase * 2.7,
-        dist = Math.hypot(x - cx, y - cy) * (1 - phase);
-      ctx.save();
-      ctx.translate(cx + Math.cos(angle) * dist, cy + Math.sin(angle) * dist);
-      ctx.rotate(phase * 4);
-      ctx.scale(1 - phase * 0.95, 1 - phase * 0.95);
-      ctx.globalAlpha = 1 - phase;
-      explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
-      ctx.restore();
-      continue;
-    }
-    if (e.fall) {
-      const sink = Math.min(1, age / 0.65),
-        px = e.deathX * 60,
-        py = e.deathY * 60;
-      ctx.save();
-      ctx.beginPath();
-      ctx.roundRect(px + 7, py + 8, 46, 46, 12);
-      ctx.clip();
-      if (sink < 1) {
+      if (e.fall) {
+        const sink = Math.min(1, age / 0.65),
+          px = e.deathX * 60,
+          py = e.deathY * 60;
         ctx.save();
-        ctx.globalAlpha = 1 - Math.max(0, (sink - 0.55) / 0.45);
-        ctx.translate(x + (px + 30 - x) * sink, y + sink * 24);
-        ctx.rotate(sink * 0.3);
-        ctx.scale(1 - sink * 0.65, 1 - sink * 0.65);
-        explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
-        ctx.restore();
-      }
-      if (game.arena === 'volcano') lavaSplash(ctx, px + 30, py + 43, age - 0.4, 1);
-      ctx.restore();
-      continue;
-    }
-    t = pop;
-    ctx.save();
-    ctx.globalAlpha = 1 - pop;
-    ctx.strokeStyle = colors[id];
-    ctx.lineWidth = 3 * (1 - t);
-    ctx.beginPath();
-    ctx.arc(x, y, 10 + t * 28, 0, Math.PI * 2);
-    ctx.stroke();
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4,
-        r = 12 + t * 32;
-      ctx.fillStyle = i % 2 ? colors[id] : '#fff0bc';
-      ctx.beginPath();
-      ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r - t * 8, 3 * (1 - t) + 1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (t < 0.5) {
-      ctx.translate(x, y - 18 * Math.sin(t * Math.PI));
-      ctx.rotate(t * 3);
-      const scale = 1 - t * 2;
-      ctx.scale(scale, scale);
-      explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
-    }
-    ctx.restore();
-  }
-  // Persistent markers stay readable above fire and snow, below the temple roof.
-  for (const p of game.players)
-    if (!p.alive && p.deathX >= 0 && game.tile(p.deathX, p.deathY) !== 'void') {
-      if (game.arena === 'jungle' && Math.abs(p.deathX - 7) < 1.5 && Math.abs(p.deathY - 6) < 1.5)
-        continue;
-      if (game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard') {
-        skiMarker(ctx, p.deathX * 60 + 30, p.deathY * 60 + 30, colors[p.id], visualTime);
-        continue;
-      }
-      const x = p.deathX * 60 + 30,
-        y = p.deathY * 60 + 30;
-      ctx.lineCap = 'round';
-      for (const [width, color] of [
-        [6, '#10232cbb'],
-        [3, colors[p.id]],
-      ]) {
-        ctx.lineWidth = width;
-        ctx.strokeStyle = color;
         ctx.beginPath();
-        ctx.moveTo(x - 7, y - 7);
-        ctx.lineTo(x + 7, y + 7);
-        ctx.moveTo(x + 7, y - 7);
-        ctx.lineTo(x - 7, y + 7);
-        ctx.stroke();
+        ctx.roundRect(px + 7, py + 8, 46, 46, 12);
+        ctx.clip();
+        if (sink < 1) {
+          ctx.save();
+          ctx.globalAlpha = 1 - Math.max(0, (sink - 0.55) / 0.45);
+          ctx.translate(x + (px + 30 - x) * sink, y + sink * 24);
+          ctx.rotate(sink * 0.3);
+          ctx.scale(1 - sink * 0.65, 1 - sink * 0.65);
+          explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
+          ctx.restore();
+        }
+        if (game.arena === 'volcano') lavaSplash(ctx, px + 30, py + 43, age - 0.4, 1);
+        ctx.restore();
+        return;
       }
-    }
+      t = pop;
+      ctx.save();
+      ctx.globalAlpha = 1 - pop;
+      ctx.strokeStyle = colors[id];
+      ctx.lineWidth = 3 * (1 - t);
+      ctx.beginPath();
+      ctx.arc(x, y, 10 + t * 28, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4,
+          r = 12 + t * 32;
+        ctx.fillStyle = i % 2 ? colors[id] : '#fff0bc';
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r - t * 8, 3 * (1 - t) + 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (t < 0.5) {
+        ctx.translate(x, y - 18 * Math.sin(t * Math.PI));
+        ctx.rotate(t * 3);
+        const scale = 1 - t * 2;
+        ctx.scale(scale, scale);
+        explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
+      }
+      ctx.restore();
+    };
+    // After a knock-back the pop happens where the character landed.
+    const away = Math.hypot(e.x - e.blastX, e.y - e.blastY);
+    const landing = flight
+      ? away < 0.01
+        ? -0.4 / Math.hypot(1, 0.4)
+        : (e.y - e.blastY) / away
+      : 0;
+    if (flight && age < 1) airborne.push(paint);
+    else at(e.y * 60 + 32 + landing * 150, paint);
+  }
+  paintScene(scene);
+  for (const paint of airborne) paint();
+  drawWind(ctx, game, visualTime); // Weather sits above the whole scene.
   ctx.restore();
 }
 function updateHud() {

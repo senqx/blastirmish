@@ -239,16 +239,19 @@ export function wormGone(worm, now, step) {
 // A blast's sandworm (state: cells, direction, born, at; step: seconds per
 // tile). A hump tunnels in from the arena edge, the worm arcs out of one
 // burrow across three tiles, dives into a second and tunnels away.
-export function blastWorm(c, worm, now, step) {
+// Ground parts (hump, ripples, burrows, segment shadows) are painted at once,
+// on the floor; the body is scheduled with `at(depth, paint)` so it is sorted
+// with blocks and players by where it stands.
+export function blastWorm(c, worm, now, step, at) {
   const { dirX, dirY, start, end, point } = wormPath(worm);
   const entry = -0.75,
     exit = 2.75;
   const head = wormHead(worm, now, step);
-  c.save();
   if (head < entry) {
     // Approach: the hump reaches the entry just as the head breaks out.
     const p = Math.min(1, Math.max(0, (now - worm.born) / (worm.at - worm.born - step / 4)));
     sandHump(c, ...point(start + (entry - start) * p), !!dirX, now);
+    c.save();
     c.strokeStyle = `rgba(110, 72, 34, ${0.2 + 0.35 * p})`;
     c.lineWidth = 2;
     for (let i = 0; i < 3; i++) {
@@ -270,16 +273,12 @@ export function blastWorm(c, worm, now, step) {
   burrow(c, ...point(entry), Math.min(1, entryOpen));
   burrow(c, ...point(exit), Math.min(1, exitOpen));
   // A north-south arch rises toward the viewer, so it is lower but its high
-  // segments look larger; segments are painted back to front.
+  // segments look larger.
   const height = dirY ? 20 : 34;
   const lift = s => Math.sin((Math.PI * (s - entry)) / (exit - entry)) * height;
-  const segments = [];
   for (let k = WORM_SEGMENTS; k >= 0; k--) {
     const s = head - (k / WORM_SEGMENTS) * WORM_LENGTH;
-    if (s >= entry && s <= exit) segments.push({ k, s, ground: point(s)[1] });
-  }
-  if (dirY) segments.sort((a, b) => a.ground - b.ground);
-  for (const { k, s } of segments) {
+    if (s < entry || s > exit) continue;
     const [x, y] = point(s);
     const h = lift(s),
       r = (15 - k * 0.6) * (1 + (dirY ? 0.35 : 0.1) * (h / height));
@@ -287,47 +286,55 @@ export function blastWorm(c, worm, now, step) {
     c.beginPath();
     c.ellipse(x, y + 10, r, r * 0.4, 0, 0, Math.PI * 2);
     c.fill();
-    c.fillStyle = k % 2 ? '#c48a58' : '#d59d68';
-    c.strokeStyle = '#6e4322';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(x, y - h, r, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    if (k) {
-      c.strokeStyle = '#efc795';
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.arc(x, y - h, r - 4, Math.PI * 1.1, Math.PI * 1.6);
-      c.stroke();
-    } else {
-      // The head: a round, toothed mouth turned toward the direction of travel.
-      const mx = x + dirX * 5,
-        my = y - h + dirY * 4;
-      c.fillStyle = '#5c1d18';
-      c.beginPath();
-      c.arc(mx, my, 9.5, 0, Math.PI * 2);
-      c.fill();
-      c.fillStyle = '#f7ead0';
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        c.beginPath();
-        c.moveTo(mx + Math.cos(a) * 9.5, my + Math.sin(a) * 9.5);
-        c.lineTo(mx + Math.cos(a + 0.2) * 5, my + Math.sin(a + 0.2) * 5);
-        c.lineTo(mx + Math.cos(a + 0.4) * 9.5, my + Math.sin(a + 0.4) * 9.5);
-        c.fill();
-      }
-    }
+    at(y + 3, () => wormSegment(c, x, y - h, r, k, dirX, dirY));
   }
   const seed = (worm.cells[1] % 7) / 7;
-  sandSpray(c, ...point(entry), (head - entry) / 0.9, seed);
-  sandSpray(c, ...point(exit), (tail - exit + 0.4) / 0.9, seed + 0.3);
+  const [ex, ey] = point(entry),
+    [xx, xy] = point(exit);
+  at(ey + 4, () => sandSpray(c, ex, ey, (head - entry) / 0.9, seed));
+  at(xy + 4, () => sandSpray(c, xx, xy, (tail - exit + 0.4) / 0.9, seed + 0.3));
+}
+function wormSegment(c, x, y, r, k, dirX, dirY) {
+  c.save();
+  c.fillStyle = k % 2 ? '#c48a58' : '#d59d68';
+  c.strokeStyle = '#6e4322';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(x, y, r, 0, Math.PI * 2);
+  c.fill();
+  c.stroke();
+  if (k) {
+    c.strokeStyle = '#efc795';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(x, y, r - 4, Math.PI * 1.1, Math.PI * 1.6);
+    c.stroke();
+  } else {
+    // The head: a round, toothed mouth turned toward the direction of travel.
+    const mx = x + dirX * 5,
+      my = y + dirY * 4;
+    c.fillStyle = '#5c1d18';
+    c.beginPath();
+    c.arc(mx, my, 9.5, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#f7ead0';
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      c.beginPath();
+      c.moveTo(mx + Math.cos(a) * 9.5, my + Math.sin(a) * 9.5);
+      c.lineTo(mx + Math.cos(a + 0.2) * 5, my + Math.sin(a + 0.2) * 5);
+      c.lineTo(mx + Math.cos(a + 0.4) * 9.5, my + Math.sin(a + 0.4) * 9.5);
+      c.fill();
+    }
+  }
   c.restore();
 }
 
 // The final hazard: a giant worm bursts up under a chunk of the arena, bites
 // and drags it down. `cells` are the tiles swallowed together.
-export function giantWormBite(c, cells, age) {
+// The cave-in is painted on the floor at once; the worm itself is scheduled
+// with `at` at the chunk's ground position.
+export function giantWormBite(c, cells, age, at) {
   const t = age / 1.2;
   if (t >= 1) return;
   const xs = cells.map(cell => (cell % 15) * 60 + 30),
@@ -344,67 +351,70 @@ export function giantWormBite(c, cells, age) {
   c.beginPath();
   c.ellipse(x, y + 8, R * (0.6 + 0.5 * Math.min(1, t * 3)), R * 0.42, 0, 0, Math.PI * 2);
   c.fill();
-  c.globalAlpha = 1;
-  // One shaded body column rising out of the sand, ringed with segments,
-  // with the toothed mouth on top.
-  const W = R * 1.45,
-    lift = rise * R * 1.7,
-    sway = Math.sin(age * 9) * 4 * rise;
-  c.translate(x, y + 6);
-  c.beginPath();
-  c.rect(-W, -lift - W, W * 2, lift + W);
-  c.clip(); // Nothing of the worm shows below the sand line.
-  const skin = c.createLinearGradient(-W / 2, 0, W / 2, 0);
-  skin.addColorStop(0, '#e2ab74');
-  skin.addColorStop(0.55, '#c48a58');
-  skin.addColorStop(1, '#8e5c33');
-  c.fillStyle = skin;
-  c.strokeStyle = '#6e4322';
-  c.lineWidth = 3;
-  c.beginPath();
-  c.moveTo(-W / 2, 4);
-  c.quadraticCurveTo(-W / 2 + sway, -lift / 2, -W / 2 + sway, -lift);
-  c.lineTo(W / 2 + sway, -lift);
-  c.quadraticCurveTo(W / 2 + sway, -lift / 2, W / 2, 4);
-  c.closePath();
-  c.fill();
-  c.stroke();
-  c.strokeStyle = '#a06c40';
-  c.lineWidth = 2;
-  for (let ring = 16; ring < lift; ring += 18) {
-    const k = sway * (ring / lift);
-    c.beginPath();
-    c.ellipse(k, -ring, W / 2 - 2, W * 0.14, 0, 0.15, Math.PI - 0.15);
-    c.stroke();
-  }
-  const open = 0.3 + 0.7 * bite,
-    mx = sway,
-    my = -lift;
-  c.fillStyle = '#e0a874';
-  c.strokeStyle = '#6e4322';
-  c.lineWidth = 3;
-  c.beginPath();
-  c.ellipse(mx, my, W / 2, W * 0.3, 0, 0, Math.PI * 2);
-  c.fill();
-  c.stroke();
-  const rx = (W / 2 - 6) * open,
-    ry = (W * 0.3 - 4) * open;
-  c.fillStyle = '#4f1714';
-  c.beginPath();
-  c.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#f7ead0';
-  for (let i = 0; i < 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    c.beginPath();
-    c.moveTo(mx + Math.cos(a) * rx, my + Math.sin(a) * ry);
-    c.lineTo(mx + Math.cos(a + 0.22) * rx * 0.55, my + Math.sin(a + 0.22) * ry * 0.55);
-    c.lineTo(mx + Math.cos(a + 0.45) * rx, my + Math.sin(a + 0.45) * ry);
-    c.fill();
-  }
   c.restore();
-  sandSpray(c, x - R * 0.5, y, t * 2, 0.2);
-  sandSpray(c, x + R * 0.5, y, t * 2 - 0.1, 0.7);
+  at(y + 6, () => {
+    c.save();
+    // One shaded body column rising out of the sand, ringed with segments,
+    // with the toothed mouth on top.
+    const W = R * 1.45,
+      lift = rise * R * 1.7,
+      sway = Math.sin(age * 9) * 4 * rise;
+    c.translate(x, y + 6);
+    c.beginPath();
+    c.rect(-W, -lift - W, W * 2, lift + W);
+    c.clip(); // Nothing of the worm shows below the sand line.
+    const skin = c.createLinearGradient(-W / 2, 0, W / 2, 0);
+    skin.addColorStop(0, '#e2ab74');
+    skin.addColorStop(0.55, '#c48a58');
+    skin.addColorStop(1, '#8e5c33');
+    c.fillStyle = skin;
+    c.strokeStyle = '#6e4322';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(-W / 2, 4);
+    c.quadraticCurveTo(-W / 2 + sway, -lift / 2, -W / 2 + sway, -lift);
+    c.lineTo(W / 2 + sway, -lift);
+    c.quadraticCurveTo(W / 2 + sway, -lift / 2, W / 2, 4);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.strokeStyle = '#a06c40';
+    c.lineWidth = 2;
+    for (let ring = 16; ring < lift; ring += 18) {
+      const k = sway * (ring / lift);
+      c.beginPath();
+      c.ellipse(k, -ring, W / 2 - 2, W * 0.14, 0, 0.15, Math.PI - 0.15);
+      c.stroke();
+    }
+    const open = 0.3 + 0.7 * bite,
+      mx = sway,
+      my = -lift;
+    c.fillStyle = '#e0a874';
+    c.strokeStyle = '#6e4322';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.ellipse(mx, my, W / 2, W * 0.3, 0, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    const rx = (W / 2 - 6) * open,
+      ry = (W * 0.3 - 4) * open;
+    c.fillStyle = '#4f1714';
+    c.beginPath();
+    c.ellipse(mx, my, rx, ry, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#f7ead0';
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      c.beginPath();
+      c.moveTo(mx + Math.cos(a) * rx, my + Math.sin(a) * ry);
+      c.lineTo(mx + Math.cos(a + 0.22) * rx * 0.55, my + Math.sin(a + 0.22) * ry * 0.55);
+      c.lineTo(mx + Math.cos(a + 0.45) * rx, my + Math.sin(a + 0.45) * ry);
+      c.fill();
+    }
+    c.restore();
+    sandSpray(c, x - R * 0.5, y, t * 2, 0.2);
+    sandSpray(c, x + R * 0.5, y, t * 2 - 0.1, 0.7);
+  });
 }
 
 // A high-tech plasma charge: a dark alloy shell with a glowing blue core and
