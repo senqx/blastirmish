@@ -36,10 +36,21 @@ and Adam updates, starting from the hand-tuned `StarterBrain`. Every
 generation, 24 mirrored pairs of perturbed brains play the same 36 four-player
 free-for-all rounds (all six arenas, all three layouts, every seat). Opponents
 are drawn from the current brain, the starter, and a hall of fame of earlier
-brains, so a candidate must beat several styles. Fitness is wins, plus 0.25 per
-elimination and a little survival time, minus 0.2 per self-elimination. Every
-ten minutes the current brain plays 240 benchmark rounds against three starter
-bots; the best benchmark brain is kept.
+brains, so a candidate must beat several styles.
+
+Fitness scores every round as exactly one outcome:
+
+| Outcome                                           | Score |
+| ------------------------------------------------- | ----: |
+| Win                                               |    +1 |
+| Draw (alive at the end, or in the final 1 s wipe) | +0.25 |
+| Loss (eliminated by an opponent or the hazard)    |    -1 |
+| Suicide (eliminated by the bot itself)            |    -3 |
+
+Time alive adds at most 0.1 to break ties. A bot that fell earlier in a drawn
+round lost. Every ten minutes the current brain plays 240 benchmark rounds
+against three starter bots; the brain with the best benchmark score is kept.
+Reports list win, draw, loss and suicide rates.
 
 ```sh
 cmake -S . -B build-training -DBLASTIRMISH_BUILD_TRAINER=ON -DCMAKE_BUILD_TYPE=Release

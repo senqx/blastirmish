@@ -16,6 +16,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <random>
@@ -113,26 +114,38 @@ std::string header(const BotBrain &b) {
   return o.str();
 }
 
-// Per-seat outcome of one round. Averages are reported per round, wins and
-// suicides as totals.
+// Per-seat outcome of one round. Every round is exactly one of win, draw or
+// loss; a suicide is a loss caused by the bot itself. Averages are reported
+// per round, counts as totals.
 struct Stats {
-  int rounds = 0, wins = 0, draws = 0, suicides = 0, kills = 0, bombs = 0, crates = 0;
+  int rounds = 0, wins = 0, draws = 0, losses = 0, suicides = 0, kills = 0, bombs = 0, crates = 0;
   double alive = 0;
   Stats &operator+=(const Stats &s) {
-    rounds += s.rounds, wins += s.wins, draws += s.draws, suicides += s.suicides;
-    kills += s.kills, bombs += s.bombs, crates += s.crates, alive += s.alive;
+    rounds += s.rounds, wins += s.wins, draws += s.draws, losses += s.losses;
+    suicides += s.suicides, kills += s.kills, bombs += s.bombs, crates += s.crates;
+    alive += s.alive;
     return *this;
   }
-  double fitness() const { // Winning dominates; eliminations and survival break ties.
-    return rounds ? (wins + .25 * kills + .3 * alive / RoundLimit - .2 * suicides) / rounds : 0;
+  // Outcome scoring: a win is the goal, a draw is acceptable, a loss is a strong
+  // penalty and a suicide (almost always avoidable) is the most severe. Time
+  // alive is only a small tie-break between otherwise equal outcomes.
+  static constexpr double Win = 1, Draw = .25, Loss = -1, Suicide = -3, Survival = .1;
+  double fitness() const {
+    if (!rounds)
+      return 0;
+    return (Win * wins + Draw * draws + Loss * (losses - suicides) + Suicide * suicides +
+            Survival * alive / RoundLimit) /
+           rounds;
   }
   std::string json() const {
     std::ostringstream o;
     const double n = std::max(1, rounds);
-    o << std::fixed << std::setprecision(3) << "{\"rounds\":" << rounds << ",\"wins\":" << wins
-      << ",\"winRate\":" << wins / n << ",\"draws\":" << draws << ",\"suicides\":" << suicides
-      << ",\"avgTimeAlive\":" << alive / n << ",\"avgBombs\":" << bombs / n
-      << ",\"avgCrates\":" << crates / n << ",\"avgEliminations\":" << kills / n << '}';
+    o << std::fixed << std::setprecision(3) << "{\"rounds\":" << rounds
+      << ",\"winRate\":" << wins / n << ",\"drawRate\":" << draws / n
+      << ",\"lossRate\":" << losses / n << ",\"suicideRate\":" << suicides / n
+      << ",\"score\":" << fitness() << ",\"avgTimeAlive\":" << alive / n
+      << ",\"avgBombs\":" << bombs / n << ",\"avgCrates\":" << crates / n
+      << ",\"avgEliminations\":" << kills / n << '}';
     return o.str();
   }
 };
@@ -159,10 +172,13 @@ std::array<Stats, 4> play(unsigned seed, int theme, int layout, const std::array
     const auto &p = arena.players[i];
     auto &s = out[i];
     s.rounds = 1;
+    // A draw needs the seat to last until the final (shared) eliminations;
+    // anyone who fell earlier in a drawn round lost.
+    const bool lastedToEnd = p.alive || p.eliminatedAt >= lastDeath - Confirmation;
     s.wins = arena.result.winner == i;
-    s.draws = arena.result.winner < 0;
-    s.suicides = !p.alive && p.selfEliminated &&
-                 (arena.result.winner >= 0 || p.eliminatedAt < lastDeath - Confirmation);
+    s.draws = arena.result.winner < 0 && lastedToEnd;
+    s.losses = !s.wins && !s.draws;
+    s.suicides = s.losses && p.selfEliminated;
     s.kills = p.eliminations;
     s.bombs = p.bombsPlaced;
     s.crates = p.cratesDestroyed;
@@ -288,7 +304,7 @@ void train(const Options &o) {
   Vector theta = flatten(initial), m{}, v{}, best = theta;
   std::vector<Vector> fame{theta};
   int generation = 0;
-  double bestBenchmark = -1;
+  double bestBenchmark = -std::numeric_limits<double>::infinity();
   if (o.resume && fs::exists(out / "checkpoint.txt")) {
     std::ifstream in(out / "checkpoint.txt");
     std::size_t fameCount;
@@ -311,28 +327,28 @@ void train(const Options &o) {
   const double sigma = .15, rate = .03;
   std::ofstream progress(out / "progress.csv", std::ios::app);
   if (generation == 0)
-    progress << "generation,minutes,winRate,suicides,avgTimeAlive,avgBombs,avgCrates,"
-                "avgEliminations,bestWinRate\n";
+    progress << "generation,minutes,winRate,drawRate,lossRate,suicideRate,score,avgTimeAlive,"
+                "avgBombs,avgEliminations,bestScore\n";
   const auto started = Clock::now();
   std::mt19937 rng(12345u + unsigned(generation));
   while (Clock::now() < deadline) {
-    // Benchmark the current brain against default starter bots every ten minutes.
+    // Benchmark the current brain against default starter bots every ten minutes
+    // and keep the brain with the best outcome score (wins, draws, losses, suicides).
     if (Clock::now() - lastBench > std::chrono::minutes(10)) {
       lastBench = Clock::now();
       const BotBrain current = brainOf(theta);
       const Stats s = evaluate(current, o.skill, starter, benchSkill, benchGames, o.threads);
-      const double rate = double(s.wins) / s.rounds;
-      if (rate > bestBenchmark) {
-        bestBenchmark = rate;
+      const double score = s.fitness(), n = s.rounds;
+      if (score > bestBenchmark) {
+        bestBenchmark = score;
         best = theta;
         writeAtomically(out / "best.txt", vectorText(best));
       }
       const double minutes = std::chrono::duration<double>(Clock::now() - started).count() / 60;
-      progress << generation << ',' << minutes << ',' << rate << ',' << s.suicides << ','
-               << s.alive / s.rounds << ',' << double(s.bombs) / s.rounds << ','
-               << double(s.crates) / s.rounds << ',' << double(s.kills) / s.rounds << ','
-               << bestBenchmark << std::endl;
-      std::cout << "gen " << generation << " bench vs starter " << s.json() << " best "
+      progress << generation << ',' << minutes << ',' << s.wins / n << ',' << s.draws / n << ','
+               << s.losses / n << ',' << s.suicides / n << ',' << score << ',' << s.alive / n << ','
+               << s.bombs / n << ',' << s.kills / n << ',' << bestBenchmark << std::endl;
+      std::cout << "gen " << generation << " bench vs starter " << s.json() << " best score "
                 << bestBenchmark << std::endl;
     }
     // Sample mirrored perturbations and a shared set of games.
