@@ -90,12 +90,12 @@ template <int N> void writeHead(std::ostream &o, const BrainHead<N> &h) {
   };
   o << "    {";
   list(h.linear);
-  o << ",\n     {";
+  o << ",\n     {{"; // Nested std::array needs the extra braces.
   for (int r = 0; r < BrainHidden; ++r) {
-    o << (r ? ",\n      " : "");
+    o << (r ? ",\n       " : "");
     list(h.hidden[r]);
   }
-  o << "},\n     ";
+  o << "}},\n     ";
   list(h.bias);
   o << ",\n     ";
   list(h.out);

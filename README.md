@@ -63,14 +63,14 @@ get a joystick and a bomb button; portrait and landscape layouts are supported.
 Six arenas each have Big (13 × 11), Small (9 × 7) and Open layouts. Starting terrain
 mirrors across both axes. Details are in [arena themes](docs/map-themes.md).
 
-| Arena | Mechanics | Final hazard |
-| --- | --- | --- |
-| Volcano | Open lava edge; players fall when their center crosses a hole | Ground fractures and drops into lava, favoring exposed edges |
-| Classic | Only stone pillars and brick blocks | Walls drop one at a time in a spiral from a random corner and crush anyone beneath |
-| Wildgrove | Temple maze with one-way gates (random side each round) and spike traps; the temple hides players | Poison water spreads out of the temple over the floor; closed gates hold it back |
-| Frostfall | Slippery ice, wind, protective ice shell after five seconds still, cracking floor | An avalanche from a random, announced direction |
-| Lab | Looping conveyors with edge portals; flasks push players along the belt | The core becomes a black hole and swallows the lab |
-| Dunes | Plasma bombs; half of all blasts summon a sandworm that tunnels in and leaps across three tiles | A giant worm eats the arena chunk by chunk |
+| Arena     | Mechanics                                                                                         | Final hazard                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Volcano   | Open lava edge; players fall when their center crosses a hole                                     | Ground fractures and drops into lava, favoring exposed edges                       |
+| Classic   | Only stone pillars and brick blocks                                                               | Walls drop one at a time in a spiral from a random corner and crush anyone beneath |
+| Wildgrove | Temple maze with one-way gates (random side each round) and spike traps; the temple hides players | Poison water spreads out of the temple over the floor; closed gates hold it back   |
+| Frostfall | Slippery ice, wind, protective ice shell after five seconds still, cracking floor                 | An avalanche from a random, announced direction                                    |
+| Lab       | Looping conveyors with edge portals; flasks push players along the belt                           | The core becomes a black hole and swallows the lab                                 |
+| Dunes     | Plasma bombs; half of all blasts summon a sandworm that tunnels in and leaps across three tiles   | A giant worm eats the arena chunk by chunk                                         |
 
 ## Build and run
 

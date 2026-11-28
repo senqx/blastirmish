@@ -72,17 +72,35 @@ build-training/bot_trainer evolve --out build-training/ga-run --minutes 90 --ski
 First comparison (before the tactics above), both starting from the same
 brain, benchmark = one 110% bot against three starter bots at 60%, 240 rounds:
 
-| Optimiser | Training time | Best benchmark win rate |
-| --- | ---: | ---: |
-| Start | 0 | 43.3% |
-| Evolution strategy | 25 min | 47.9% |
-| Genetic algorithm | 90 min | 44.6% |
+| Optimiser          | Training time | Best benchmark win rate |
+| ------------------ | ------------: | ----------------------: |
+| Start              |             0 |                   43.3% |
+| Evolution strategy |        25 min |                   47.9% |
+| Genetic algorithm  |        90 min |                   44.6% |
 
 The genetic algorithm made bots far more aggressive (bombs per round 3.7 ->
 ~10, eliminations 0.34 -> ~0.6) without more wins: selecting the top genomes
 on 36 noisy rounds favours lucky ones. The evolution strategy averages all
 candidates into one update, which copes better with that noise. A
 same-length comparison is still to be run.
+
+## Current brain (night run, current rules)
+
+An eight-hour evolution-strategy run under the current rules (blast range two,
+Dunes worms, defence and squeeze tactics) trained the neural heads at 110%
+skill: 188 generations, 32 mirrored pairs, 36 rounds per candidate, half
+against starter bots at 60%/100% and half self-play. On 960 fresh rounds of one
+110% bot against three starter bots at 60%:
+
+| Brain                               | Win rate | Self-eliminations | Avg. time alive | Eliminations / round |
+| ----------------------------------- | -------: | ----------------: | --------------: | -------------------: |
+| Previous (hand-set tactics weights) |    50.6% |               177 |         104.8 s |                 0.64 |
+| Installed (night run)               |    52.7% |               151 |         110.8 s |                 0.63 |
+
+The gain is modest (about 1.5 standard errors); the brain mostly learned to
+survive longer and eliminate itself less. Skill against three 60% bots (240
+rounds each, about ±3 points): 0% 17%, 20% 15%, 40% 17%, 60% 20%, 80% 29%,
+100% 31%, 110% 26%.
 
 ## Results
 
@@ -94,11 +112,11 @@ A 440-minute run completed 1,011 generations (about 1.7 million rounds). The
 installed brain against three starter bots, all at 100% skill, 4-player
 free-for-all over all arenas:
 
-| Brain | Rounds | Win rate | Self-eliminations | Avg. time alive | Bombs / round | Crates / round | Eliminations / round |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Starter (equal opponents) | 240 | 13.8% | 123 | 80.4 s | 11.4 | 4.7 | 0.26 |
-| Trained, final held-out test | 240 | 46.7% | 75 | 112.4 s | 3.4 | 2.0 | 0.25 |
-| Trained, fresh 480-round test | 480 | 43.1% | 168 | 117.2 s | 3.4 | 1.7 | 0.23 |
+| Brain                         | Rounds | Win rate | Self-eliminations | Avg. time alive | Bombs / round | Crates / round | Eliminations / round |
+| ----------------------------- | -----: | -------: | ----------------: | --------------: | ------------: | -------------: | -------------------: |
+| Starter (equal opponents)     |    240 |    13.8% |               123 |          80.4 s |          11.4 |            4.7 |                 0.26 |
+| Trained, final held-out test  |    240 |    46.7% |                75 |         112.4 s |           3.4 |            2.0 |                 0.25 |
+| Trained, fresh 480-round test |    480 |    43.1% |               168 |         117.2 s |           3.4 |            1.7 |                 0.23 |
 
 Many rounds are draws because the final hazard eventually covers every tile;
 four equal bots each win well under 25%. Self-eliminations include falls into
@@ -116,8 +134,8 @@ opponents. 100% has a human-like 0.2 s reaction; 110% removes every handicap.
 Win rate of one bot at the given skill against three bots at 60% (240 rounds
 each, roughly ±2.5 points):
 
-| Skill | 0% | 20% | 40% | 60% | 80% | 100% | 110% |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Skill    |   0% |   20% |   40% |   60% |   80% |  100% |  110% |
+| -------- | ---: | ----: | ----: | ----: | ----: | ----: | ----: |
 | Win rate | 9.6% | 12.1% | 10.4% | 15.0% | 22.1% | 22.1% | 27.9% |
 
 These measure bot against bot, not against people; human testing should tune
