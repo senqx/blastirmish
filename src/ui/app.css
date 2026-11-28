@@ -11,6 +11,9 @@
 }
 html,
 body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   margin: 0;
   width: 100%;
   height: 100%;
@@ -1462,9 +1465,11 @@ button:focus-visible {
 }
 /* Guest setup and lobbies use the same screens for local and future online play. */
 .flow-card {
-  max-height: calc(100dvh - 32px);
+  max-height: calc(
+    100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
   overflow: auto;
-  width: min(560px, calc(100vw - 28px));
+  width: min(560px, 100%);
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
@@ -1577,41 +1582,6 @@ button:disabled {
   padding: 7px;
   border-radius: 7px;
 }
-.lobby-slot {
-  display: grid;
-  grid-template-columns: 30px 1fr auto;
-  align-items: center;
-  gap: 9px;
-  padding: 10px 0;
-  border-bottom: 1px solid #47607155;
-  text-align: left;
-}
-.slot-number {
-  background: var(--slot-color);
-  color: #172734;
-  width: 27px;
-  height: 27px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  font-weight: 900;
-}
-.lobby-slot strong {
-  overflow-wrap: anywhere;
-  color: var(--slot-color);
-}
-.lobby-slot small {
-  font-size: 9px;
-  color: #b4c7cd;
-}
-.lobby-slot select {
-  min-width: 0;
-  padding: 8px;
-  font-size: 12px;
-}
-.lobby-slot select[data-team] {
-  grid-column: 2 / 4;
-}
 #lobbyHint {
   font-size: 12px;
   line-height: 1.5;
@@ -1711,76 +1681,7 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
 
 /* Four player cards make the lineup visible without opening selection lists. */
 .flow-card.lobby-view {
-  width: min(880px, calc(100vw - 28px));
-}
-.lobby-view #lobbySlots {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin: 20px 0;
-}
-.lobby-view .lobby-slot {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  min-height: 180px;
-  padding: 14px;
-  border: 1px solid #607383;
-  border-radius: 15px;
-  background: linear-gradient(160deg, #334954, #1d2d39);
-  text-align: left;
-  min-width: 0;
-}
-.lobby-view .lobby-slot.occupied {
-  border-top: 4px solid var(--slot-color);
-}
-.lobby-view .lobby-slot.empty {
-  background: #1a2b3555;
-  border: 2px dashed #60738388;
-  color: #a4b8c1;
-}
-.slot-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 34px;
-  margin-bottom: 16px;
-}
-.leader-crown {
-  display: block;
-  width: 30px;
-  height: 25px;
-}
-.leader-crown svg {
-  width: 100%;
-  height: 100%;
-}
-.lobby-view .lobby-slot strong {
-  font-size: 16px;
-  line-height: 1.3;
-}
-.lobby-view .lobby-slot small {
-  font-size: 10px;
-  letter-spacing: 1px;
-}
-.lobby-view .lobby-slot button {
-  font: inherit;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 9px 7px;
-  border: 1px solid #728d9b;
-  border-radius: 8px;
-  background: #344d5a;
-  color: #e8f6f7;
-  min-height: 44px;
-  margin-top: auto;
-}
-.lobby-view .team-button {
-  margin-top: 10px !important;
-}
-.leader-transfer {
-  color: #ffe2a0 !important;
+  width: min(880px, 100%);
 }
 .config-label {
   text-align: left;
@@ -1870,20 +1771,6 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   text-align: center;
 }
 @media (max-width: 600px) {
-  .lobby-view #lobbySlots {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 9px;
-  }
-  .lobby-view .lobby-slot {
-    min-height: 145px;
-    padding: 11px;
-  }
-  .slot-heading {
-    margin-bottom: 7px;
-  }
-  .lobby-view .lobby-slot strong {
-    font-size: 14px;
-  }
   .lobby-view h1 {
     font-size: 30px;
   }
@@ -1975,7 +1862,7 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   position: relative;
 }
 .in-menu[data-menu-page='home'] .flow-card {
-  width: min(460px, calc(100vw - 28px));
+  width: min(460px, 100%);
   text-align: center;
 }
 .in-menu .flow-card h1 {
@@ -2239,9 +2126,6 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   .toy-b {
     right: -20px;
     bottom: 9%;
-  }
-  .flow-card.lobby-view {
-    width: calc(100vw - 24px);
   }
 }
 
@@ -2647,4 +2531,185 @@ body.full-screen-play .action-control button {
 }
 .dpad-down svg {
   transform: rotate(180deg);
+}
+
+/* Menu cards are centred in the overlay's padded box and never exceed it. */
+.in-menu .screen-overlay {
+  padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px))
+    max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  justify-items: center;
+}
+.flow-card {
+  max-width: 100%;
+  margin: 0;
+}
+/* Short landscape screens: a compact header leaves room for the content. */
+@media (orientation: landscape) and (max-height: 600px) {
+  .in-menu .flow-card {
+    padding: 16px 24px 20px;
+  }
+  .in-menu .flow-card h1 {
+    margin: 2px 0 4px;
+    font-size: 28px;
+  }
+  .in-menu .flow-card > p,
+  #resultText {
+    margin: 0 0 8px;
+  }
+  #flowEyebrow {
+    display: none;
+  }
+  .in-menu[data-menu-page='map'] .flow-card {
+    width: min(820px, 100%);
+  }
+  .arena-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .arena-preview {
+    height: 52px;
+  }
+  .arena-card strong {
+    margin: 4px 0 2px;
+  }
+}
+
+/* Lobby: a lineup of seats. Players and bots show the in-game character in the
+   seat colour; open seats are dashed outlines. Seats are not buttons. */
+.lobby-view #lobbySlots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.lobby-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 8px;
+  border: 2px solid color-mix(in srgb, var(--slot-color) 55%, transparent);
+  border-radius: 16px;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--slot-color) 22%, #1d2d39),
+    #1b2a35 70%
+  );
+  text-align: center;
+  cursor: default;
+  user-select: none;
+}
+.lobby-slot.empty {
+  border: 2px dashed #60738388;
+  background: #1a2b3540;
+}
+.slot-figure {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: 4px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 70%, #ffffff1c, #0000 70%), #0f1b2466;
+}
+.lobby-slot.empty .slot-figure {
+  border: 2px dashed #60738388;
+  background: none;
+}
+.slot-portrait {
+  width: 72px;
+  height: 72px;
+}
+.leader-crown {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  width: 28px;
+  height: 21px;
+  transform: translateX(-50%);
+}
+.leader-crown svg,
+.bot-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bot-mark {
+  position: absolute;
+  right: -2px;
+  bottom: 0;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #c9d6dd;
+  color: #33495a;
+  box-shadow: 0 2px 0 #0c1926;
+}
+.lobby-slot strong {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 16px;
+  color: var(--slot-color);
+}
+.lobby-slot.empty strong {
+  color: #a4b8c1;
+  font-size: 14px;
+}
+.slot-role {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #b4c7cd;
+}
+.lobby-slot.empty .slot-role {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.lobby-slot button {
+  width: 100%;
+  min-height: 40px;
+  margin-top: 8px;
+  padding: 6px;
+  border: 1px solid #728d9b;
+  border-radius: 10px;
+  background: #344d5a;
+  color: #e8f6f7;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+}
+.leader-transfer {
+  color: #ffe2a0 !important;
+}
+@media (max-width: 600px) {
+  .lobby-view #lobbySlots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .lobby-slot {
+    padding: 8px 6px;
+  }
+  .slot-figure,
+  .slot-portrait {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+/* Text fields stay editable and selectable; everything else is game UI. */
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+/* Gestures never start on the thumb controls, so two fingers (move + bomb)
+   stay two independent presses instead of a pinch. */
+.controls,
+.controls * {
+  touch-action: none;
 }

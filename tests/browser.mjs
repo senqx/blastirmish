@@ -198,6 +198,10 @@ try {
   );
   await b.assert(arenaOnScreen, 'Every arena tile is on screen');
   await b.assert(
+    "['.attributes','#players','#dpad','#clock'].every(s=>getComputedStyle(document.querySelector(s)).userSelect==='none') && getComputedStyle(document.querySelector('#nickname')).userSelect==='text'",
+    'Game text cannot be selected by a long press; text fields still can',
+  );
+  await b.assert(
     "document.querySelector('.attributes').getBoundingClientRect().bottom<=innerHeight && document.querySelector('#touchBomb').getBoundingClientRect().bottom<=innerHeight",
     'HUD and touch controls fit the phone screen',
   );
@@ -243,6 +247,28 @@ try {
     "document.querySelector('.dpad-down').classList.contains('pressed') && !document.querySelector('.dpad-right').classList.contains('pressed')",
     'Sliding the thumb switches arrows without lifting',
   );
+  const bombButton = await b.js(
+    "(()=>{const r=document.querySelector('#touchBomb').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()",
+  );
+  await b.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [
+      { x: down.x, y: down.y, id: 1 },
+      { x: bombButton.x, y: bombButton.y, id: 2 },
+    ],
+  });
+  await b.assert(
+    "readState().bombs.some(b=>b.owner===0) && document.querySelector('.dpad-down').classList.contains('pressed')",
+    'A second finger places a bomb while the first keeps holding an arrow',
+  );
+  await b.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [
+      { x: right.x, y: right.y, id: 1 },
+      { x: bombButton.x, y: bombButton.y, id: 2 },
+    ],
+  });
+  await b.delay(90);
   await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await b.delay(100);
   await b.assert(`readState().players[0].x>${padStart}`, 'Arrow pad moves along grid lanes');

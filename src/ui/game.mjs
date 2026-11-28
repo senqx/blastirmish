@@ -286,24 +286,41 @@ el('howToPlay').onclick = () => pausePage('helpPanel');
 el('leaveMatch').onclick = () => pausePage('leavePanel');
 el('pauseBack').onclick = () => pausePage();
 
-// One preference, shown in both the main-menu and pause settings.
-const motionToggles = document.querySelectorAll('.reduce-motion');
-function setReduceMotion(value) {
-  motionToggles.forEach(toggle => (toggle.checked = value));
-  document.body.classList.toggle('gentle-motion', value);
+// Each preference is one checkbox class, shown in both the main-menu and pause
+// settings, and remembered on this device.
+function preference(selector, storageKey, fallback, apply) {
+  const toggles = document.querySelectorAll(selector);
+  const set = value => {
+    toggles.forEach(toggle => (toggle.checked = value));
+    apply(value);
+  };
+  let stored = null;
+  try {
+    stored = localStorage.getItem(storageKey);
+  } catch {}
+  set(stored === null ? fallback : stored === 'true');
+  toggles.forEach(
+    toggle =>
+      (toggle.onchange = () => {
+        set(toggle.checked);
+        try {
+          localStorage.setItem(storageKey, toggle.checked);
+        } catch {}
+      }),
+  );
 }
-try {
-  setReduceMotion(localStorage.getItem('blastirmish.reduceMotion') === 'true');
-} catch {}
-motionToggles.forEach(
-  toggle =>
-    (toggle.onchange = () => {
-      setReduceMotion(toggle.checked);
-      try {
-        localStorage.setItem('blastirmish.reduceMotion', toggle.checked);
-      } catch {}
-    }),
+preference('.reduce-motion', 'blastirmish.reduceMotion', false, value =>
+  document.body.classList.toggle('gentle-motion', value),
 );
+// Short vibration ticks for explosions and the hazard start (phones only).
+let haptics = true,
+  lastTick = -Infinity;
+preference('.haptics', 'blastirmish.haptics', true, value => (haptics = value));
+function tick(pattern) {
+  if (!haptics || !navigator.vibrate || visualTime - lastTick < 0.08) return;
+  lastTick = visualTime;
+  navigator.vibrate(pattern);
+}
 
 function start() {
   pausePage();
@@ -435,7 +452,17 @@ el('resume').onclick = () => setPaused(false);
 function placeBomb() {
   if (inPlay()) game.place(humanId);
 }
-el('touchBomb').onclick = placeBomb;
+// Pointer down (not click) so the bomb works while another finger holds the
+// arrow pad: a second touch never produces a click on mobile browsers.
+el('touchBomb').onpointerdown = e => {
+  e.preventDefault();
+  placeBomb();
+};
+el('touchBomb').onclick = e => e.detail === 0 && placeBomb(); // keyboard activation
+// Long presses select text or open menus (with a haptic tick); text fields keep them.
+document.addEventListener('contextmenu', e => {
+  if (!e.target.closest('input, textarea')) e.preventDefault();
+});
 
 // Escape, P and the Android back button step back: pause in a match, then
 // through menu pages. Results ignore back so a round is not skipped by mistake.
@@ -528,7 +555,10 @@ function update(dt) {
     oldRevision = game.terrainRevision;
   const oldTime = game.time;
   game.tick(dt);
-  if (oldTime < RULES.hazardStart && game.time >= RULES.hazardStart) hazardAt = visualTime;
+  if (oldTime < RULES.hazardStart && game.time >= RULES.hazardStart) {
+    hazardAt = visualTime;
+    tick([70, 60, 140]);
+  }
   if (oldRevision !== game.terrainRevision) {
     for (let y = game.arena === 'lab' ? 0 : 1; y < HEIGHT - (game.arena === 'lab' ? 0 : 1); y++)
       for (let x = game.arena === 'lab' ? 0 : 1; x < WIDTH - (game.arena === 'lab' ? 0 : 1); x++) {
@@ -559,7 +589,10 @@ function update(dt) {
     if (!blastWorms.has(id)) blastWorms.set(id, worm);
   }
   for (const cell of game.fire.keys()) {
-    if (!fireBirths.has(cell)) fireBirths.set(cell, { at: visualTime, links: 0 });
+    if (!fireBirths.has(cell)) {
+      fireBirths.set(cell, { at: visualTime, links: 0 });
+      tick(20); // a chain reaction ticks once per 80 ms
+    }
     const neighbors = [cell - WIDTH, cell + 1, cell + WIDTH, cell - 1];
     const trace = fireBirths.get(cell);
     for (let d = 0; d < 4; d++) {

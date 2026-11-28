@@ -432,6 +432,10 @@
               motion</label
             >
             <p>Gentler menu animation and less screen shake.</p>
+            <label class="motion-setting"
+              ><input id="menuHaptics" class="haptics" type="checkbox" checked /> Vibration</label
+            >
+            <p>A short tick when a bomb explodes and when the hazard starts.</p>
             <div class="controls-guide">
               <strong>Controls</strong>
               <p>
@@ -476,12 +480,7 @@
               ><span id="lobbyBadge" class="guest-badge">LOCAL LOBBY</span>
             </div>
             <p id="hostAddress" class="host-address" hidden></p>
-            <div class="config-label">GAME MODE</div>
-            <div class="choice-buttons" role="group" aria-label="Game mode">
-              <button data-mode="ffa">Free for all</button
-              ><button data-mode="teams">Teams · 2 vs 2</button>
-            </div>
-            <div id="lobbySlots"></div>
+            <div id="lobbySlots" aria-label="Players in this lobby"></div>
             <div id="botControls" class="bot-counter">
               <span><strong>Bots</strong><small>Fill available slots</small></span>
               <div>
@@ -495,6 +494,11 @@
               <output id="skillLabel" for="botSkill"></output>
               <input id="botSkill" type="range" min="0" max="110" step="5" value="60" />
             </label>
+            <div class="config-label">GAME MODE</div>
+            <div class="choice-buttons" role="group" aria-label="Game mode">
+              <button data-mode="ffa">Free for all</button
+              ><button data-mode="teams">Teams · 2 vs 2</button>
+            </div>
             <p id="lobbyHint" role="status"></p>
             <button id="chooseMap" class="primary">Choose arena</button>
           </div>
@@ -562,6 +566,9 @@
             <label class="motion-setting"
               ><input id="reduceMotion" class="reduce-motion" type="checkbox" /> Reduce animation
               and screen shake</label
+            ><label class="motion-setting"
+              ><input id="haptics" class="haptics" type="checkbox" checked /> Vibration on
+              explosions and hazards</label
             >
             <p>
               Keyboard: WASD or arrows to move, Space to place a bomb. On mobile, use the arrow pad

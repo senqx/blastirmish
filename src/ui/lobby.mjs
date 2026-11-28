@@ -1,4 +1,5 @@
 import { LanClient } from './network.mjs';
+import { explorer } from './visuals.mjs';
 
 export const ARENAS = [
   {
@@ -90,8 +91,8 @@ const PAGES = {
   },
   lobby: {
     panel: 'lobbyPanel',
-    title: 'Your lobby',
-    text: 'Set your lineup before the match.',
+    title: 'Lobby',
+    text: 'Everyone in this match: players and bots.',
     eyebrow: 'BUILD YOUR LINEUP',
   },
   map: {
@@ -117,6 +118,26 @@ const skillName = skill =>
           : skill >= 25
             ? 'Casual'
             : 'Beginner';
+const ROBOT =
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="2.5" r="1.8" fill="currentColor"/><rect x="4" y="7" width="16" height="13" rx="4" fill="currentColor"/><circle cx="9" cy="13" r="2" fill="#1d2d39"/><circle cx="15" cy="13" r="2" fill="#1d2d39"/></svg>';
+// Seat portrait: the in-game character in the seat colour, drawn once per colour.
+const portraits = new Map();
+function portrait(seat) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  canvas.className = 'slot-portrait';
+  canvas.setAttribute('aria-hidden', 'true');
+  if (!portraits.has(seat)) {
+    const art = document.createElement('canvas');
+    art.width = art.height = 96;
+    const c = art.getContext('2d');
+    c.scale(2.6, 2.6);
+    explorer(c, 18.5, 18, seat, SLOT_COLORS[seat], 0, { faceX: 0, faceY: 1 });
+    portraits.set(seat, art);
+  }
+  canvas.getContext('2d').drawImage(portraits.get(seat), 0, 0);
+  return canvas;
+}
 const defaultTeam = seat => (seat === 0 || seat === 3 ? 0 : 1);
 
 // Menu pages, guest lobby and LAN room setup. The game module owns matches.
@@ -171,40 +192,52 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     room = null;
   }
 
+  // A seat card: portrait, name and role. Cards are not buttons; only the team
+  // and leader actions inside them are.
   function slotRow(slot, seat, leader, editable) {
-    const filled = occupied(slot);
+    const filled = occupied(slot),
+      bot = slot.kind === 'bot';
     const row = document.createElement('div');
-    row.className = `lobby-slot ${filled ? 'occupied' : 'empty'}`;
+    row.className = `lobby-slot ${filled ? 'occupied' : 'empty'}${bot ? ' bot' : ''}`;
     row.dataset.seat = seat;
     row.style.setProperty('--slot-color', SLOT_COLORS[seat]);
-    const head = document.createElement('div');
-    head.className = 'slot-heading';
-    const number = document.createElement('span');
-    number.className = 'slot-number';
-    number.textContent = seat + 1;
-    head.append(number);
+    const figure = document.createElement('div');
+    figure.className = 'slot-figure';
+    if (filled) figure.append(portrait(seat));
     if (seat === leader) {
       const mark = document.createElement('span');
       mark.className = 'leader-crown';
       mark.setAttribute('aria-label', 'Lobby leader');
       mark.title = 'Lobby leader';
       mark.innerHTML = CROWN;
-      head.append(mark);
+      figure.append(mark);
+    }
+    if (bot) {
+      const mark = document.createElement('span');
+      mark.className = 'bot-mark';
+      mark.innerHTML = ROBOT;
+      figure.append(mark);
     }
     const name = document.createElement('strong');
-    name.textContent =
-      slot.kind === 'bot' ? 'Bot' : slot.name || (slot.kind === 'host' ? nickname : 'Empty slot');
-    const badge = document.createElement('small');
-    badge.textContent = !filled
+    name.textContent = bot
+      ? `Bot ${seat}`
+      : filled
+        ? slot.name || nickname
+        : client
+          ? 'Waiting…'
+          : 'Open seat';
+    const role = document.createElement('small');
+    role.className = 'slot-role';
+    role.textContent = !filled
       ? client
-        ? 'Waiting for player'
-        : 'Available'
-      : slot.kind === 'bot'
-        ? 'BOT'
+        ? 'Players join here'
+        : 'Add a bot to fill'
+      : bot
+        ? `BOT · ${setup.skill}%`
         : seat === (client?.seat ?? 0)
           ? 'YOU'
-          : 'CONNECTED';
-    row.append(head, name, badge);
+          : 'PLAYER';
+    row.append(figure, name, role);
     const action = (className, text, onclick) => {
       const button = document.createElement('button');
       button.className = className;
