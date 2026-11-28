@@ -16,6 +16,7 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <numeric>
@@ -118,11 +119,13 @@ std::string header(const BotBrain &b) {
 // loss; a suicide is a loss caused by the bot itself. Averages are reported
 // per round, counts as totals.
 struct Stats {
-  int rounds = 0, wins = 0, draws = 0, losses = 0, suicides = 0, kills = 0, bombs = 0, crates = 0;
+  int rounds = 0, wins = 0, draws = 0, losses = 0, suicides = 0, ownBomb = 0, kills = 0, bombs = 0,
+      crates = 0;
   double alive = 0;
   Stats &operator+=(const Stats &s) {
     rounds += s.rounds, wins += s.wins, draws += s.draws, losses += s.losses;
-    suicides += s.suicides, kills += s.kills, bombs += s.bombs, crates += s.crates;
+    suicides += s.suicides, ownBomb += s.ownBomb, kills += s.kills, bombs += s.bombs;
+    crates += s.crates;
     alive += s.alive;
     return *this;
   }
@@ -143,9 +146,9 @@ struct Stats {
     o << std::fixed << std::setprecision(3) << "{\"rounds\":" << rounds
       << ",\"winRate\":" << wins / n << ",\"drawRate\":" << draws / n
       << ",\"lossRate\":" << losses / n << ",\"suicideRate\":" << suicides / n
-      << ",\"score\":" << fitness() << ",\"avgTimeAlive\":" << alive / n
-      << ",\"avgBombs\":" << bombs / n << ",\"avgCrates\":" << crates / n
-      << ",\"avgEliminations\":" << kills / n << '}';
+      << ",\"ownBombRate\":" << ownBomb / n << ",\"score\":" << fitness()
+      << ",\"avgTimeAlive\":" << alive / n << ",\"avgBombs\":" << bombs / n
+      << ",\"avgCrates\":" << crates / n << ",\"avgEliminations\":" << kills / n << '}';
     return o.str();
   }
 };
@@ -179,6 +182,7 @@ std::array<Stats, 4> play(unsigned seed, int theme, int layout, const std::array
     s.draws = arena.result.winner < 0 && lastedToEnd;
     s.losses = !s.wins && !s.draws;
     s.suicides = s.losses && p.selfEliminated;
+    s.ownBomb = s.suicides && p.lethalBombOwner >= 0; // the rest walked or fell into a hole
     s.kills = p.eliminations;
     s.bombs = p.bombsPlaced;
     s.crates = p.cratesDestroyed;
@@ -620,11 +624,19 @@ int main(int argc, char **argv) try {
     evolve(o);
   else if (o.mode == "bench") {
     const BotBrain brain = chosenBrain(o), starter = StarterBrain;
+    const int opponentSkill = o.opponentSkill < 0 ? o.skill : o.opponentSkill;
+    const auto games = schedule(o.games, 0xbe7c0000u);
     std::cout << "vs starter: "
-              << evaluate(brain, o.skill, starter, o.opponentSkill < 0 ? o.skill : o.opponentSkill,
-                          schedule(o.games, 0xbe7c0000u), o.threads)
-                     .json()
+              << evaluate(brain, o.skill, starter, opponentSkill, games, o.threads).json()
               << std::endl;
+    for (int theme = 0; theme < ThemeCount; ++theme) {
+      std::vector<Game> subset;
+      std::copy_if(games.begin(), games.end(), std::back_inserter(subset),
+                   [&](const Game &g) { return g.theme == theme; });
+      std::cout << "  theme " << theme << ": "
+                << evaluate(brain, o.skill, starter, opponentSkill, subset, o.threads).json()
+                << std::endl;
+    }
   } else if (o.mode == "calibrate")
     calibrate(o);
   else if (o.mode == "install") {

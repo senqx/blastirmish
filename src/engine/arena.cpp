@@ -142,6 +142,9 @@ void Arena::tick(double dt, bool enableBots) {
   }
 }
 void Arena::step(double dt, bool enableBots) {
+  // Terrain before this step: falling into a hole that already existed is a
+  // self-elimination; being caught as the hazard opens the ground is not.
+  const auto terrainBefore = grid;
   if (enableBots)
     bots();
   if (theme == Theme::Jungle)
@@ -460,7 +463,9 @@ void Arena::step(double dt, bool enableBots) {
       p.eliminatedBy = killer;
       p.lethalBombOwner = hasCause ? lethalCause.owner : -1;
       p.lethalBombId = hasCause ? lethalCause.bombId : -1;
-      p.selfEliminated = (fell && !hasCause) || killer == p.id;
+      const Tile under = terrainBefore[centerY][centerX];
+      p.selfEliminated =
+          (fell && !hasCause && (under == Void || under == Hazard)) || killer == p.id;
       p.blastX = blastX;
       p.blastY = blastY;
       if (killer >= 0 && killer < 4 && killer != p.id && teams[killer] != teams[p.id])

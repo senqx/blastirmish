@@ -220,6 +220,13 @@ int main() {
   lavaDeath.tick(.01, false);
   check(lavaDeath.players[1].selfEliminated && lavaDeath.players[1].eliminatedBy == -1,
         "Unforced lava death is self-elimination without an opponent kill");
+  Arena collapse;
+  isolated(collapse);
+  collapse.hazardCells = {{1 * Width + 5, 0}};
+  collapse.tick(.01, false);
+  check(!collapse.players[1].alive && !collapse.players[1].selfEliminated &&
+            collapse.players[1].eliminatedBy == -1,
+        "Ground collapsing under a player is a hazard loss, not a self-elimination");
   Arena crateCredit;
   isolated(crateCredit);
   crateCredit.grid[1][5] = Fragile;
