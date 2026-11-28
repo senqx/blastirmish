@@ -233,7 +233,9 @@ Stats evaluate(const BotBrain &brain, int skill, const BotBrain &opponent, int o
 
 struct Options {
   std::string mode, out = "build-training/brain", brain;
-  double minutes = 60;
+  double minutes = 60, sigma = .15, rate = .03; // evolution-strategy noise and Adam step
+  double margin = .015;     // climb: validated score gain needed to accept a mutant
+  int validateGames = 1080; // climb: fresh rounds that confirm a mutant (multiple of 108)
   int threads = int(std::max(1u, std::thread::hardware_concurrency()));
   int games = 240, skill = 100, opponentSkill = -1, pairs = 24, gamesPerCandidate = 24,
       population = 48;
@@ -271,6 +273,14 @@ Options parse(int argc, char **argv) {
       o.pairs = std::stoi(value());
     else if (arg == "--per-candidate")
       o.gamesPerCandidate = std::stoi(value());
+    else if (arg == "--sigma")
+      o.sigma = std::stod(value());
+    else if (arg == "--rate")
+      o.rate = std::stod(value());
+    else if (arg == "--validate")
+      o.validateGames = std::stoi(value());
+    else if (arg == "--margin")
+      o.margin = std::stod(value());
     else if (arg == "--resume")
       o.resume = true;
     else
@@ -328,7 +338,7 @@ void train(const Options &o) {
   const auto benchGames = schedule(o.games, 0x5eed0000u);
   const auto deadline = Clock::now() + std::chrono::duration<double>(o.minutes * 60);
   auto lastBench = Clock::now() - std::chrono::hours(1);
-  const double sigma = .15, rate = .03;
+  const double sigma = o.sigma, rate = o.rate;
   std::ofstream progress(out / "progress.csv", std::ios::app);
   if (generation == 0)
     progress << "generation,minutes,winRate,drawRate,lossRate,suicideRate,score,avgTimeAlive,"
@@ -605,6 +615,97 @@ void evolve(const Options &o) {
   }
 }
 
+// Validated (1+lambda) evolution: mutants of the current brain play fresh
+// rounds alongside it; the best one must beat it again on a larger fresh set
+// before it replaces the current brain, so the brain never gets worse by luck.
+// Rounds mix starter bots at 60% and 100% with self-play against the current
+// brain, all scored by outcome (win, draw, loss, suicide).
+Stats mixedScore(const BotBrain &brain, const BotBrain &current, int skill,
+                 const std::vector<Game> &games, int threads) {
+  const BotBrain starter = StarterBrain;
+  std::vector<Stats> results(games.size());
+  parallel(int(games.size()), threads, [&](int i) {
+    const auto &g = games[i];
+    std::array<Seat, 4> seats;
+    const int kind = (i / 36) % 3; // whole balanced blocks per opponent kind
+    seats.fill(kind == 2 ? Seat{&current, skill} : Seat{&starter, kind == 0 ? 60 : 100});
+    seats[g.seat] = {&brain, skill};
+    results[i] = play(g.seed, g.theme, g.layout, seats)[g.seat];
+  });
+  Stats total;
+  for (const auto &r : results)
+    total += r;
+  return total;
+}
+void climb(const Options &o) {
+  const fs::path out = o.out;
+  fs::create_directories(out);
+  Vector current = o.brain.empty() ? flatten(TrainedBrain) : loadVector(o.brain);
+  const BotBrain starter = StarterBrain;
+  const auto benchGames = schedule(o.games, 0x5eed0000u);
+  const auto deadline = Clock::now() + std::chrono::duration<double>(o.minutes * 60);
+  const auto started = Clock::now();
+  std::mt19937 rng(4242);
+  std::normal_distribution<double> normal;
+  std::uniform_real_distribution<double> uniform;
+  std::ofstream progress(out / "progress.csv", std::ios::app);
+  progress << "generation,minutes,accepted,winRate,drawRate,lossRate,suicideRate,score,"
+              "avgBombs,avgEliminations\n";
+  auto benchmark = [&](int generation, int accepted) {
+    const Stats s = evaluate(brainOf(current), o.skill, starter, 60, benchGames, o.threads);
+    const double n = s.rounds,
+                 minutes = std::chrono::duration<double>(Clock::now() - started).count() / 60;
+    progress << generation << ',' << minutes << ',' << accepted << ',' << s.wins / n << ','
+             << s.draws / n << ',' << s.losses / n << ',' << s.suicides / n << ',' << s.fitness()
+             << ',' << s.bombs / n << ',' << s.kills / n << std::endl;
+    std::cout << "gen " << generation << " accepted " << accepted << " bench vs starter "
+              << s.json() << std::endl;
+  };
+  benchmark(0, 0);
+  const int screenGames = o.gamesPerCandidate, validateGames = o.validateGames;
+  int accepted = 0;
+  for (int generation = 1; Clock::now() < deadline; ++generation) {
+    const BotBrain base = brainOf(current);
+    const auto screen = schedule(screenGames, 0x20000000u + 7717u * unsigned(generation));
+    // Half the mutants nudge every weight a little; half change a few weights a lot.
+    std::vector<Vector> mutants(o.pairs);
+    for (std::size_t m = 0; m < mutants.size(); ++m) {
+      mutants[m] = current;
+      for (double &w : mutants[m])
+        if (m % 2 == 0)
+          w += o.sigma * normal(rng);
+        else if (uniform(rng) < .1)
+          w += 3 * o.sigma * normal(rng);
+    }
+    const double baseScore = mixedScore(base, base, o.skill, screen, o.threads).fitness();
+    int bestMutant = -1;
+    double bestScore = baseScore;
+    for (std::size_t m = 0; m < mutants.size(); ++m) {
+      const double score =
+          mixedScore(brainOf(mutants[m]), base, o.skill, screen, o.threads).fitness();
+      if (score > bestScore)
+        bestScore = score, bestMutant = int(m);
+    }
+    std::cout << "gen " << generation << " screen base " << baseScore << " best " << bestScore
+              << std::endl;
+    if (bestMutant < 0)
+      continue;
+    const auto validate = schedule(validateGames, 0x30000000u + 104729u * unsigned(generation));
+    const BotBrain candidate = brainOf(mutants[bestMutant]);
+    const double candidateScore =
+                     mixedScore(candidate, base, o.skill, validate, o.threads).fitness(),
+                 currentScore = mixedScore(base, base, o.skill, validate, o.threads).fitness();
+    std::cout << "gen " << generation << " validate current " << currentScore << " candidate "
+              << candidateScore << std::endl;
+    if (candidateScore < currentScore + o.margin)
+      continue;
+    current = mutants[bestMutant];
+    ++accepted;
+    writeAtomically(out / "current.txt", vectorText(current));
+    benchmark(generation, accepted);
+  }
+}
+
 void calibrate(const Options &o) {
   const BotBrain brain = chosenBrain(o);
   const auto games = schedule(o.games, 0xca11b000u);
@@ -620,6 +721,8 @@ int main(int argc, char **argv) try {
   const Options o = parse(argc, argv);
   if (o.mode == "train")
     train(o);
+  else if (o.mode == "climb")
+    climb(o);
   else if (o.mode == "evolve")
     evolve(o);
   else if (o.mode == "bench") {
