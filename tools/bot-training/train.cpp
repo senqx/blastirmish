@@ -119,12 +119,13 @@ std::string header(const BotBrain &b) {
 // loss; a suicide is a loss caused by the bot itself. Averages are reported
 // per round, counts as totals.
 struct Stats {
-  int rounds = 0, wins = 0, draws = 0, losses = 0, suicides = 0, ownBomb = 0, kills = 0, bombs = 0,
-      crates = 0;
+  int rounds = 0, wins = 0, draws = 0, losses = 0, suicides = 0, ownBomb = 0, killed = 0, kills = 0,
+      bombs = 0, crates = 0;
   double alive = 0;
   Stats &operator+=(const Stats &s) {
     rounds += s.rounds, wins += s.wins, draws += s.draws, losses += s.losses;
-    suicides += s.suicides, ownBomb += s.ownBomb, kills += s.kills, bombs += s.bombs;
+    suicides += s.suicides, ownBomb += s.ownBomb, killed += s.killed, kills += s.kills;
+    bombs += s.bombs;
     crates += s.crates;
     alive += s.alive;
     return *this;
@@ -146,7 +147,8 @@ struct Stats {
     o << std::fixed << std::setprecision(3) << "{\"rounds\":" << rounds
       << ",\"winRate\":" << wins / n << ",\"drawRate\":" << draws / n
       << ",\"lossRate\":" << losses / n << ",\"suicideRate\":" << suicides / n
-      << ",\"ownBombRate\":" << ownBomb / n << ",\"score\":" << fitness()
+      << ",\"ownBombRate\":" << ownBomb / n << ",\"killedByOpponentRate\":" << killed / n
+      << ",\"hazardDeathRate\":" << (losses - suicides - killed) / n << ",\"score\":" << fitness()
       << ",\"avgTimeAlive\":" << alive / n << ",\"avgBombs\":" << bombs / n
       << ",\"avgCrates\":" << crates / n << ",\"avgEliminations\":" << kills / n << '}';
     return o.str();
@@ -183,6 +185,8 @@ std::array<Stats, 4> play(unsigned seed, int theme, int layout, const std::array
     s.losses = !s.wins && !s.draws;
     s.suicides = s.losses && p.selfEliminated;
     s.ownBomb = s.suicides && p.lethalBombOwner >= 0; // the rest walked or fell into a hole
+    // Other losses: an opponent's blast or worm, or else the arena's hazard.
+    s.killed = s.losses && !s.suicides && p.eliminatedBy >= 0 && p.eliminatedBy != i;
     s.kills = p.eliminations;
     s.bombs = p.bombsPlaced;
     s.crates = p.cratesDestroyed;
