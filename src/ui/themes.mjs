@@ -1269,67 +1269,94 @@ export function shakingLabTile(c, cell, progress, time, game, still = false) {
     themedBlock(c, 0, 0, 'lab', material === 'fragile', cell);
   c.restore();
 }
+// A round-bottom flask seen like every other object: from the south and above,
+// so the liquid surface, neck rim and stopper show as ellipses.
 export function chemicalBomb(c, x, y, color, remaining, fuse, age, time) {
+  const pop = Math.min(1, age / 0.18),
+    scale = pop < 1 ? 0.55 + 0.45 * pop + Math.sin(pop * Math.PI) * 0.16 : 1,
+    pulse = remaining < 1 ? 1 + Math.sin(time * 20) * 0.03 : 1;
   c.save();
   c.translate(x, y);
-  const pop = Math.min(1, age / 0.18),
-    pulse = 1 + Math.sin(time * (remaining < 1 ? 20 : 5)) * 0.025;
-  c.scale((0.65 + 0.35 * pop) * pulse, (0.65 + 0.35 * pop) * pulse);
-  c.fillStyle = '#0b142866';
+  c.fillStyle = '#07121a66';
   c.beginPath();
-  c.ellipse(0, 16, 17, 5, 0, 0, Math.PI * 2);
+  c.ellipse(0, 16, 16, 5, 0, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = '#adcbdc';
+  c.scale(scale * pulse, scale * pulse);
+  const body = () => {
+    c.beginPath();
+    c.arc(0, 2, 15, 0, Math.PI * 2);
+  };
+  // Back of the glass, then the liquid with its surface seen from above.
+  c.fillStyle = '#bcd8e655';
+  body();
+  c.fill();
+  c.save();
+  body();
+  c.clip();
+  const level = 3 + Math.sin(time * 4) * 0.8;
+  c.fillStyle = color;
+  c.fillRect(-16, level, 32, 16);
+  c.fillStyle = '#0003';
+  c.fillRect(-16, level + 8, 32, 10);
+  c.fillStyle = color;
+  c.beginPath();
+  c.ellipse(0, level, 14.5, 4, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#ffffff55';
+  c.beginPath();
+  c.ellipse(0, level, 14.5, 4, 0, 0, Math.PI * 2);
+  c.fill();
+  for (let i = 0; i < 3; i++) {
+    const t = (time * 1.2 + i * 0.37) % 1;
+    c.globalAlpha = (1 - t) * 0.8;
+    c.fillStyle = '#f2fbff';
+    c.beginPath();
+    c.arc((i - 1) * 6, level + 10 - t * 9, 1.5, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+  // Front of the glass: rim outline and a highlight on the upper left.
+  c.strokeStyle = '#3b5674';
+  c.lineWidth = 2;
+  body();
+  c.stroke();
+  c.strokeStyle = '#ffffffb0';
+  c.lineWidth = 2.5;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.arc(0, 2, 11, 3.5, 4.4);
+  c.stroke();
+  // Neck: a short glass cylinder, rim ellipse and a cork stopper.
+  c.fillStyle = '#cfe4ee';
   c.strokeStyle = '#3b5674';
   c.lineWidth = 2;
   c.beginPath();
-  c.moveTo(-5, -22);
-  c.lineTo(-5, -11);
-  c.lineTo(-15, 7);
-  c.quadraticCurveTo(-19, 16, -9, 17);
-  c.lineTo(9, 17);
-  c.quadraticCurveTo(19, 16, 15, 7);
-  c.lineTo(5, -11);
-  c.lineTo(5, -22);
-  c.closePath();
+  c.rect(-5, -21, 10, 9);
   c.fill();
   c.stroke();
-  c.fillStyle = color;
+  c.fillStyle = '#9b7552';
   c.beginPath();
-  c.moveTo(-11, 1);
-  c.quadraticCurveTo(-4, Math.sin(time * 5) * 2, 11, 1);
-  c.lineTo(14, 9);
-  c.quadraticCurveTo(16, 14, 8, 14);
-  c.lineTo(-8, 14);
-  c.quadraticCurveTo(-16, 14, -14, 9);
-  c.closePath();
+  c.rect(-4.5, -27, 9, 6);
   c.fill();
-  c.fillStyle = '#ecf6ff88';
+  c.stroke();
+  c.fillStyle = '#c49a6c';
   c.beginPath();
-  c.roundRect(-10, -4, 3, 12, 2);
+  c.ellipse(0, -27, 4.5, 1.8, 0, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = '#405678';
-  c.beginPath();
-  c.roundRect(-7, -25, 14, 6, 2);
-  c.fill();
-  for (let i = 0; i < 3; i++) {
-    const t = (time * 1.3 + i * 0.31) % 1;
-    c.globalAlpha = (1 - t) * 0.6;
-    c.fillStyle = '#e2dbff';
-    c.beginPath();
-    c.arc((i - 1) * 5, 10 - t * 10, 1.4, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.globalAlpha = 1;
+  c.stroke();
+  // Fuse ring and seconds, as on every bomb.
   c.strokeStyle = color;
   c.lineWidth = 3;
   c.beginPath();
-  c.arc(0, 0, 20, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * remaining) / fuse);
+  c.arc(0, 2, 19, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * remaining) / fuse);
   c.stroke();
-  c.fillStyle = '#fff6e7';
   c.font = 'bold 11px system-ui';
   c.textAlign = 'center';
-  c.fillText(remaining.toFixed(1), 0, 8);
+  c.lineWidth = 3;
+  c.strokeStyle = '#132033';
+  c.strokeText(remaining.toFixed(1), 0, 7);
+  c.fillStyle = '#fff6e7';
+  c.fillText(remaining.toFixed(1), 0, 7);
   c.restore();
 }
 

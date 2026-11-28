@@ -131,6 +131,13 @@ try {
     "(()=>{const card=document.querySelector('#mapPanel'),heights=[...document.querySelectorAll('[data-arena]')].map(a=>{a.click();return card.getBoundingClientRect().height;});document.querySelector('[data-arena=\"0\"]').click();return new Set(heights).size===1;})()",
     'Switching arenas keeps the map card height unchanged',
   );
+  await b.js(
+    "document.querySelector('.flow-card').scrollTop=600;document.querySelector('#flowBack').click();document.querySelector('#chooseMap').click();",
+  );
+  await b.assert(
+    "document.querySelector('.flow-card').scrollTop===0",
+    'A newly opened menu page starts at its top',
+  );
   await b.assert(
     "document.documentElement.scrollWidth<=390 && document.querySelector('.flow-card').scrollHeight>=document.querySelector('.flow-card').clientHeight",
     'Phone lobby and arena selection fit and scroll',

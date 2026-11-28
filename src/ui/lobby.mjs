@@ -181,6 +181,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     el('flowBack').hidden = next === 'home';
     document.querySelector('.flow-card').classList.toggle('lobby-view', next === 'lobby');
     document.body.dataset.menuPage = next;
+    document.body.classList.remove('round-break');
+    // A new page always opens at its top.
+    document.querySelector('.flow-card').scrollTop = 0;
+    el('overlay').scrollTop = 0;
     el('flowEyebrow').textContent = info.eyebrow ?? 'SMALL ARENAS. BIG TROUBLE.';
     el('resultTitle').textContent = info.title;
     el('resultText').textContent = info.text;
@@ -581,6 +585,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       for (const { panel } of Object.values(PAGES)) el(panel).hidden = true;
       el('flowBack').hidden = true;
       document.body.dataset.menuPage = 'result';
+      document.querySelector('.flow-card').scrollTop = 0;
     },
     get atHome() {
       return page === 'home';

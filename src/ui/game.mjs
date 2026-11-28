@@ -276,6 +276,7 @@ const PAUSE_TITLES = {
   leavePanel: 'Leave match?',
 };
 function pausePage(page = '') {
+  el('pauseMenu').querySelector('.menu-card').scrollTop = 0; // every page opens at its top
   el('pauseActions').hidden = !!page;
   for (const id of Object.keys(PAUSE_TITLES)) el(id).hidden = id !== page;
   el('pauseBack').hidden = !page;
@@ -324,6 +325,7 @@ function tick(pattern) {
 
 function start() {
   pausePage();
+  document.body.classList.remove('round-break');
   document.body.dataset.theme = game.arena;
   document.querySelector('.brand small').textContent = ARENAS.find(
     a => a.id === game.arena,
@@ -407,12 +409,15 @@ function showResult(result) {
   }
   // Rounds continue on their own. Offline matches end with a rematch; LAN
   // matches return everyone to the shared lobby, chosen by the leader.
+  // Between rounds the card only names the winner and announces the next
+  // round; leaving is in the pause menu, so it is not offered here.
+  document.body.classList.toggle('round-break', !result.matchOver);
   el('rematch').hidden = !result.matchOver || !!remoteClient;
   el('toLobby').hidden = !result.matchOver;
   el('toLobby').disabled = !isLeader();
-  el('mainMenu').hidden = false;
+  el('mainMenu').hidden = !result.matchOver;
   el('nextRound').hidden = result.matchOver;
-  setText('nextRound', 'Next round coming up');
+  setText('nextRound', `Round ${game.round + 1} is coming up`);
   celebrationAt = result.winner === null ? -Infinity : visualTime;
   revealAt = visualTime + (result.winner === null ? 1.1 : 1.8);
   advanceAt = !result.matchOver && !remoteClient ? revealAt + AUTO_ADVANCE : 0;
@@ -1429,13 +1434,26 @@ function updateHud() {
       : '';
   const signature = game.players.map(p => Number(p.alive)).join('') + ':' + game.scores.join(',');
   if (signature !== playersSignature) {
-    el('players').innerHTML = game.players
+    // Sorted by round wins; each card glides from its old place to its new one.
+    const board = el('players'),
+      before = new Map([...board.children].map(e => [e.dataset.id, e.getBoundingClientRect().top]));
+    board.innerHTML = game.players
       .filter(p => p.active)
-      .map(
-        p =>
-          `<div class="player ${p.alive ? '' : 'is-out'}" style="--color:${colors[p.id]}"><span class="player-name">${escapeText(names[p.id])}${game.teamMode ? ` · ${p.team === 0 ? 'Mint' : 'Amber'}` : ''}${p.alive ? '' : ' · out'}</span><span class="round-pips" aria-label="${game.scores[p.id]} of 3 round wins">${[0, 1, 2].map(i => `<i class="${i < game.scores[p.id] ? 'earned' : ''}"></i>`).join('')}</span><span class="score-count">${game.scores[p.id]} / 3</span></div>`,
-      )
+      .sort((l, r) => game.scores[r.id] - game.scores[l.id] || l.id - r.id)
+      .map(p => {
+        const status = `${game.teamMode ? (p.team === 0 ? ', Team Mint' : ', Team Amber') : ''}${p.alive ? '' : ', out'}`;
+        return `<div class="player ${p.alive ? '' : 'is-out'}${game.teamMode ? ` team-${p.team}` : ''}" data-id="${p.id}" style="--color:${colors[p.id]}" aria-label="${escapeText(names[p.id])}${status}, ${game.scores[p.id]} of 3 round wins"><span class="player-name">${escapeText(names[p.id])}</span><span class="round-pips">${[0, 1, 2].map(i => `<i class="${i < game.scores[p.id] ? 'earned' : ''}"></i>`).join('')}</span><span class="score-count">${game.scores[p.id]} / 3</span></div>`;
+      })
       .join('');
+    if (!reduceMotion())
+      for (const card of board.children) {
+        const shift = (before.get(card.dataset.id) ?? 0) - card.getBoundingClientRect().top;
+        if (before.has(card.dataset.id) && Math.abs(shift) > 1)
+          card.animate([{ transform: `translateY(${shift}px)` }, { transform: 'none' }], {
+            duration: 450,
+            easing: 'cubic-bezier(.2,.8,.2,1)',
+          });
+      }
     playersSignature = signature;
   }
   const you = game.players[humanId];
@@ -1460,7 +1478,7 @@ export function renderFrame(now) {
   if (advanceAt && !revealAt) {
     const left = advanceAt - visualTime;
     if (left <= 0 && !remoteClient) nextRound();
-    else setText('nextRound', `Next round in ${Math.max(1, Math.ceil(left))}`);
+    else setText('nextRound', `Round ${game.round + 1} starts in ${Math.max(1, Math.ceil(left))}`);
   }
   // Offline rounds wait for the countdown; a LAN host holds its own simulation.
   if (

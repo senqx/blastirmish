@@ -382,8 +382,14 @@ try {
     "document.querySelector('#resultTitle').textContent==='You win the round'",
     'Result panel appears after celebration',
   );
+  await b.assert(
+    "document.querySelector('#mainMenu').hidden && getComputedStyle(document.querySelector('#resultText')).display==='none' && document.querySelector('#nextRound').textContent.startsWith('Round 2')",
+    'Between rounds the card only names the winner and announces the next round',
+  );
+  // Leaving is offered by the pause menu once the next round is under way.
+  await b.wait("document.querySelector('#overlay').hidden");
   await b.js(
-    "document.querySelector('#mainMenu').click();document.querySelector('#playMenu').click()",
+    "document.querySelector('#pause').click();document.querySelector('#leaveMatch').click();document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click()",
   );
   await b.assert(
     "!document.querySelector('#hostPlay').hidden && !document.querySelector('#hostPlay').disabled && document.querySelector('#hostPlay').getBoundingClientRect().height>0",
@@ -409,7 +415,7 @@ try {
   await forceResult({ winner: 0, matchOver: false });
   await b.js('window.startLocal()');
   await b.wait(
-    "!document.querySelector('#overlay').hidden && document.querySelector('#nextRound').textContent.startsWith('Next round in') && document.querySelector('#rematch').hidden",
+    "!document.querySelector('#overlay').hidden && /^Round \\d starts in/.test(document.querySelector('#nextRound').textContent) && document.querySelector('#rematch').hidden",
   );
   await restoreTick();
   await b.wait(

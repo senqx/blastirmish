@@ -2338,9 +2338,10 @@ body.full-screen-play {
   --edge-left: max(10px, env(safe-area-inset-left, 0px));
   --edge-right: max(10px, env(safe-area-inset-right, 0px));
   --edge-bottom: max(10px, env(safe-area-inset-bottom, 0px));
-  --left-column: calc(var(--side) - var(--edge-left) - 12px);
-  --right-column: calc(var(--side) - var(--edge-right) - 12px);
-  --thumb: clamp(96px, calc(var(--side) - 40px), 128px);
+  /* Both side columns share one width, so the clock matches the attribute
+     cards and each thumb control is centred under its column. */
+  --hud: min(calc(var(--side) - max(var(--edge-left), var(--edge-right)) - 12px), 168px);
+  --thumb: min(var(--hud), 132px);
 }
 body.full-screen-play .game-shell {
   display: block;
@@ -2376,20 +2377,24 @@ body.full-screen-play #pause {
 body.full-screen-play .scoreboard {
   top: 60px;
   left: var(--edge-left);
-  width: var(--left-column);
+  width: var(--hud);
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: 3px;
 }
 body.full-screen-play .player {
   justify-content: space-between;
   min-width: 0;
-  padding: 4px 8px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+body.full-screen-play .score-count {
+  display: none; /* the pips already show the wins */
 }
 body.full-screen-play .round-info {
   top: 8px;
   right: var(--edge-right);
-  width: var(--right-column);
+  width: var(--hud);
 }
 body.full-screen-play .clock {
   min-width: 0;
@@ -2398,12 +2403,14 @@ body.full-screen-play .clock {
 body.full-screen-play .attributes {
   top: 66px;
   right: var(--edge-right);
-  width: var(--right-column);
+  width: var(--hud);
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
 }
 body.full-screen-play .attribute {
+  width: 100%;
+  margin: 0;
   min-width: 0;
   gap: 8px;
   padding: 4px 8px;
@@ -2421,7 +2428,7 @@ body.full-screen-play .hazard-alert {
   bottom: calc(var(--edge-bottom) + var(--thumb) + 16px);
   left: auto;
   right: var(--edge-right);
-  width: var(--right-column);
+  width: var(--hud);
   max-width: none;
   transform: none;
 }
@@ -2433,7 +2440,7 @@ body.full-screen-play .sandbox-panel {
   right: var(--edge-right);
   bottom: auto;
   left: auto;
-  width: var(--right-column);
+  width: var(--hud);
   max-height: calc(100dvh - 66px - var(--edge-bottom));
   padding: 4px 8px 8px;
   font-size: 12px;
@@ -2469,11 +2476,17 @@ body.full-screen-play .controls > * {
   pointer-events: auto;
 }
 body.full-screen-play .dpad {
-  --pad: calc(var(--thumb) + 12px);
+  --pad: var(--thumb);
+  margin-left: calc((var(--hud) - var(--pad)) / 2);
+}
+body.full-screen-play .action-control {
+  display: flex;
+  justify-content: center;
+  width: var(--hud);
 }
 body.full-screen-play .action-control button {
-  width: calc(var(--thumb) - 16px);
-  height: calc(var(--thumb) - 16px);
+  width: calc(var(--thumb) - 28px);
+  height: calc(var(--thumb) - 28px);
 }
 
 /* Movement pad: four arrows in a cross. The whole pad is one touch area, so a
@@ -2712,4 +2725,28 @@ textarea {
 .controls,
 .controls * {
   touch-action: none;
+}
+
+/* Between rounds: the winner and the next-round announcement only. */
+.round-break #resultText,
+.round-break .flow-card > small {
+  display: none;
+}
+
+/* Names have a fixed display length; teams show as a coloured edge. */
+.player-name {
+  max-width: 9ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player.team-0 {
+  box-shadow:
+    0 4px 0 #171c30,
+    inset 5px 0 #5dd9c0;
+}
+.player.team-1 {
+  box-shadow:
+    0 4px 0 #171c30,
+    inset 5px 0 #f4b565;
 }
