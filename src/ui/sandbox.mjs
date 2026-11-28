@@ -161,7 +161,9 @@ export function installSandbox({ getGame, humanId, tileAt }) {
       editing = painting = false;
       note('');
       // Phones start with the tools folded so the arena stays visible.
-      const compact = matchMedia('(max-width: 800px)').matches;
+      const compact = matchMedia(
+        '(max-width: 800px), (orientation: landscape) and (max-height: 600px)',
+      ).matches;
       el('sandboxBody').hidden = on && compact;
       el('sandboxToggle').setAttribute('aria-expanded', String(!(on && compact)));
       render();

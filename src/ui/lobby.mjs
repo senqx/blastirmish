@@ -133,6 +133,20 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     searchTicket = 0,
     joinTicket = 0,
     nickname = '';
+  // Every description shares one grid cell, so the card keeps the height of the
+  // longest one and switching arenas never resizes it.
+  const descriptions = ARENAS.map(arena => {
+    const entry = document.createElement('div');
+    entry.append(Object.assign(document.createElement('p'), { textContent: arena.description }));
+    return entry;
+  });
+  descriptions[1].append(el('gemTrialOption'));
+  el('arenaDescription').replaceChildren(...descriptions);
+  const showDescription = () => {
+    descriptions.forEach((entry, i) => entry.classList.toggle('shown', i === setup.arena));
+    el('mapError').hidden = true;
+  };
+  showDescription();
   try {
     nickname = localStorage.getItem(NICKNAME_KEY) ?? '';
   } catch {}
@@ -317,8 +331,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
           b.classList.toggle('selected', b === button);
           b.setAttribute('aria-pressed', String(b === button));
         });
-        el('arenaDescription').textContent = ARENAS[setup.arena].description;
-        el('gemTrialOption').hidden = setup.arena !== 1;
+        showDescription();
       }),
   );
 
@@ -485,7 +498,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         await client.request('configure', { slots, mode: setup.mode, skill: setup.skill });
         await client.request('start', match);
       } catch (e) {
-        el('arenaDescription').textContent = e.message;
+        el('mapError').textContent = e.message;
+        el('mapError').hidden = false;
       } finally {
         el('launchMatch').disabled = false;
       }

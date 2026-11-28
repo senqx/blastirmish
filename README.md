@@ -43,7 +43,8 @@ step back through menus. Losing focus or hiding the page pauses offline play,
 and the screen stays awake during matches.
 
 Controls: WASD or arrow keys to move, Space to place a bomb, P to pause. Phones
-get a joystick and a bomb button; portrait and landscape layouts are supported.
+get an arrow pad and a bomb button. Landscape is the main layout: the arena fills the
+screen height and the HUD sits in the side columns. Portrait is also supported.
 
 ## Rules
 

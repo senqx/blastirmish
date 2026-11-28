@@ -189,10 +189,14 @@ try {
     'Phone clock does not overlap score strip',
   );
   await b.screenshot('phone.png');
+  // The decorated frame may bleed off-screen; every arena tile must stay visible.
+  const arenaOnScreen =
+    "(()=>{const g=readState().grid,r=document.querySelector('#board').getBoundingClientRect(),t=r.width/(g[0].length+2);const xs=g.flatMap(row=>row.flatMap((c,x)=>c==='void'?[]:[x])),ys=g.flatMap((row,y)=>row.some(c=>c!=='void')?[y]:[]);return r.left+(Math.min(...xs)+1)*t>=-.5&&r.left+(Math.max(...xs)+2)*t<=innerWidth+.5&&r.top+(Math.min(...ys)+1)*t>=-.5&&r.top+(Math.max(...ys)+2)*t<=innerHeight+.5;})()";
   await b.assert(
-    "['.topbar','.board-frame','.attributes','.controls'].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+.5;})",
-    'Game arena and HUD are not clipped horizontally',
+    "['.topbar','.attributes','.controls'].every(selector=>{const r=document.querySelector(selector).getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+.5;})",
+    'HUD is not clipped horizontally',
   );
+  await b.assert(arenaOnScreen, 'Every arena tile is on screen');
   await b.assert(
     "document.querySelector('.attributes').getBoundingClientRect().bottom<=innerHeight && document.querySelector('#touchBomb').getBoundingClientRect().bottom<=innerHeight",
     'HUD and touch controls fit the phone screen',
@@ -208,34 +212,47 @@ try {
     'Landscape HUD and controls stay on screen',
   );
   await b.screenshot('landscape.png');
+  await b.assert(arenaOnScreen, 'Landscape arena fills the screen height without clipping');
   await b.assert(
-    "document.querySelector('#clock').getBoundingClientRect().bottom <= document.querySelector('#players').getBoundingClientRect().top",
-    'Landscape clock does not overlap the score strip',
+    "(()=>{const g=readState().grid,r=document.querySelector('#board').getBoundingClientRect(),t=r.width/(g[0].length+2),xs=g.flatMap(row=>row.flatMap((c,x)=>c==='void'?[]:[x])),left=r.left+(Math.min(...xs)+1)*t,right=r.left+(Math.max(...xs)+2)*t,box=s=>document.querySelector(s).getBoundingClientRect();return t>=28&&box('#players').right<=left&&box('#dpad').right<=left&&box('#pause').right<=left&&box('.attributes').left>=right&&box('#clock').left>=right&&box('#touchBomb').left>=right;})()",
+    'Landscape HUD sits in the side columns beside large arena tiles',
   );
   await b.js("document.querySelector('#confirmLeave').click();window.startLocal()");
   await b.wait('readState().time>.01');
-  const joy = await b.js(
-    "(()=>{const r=document.querySelector('#joystick').getBoundingClientRect();return {x:r.left+r.width*.8,y:r.top+r.height/2}})()",
-  );
-  const joyStart = await b.js('readState().players[0].x');
+  const arrow = name =>
+    b.js(
+      `(()=>{const r=document.querySelector('.dpad-${name}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`,
+    );
+  const right = await arrow('right'),
+    down = await arrow('down');
+  const padStart = await b.js('readState().players[0].x');
   await b.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
-    touchPoints: [{ x: joy.x, y: joy.y, id: 1 }],
+    touchPoints: [{ x: right.x, y: right.y, id: 1 }],
   });
   await b.delay(90);
+  await b.assert(
+    "document.querySelector('.dpad-right').classList.contains('pressed')",
+    'Held arrow lights up',
+  );
+  await b.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: down.x, y: down.y, id: 1 }],
+  });
+  await b.assert(
+    "document.querySelector('.dpad-down').classList.contains('pressed') && !document.querySelector('.dpad-right').classList.contains('pressed')",
+    'Sliding the thumb switches arrows without lifting',
+  );
   await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await b.delay(100);
-  await b.assert(`readState().players[0].x>${joyStart}`, 'Touch joystick moves along grid lanes');
-  const joyStop = await b.js('readState().players[0].x');
+  await b.assert(`readState().players[0].x>${padStart}`, 'Arrow pad moves along grid lanes');
+  const padStop = await b.js('readState().players[0].x');
   await b.delay(100);
   await b.assert(
-    `readState().players[0].x===${joyStop}`,
-    'Joystick release settles after brief friction',
+    `readState().players[0].x===${padStop}`,
+    'Arrow release settles after brief friction',
   );
-  await b.assert(
-    "document.querySelector('#stick').style.transform===''",
-    'Joystick returns to center on release',
-  );
+  await b.assert("!document.querySelector('.dpad-arrow.pressed')", 'Arrows clear on release');
   const art = await b.js(
     `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=480;canvas.height=240;const c=canvas.getContext('2d');v.lavaSurface(c,480,240,1);const floor=document.createElement('canvas');floor.width=480;floor.height=240;const f=floor.getContext('2d');f.fillStyle='#283440';f.fillRect(0,0,480,240);f.save();f.translate(20,45);v.lavaHoles(f,[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]]);f.restore();if(f.getImageData(80,100,1,1).data[3]!==0 || f.getImageData(80,51,1,1).data[3]!==255 || f.getImageData(80,164,1,1).data[3]!==0)throw Error('Hole must reveal lava, retain the visible south-facing wall, and hide the north-facing wall');c.drawImage(floor,0,0);v.floorCrack(c,230,50,.7);v.floorCrack(c,300,50,.3);for(let i=0;i<4;i++)v.explorer(c,250+i*52,180,i,['#5dd9c0','#f4b565','#b497f5','#ee879f'][i],1,{faceX:i===1?1:0,faceY:i===2?-1:1,pace:1,phase:1,leanX:i===1?1:0});return canvas.toDataURL('image/png');})()`,
   );

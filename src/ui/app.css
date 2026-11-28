@@ -779,43 +779,6 @@ button:focus-visible {
   padding: 2px 5px;
   font-weight: 900;
 }
-.joystick.dpad {
-  position: relative;
-  display: block;
-  width: 132px;
-  height: 132px;
-  border-radius: 50%;
-  border: 3px solid #748894;
-  background: radial-gradient(circle, #21303a 40%, #344753 72%);
-  box-shadow:
-    0 5px 0 #101d27,
-    inset 0 3px 8px #0005;
-  touch-action: none;
-  user-select: none;
-}
-.joystick-ring {
-  position: absolute;
-  inset: 18px;
-  border: 2px dashed #74889477;
-  border-radius: 50%;
-}
-.joystick-stick {
-  position: absolute;
-  width: 64px;
-  height: 64px;
-  left: calc(50% - 32px);
-  top: calc(50% - 32px);
-  border: 3px solid #a0b4be;
-  border-radius: 50%;
-  background: linear-gradient(#627b89, #3d5361);
-  box-shadow: 0 4px 0 #14222d;
-  pointer-events: none;
-}
-.joystick-stick svg {
-  width: 100%;
-  height: 100%;
-  fill: #d9e5e9;
-}
 .action-control button {
   width: 106px;
   height: 106px;
@@ -840,16 +803,6 @@ button:focus-visible {
   }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .joystick.dpad {
-    width: 112px;
-    height: 112px;
-  }
-  .joystick-stick {
-    width: 56px;
-    height: 56px;
-    left: calc(50% - 28px);
-    top: calc(50% - 28px);
-  }
   .action-control button {
     width: 96px;
     height: 96px;
@@ -1381,26 +1334,6 @@ button:focus-visible {
   border: 1px solid #56607c;
   border-radius: 12px;
   padding: 4px 12px;
-}
-.joystick.dpad {
-  border-color: #8a91b5;
-  background: radial-gradient(circle, #252c46 40%, #414b6b 72%);
-  box-shadow:
-    0 5px 0 #161d32,
-    inset 0 3px 8px #0004;
-}
-.joystick-ring {
-  border-color: #959bc16b;
-}
-.joystick-stick {
-  border-color: #c2c9eb;
-  background: linear-gradient(#8593bb, #55668a);
-  box-shadow:
-    0 4px 0 #202b46,
-    inset 0 2px 0 #fff3;
-}
-.joystick-stick svg {
-  fill: #f7f5df;
 }
 .action-control button {
   color: #283750;
@@ -2001,14 +1934,19 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   letter-spacing: 4px;
   text-shadow: 0 0 25px #7fe8cf55;
 }
-.opening button {
-  position: absolute;
-  bottom: max(25px, env(safe-area-inset-bottom));
-  border: 0;
-  background: none;
-  color: #a5bac8;
-  padding: 16px;
-  font: inherit;
+.opening.leaving {
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+.opening svg,
+.opening strong {
+  animation: opening-glow 0.6s ease-out both;
+}
+@keyframes opening-glow {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
 }
 .menu-backdrop {
   display: none;
@@ -2444,13 +2382,269 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
     padding-right: 260px; /* The arena stays clear of the docked tools. */
   }
 }
-@media (max-width: 800px) {
+/* The title row stays fixed; only the tools scroll. */
+.sandbox-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sandbox-panel[hidden] {
+  display: none;
+}
+.sandbox-title {
+  flex: none;
+}
+.sandbox-title span {
+  display: inline-block;
+}
+.sandbox-title[aria-expanded='false'] span {
+  transform: rotate(-90deg);
+}
+#sandboxBody {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+/* On phones the panel takes the place of the attribute cards (its upgrade rows
+   show the same levels), so it never covers the arena or the thumb controls. */
+@media (max-width: 800px) and (orientation: portrait) {
+  body.sandbox .attributes {
+    visibility: hidden;
+  }
   .sandbox-panel {
     top: auto;
-    bottom: 12px;
+    bottom: calc(166px + env(safe-area-inset-bottom, 0px));
     left: 12px;
     right: 12px;
     width: auto;
     max-height: 55dvh;
   }
+}
+
+/* Arena descriptions overlap in one cell: the card is as tall as the longest. */
+.arena-descriptions {
+  display: grid;
+  margin: 12px 0 0;
+}
+.arena-descriptions > div {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.arena-descriptions > .shown {
+  visibility: visible;
+}
+.arena-descriptions p {
+  margin: 0 0 6px;
+}
+.map-error {
+  color: #ffb4a0;
+}
+
+/* The arena view is sized and centred by fitArena() in game.mjs. */
+.board-frame {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+}
+
+/* Landscape phones: the arena fills the screen height. The HUD and the thumb
+   controls live in the side columns (--side wide), never over the arena. */
+body.full-screen-play {
+  --edge-left: max(10px, env(safe-area-inset-left, 0px));
+  --edge-right: max(10px, env(safe-area-inset-right, 0px));
+  --edge-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  --left-column: calc(var(--side) - var(--edge-left) - 12px);
+  --right-column: calc(var(--side) - var(--edge-right) - 12px);
+  --thumb: clamp(96px, calc(var(--side) - 40px), 128px);
+}
+body.full-screen-play .game-shell {
+  display: block;
+  padding: 0;
+}
+body.full-screen-play .stage {
+  position: absolute;
+  inset: 0;
+}
+body.full-screen-play .brand,
+body.full-screen-play #round,
+body.full-screen-play .keyboard-hint,
+body.full-screen-play .action-control > small {
+  display: none;
+}
+body.full-screen-play .topbar {
+  display: contents;
+}
+body.full-screen-play #pause,
+body.full-screen-play .round-info,
+body.full-screen-play .scoreboard,
+body.full-screen-play .attributes,
+body.full-screen-play .hazard-alert {
+  position: absolute;
+  z-index: 4;
+  margin: 0;
+}
+body.full-screen-play #pause {
+  top: 10px;
+  left: var(--edge-left);
+  height: 40px;
+}
+body.full-screen-play .scoreboard {
+  top: 60px;
+  left: var(--edge-left);
+  width: var(--left-column);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+body.full-screen-play .player {
+  justify-content: space-between;
+  min-width: 0;
+  padding: 4px 8px;
+}
+body.full-screen-play .round-info {
+  top: 8px;
+  right: var(--edge-right);
+  width: var(--right-column);
+}
+body.full-screen-play .clock {
+  min-width: 0;
+  width: 100%;
+}
+body.full-screen-play .attributes {
+  top: 66px;
+  right: var(--edge-right);
+  width: var(--right-column);
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+body.full-screen-play .attribute {
+  min-width: 0;
+  gap: 8px;
+  padding: 4px 8px;
+}
+body.full-screen-play .attribute .stat-icon {
+  width: 24px;
+  height: 24px;
+}
+body.full-screen-play .attribute strong {
+  margin-top: 0;
+  font-size: 14px;
+}
+body.full-screen-play .hazard-alert {
+  top: auto;
+  bottom: calc(var(--edge-bottom) + var(--thumb) + 16px);
+  left: auto;
+  right: var(--edge-right);
+  width: var(--right-column);
+  max-width: none;
+  transform: none;
+}
+body.full-screen-play.sandbox .attributes {
+  display: none;
+}
+body.full-screen-play .sandbox-panel {
+  top: 66px;
+  right: var(--edge-right);
+  bottom: auto;
+  left: auto;
+  width: var(--right-column);
+  max-height: calc(100dvh - 66px - var(--edge-bottom));
+  padding: 4px 8px 8px;
+  font-size: 12px;
+}
+body.full-screen-play .sandbox-title {
+  min-height: 32px;
+  font-size: 14px;
+}
+body.full-screen-play .sandbox-panel section {
+  margin-top: 8px;
+}
+body.full-screen-play .sandbox-row {
+  grid-template-columns: minmax(0, 1fr) 30px 36px 30px;
+  gap: 4px;
+}
+body.full-screen-play .sandbox-panel button:not(.sandbox-title) {
+  min-height: 32px;
+  padding: 0 4px;
+}
+body.full-screen-play .controls {
+  position: absolute;
+  inset: auto var(--edge-right) var(--edge-bottom) var(--edge-left);
+  z-index: 4;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  width: auto;
+  max-width: none;
+  padding: 0;
+  pointer-events: none;
+}
+body.full-screen-play .controls > * {
+  pointer-events: auto;
+}
+body.full-screen-play .dpad {
+  --pad: calc(var(--thumb) + 12px);
+}
+body.full-screen-play .action-control button {
+  width: calc(var(--thumb) - 16px);
+  height: calc(var(--thumb) - 16px);
+}
+
+/* Movement pad: four arrows in a cross. The whole pad is one touch area, so a
+   thumb can slide between arrows; movement speed never varies. */
+.dpad {
+  --pad: 138px;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  gap: 3px;
+  width: var(--pad);
+  height: var(--pad);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dpad-arrow {
+  display: grid;
+  place-items: center;
+  border: 3px solid #a3abd0;
+  border-radius: 12px;
+  background: linear-gradient(#56658c, #3a4668);
+  box-shadow: 0 4px 0 #1b2440;
+  pointer-events: none;
+}
+.dpad-arrow svg {
+  width: 60%;
+  fill: #f7f5df;
+}
+.dpad-arrow.pressed {
+  transform: translateY(3px);
+  border-color: #d4ffed;
+  background: linear-gradient(#a2f2db, #58c6b0);
+  box-shadow: 0 1px 0 #276969;
+}
+.dpad-arrow.pressed svg {
+  fill: #283750;
+}
+.dpad-up {
+  grid-area: 1 / 2;
+}
+.dpad-left {
+  grid-area: 2 / 1;
+}
+.dpad-right {
+  grid-area: 2 / 3;
+}
+.dpad-down {
+  grid-area: 3 / 2;
+}
+.dpad-left svg {
+  transform: rotate(-90deg);
+}
+.dpad-right svg {
+  transform: rotate(90deg);
+}
+.dpad-down svg {
+  transform: rotate(180deg);
 }

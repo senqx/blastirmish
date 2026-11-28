@@ -23,7 +23,7 @@
           stroke-width="5"
           stroke-linecap="round"
         /></svg
-      ><strong>BLASTIRMISH</strong><button id="skipOpening">Skip intro</button>
+      ><strong>BLASTIRMISH</strong>
     </div>
     <div class="menu-backdrop" aria-hidden="true">
       <div class="ambient-burst burst-a"></div>
@@ -370,13 +370,19 @@
         </div>
       </section>
       <section class="controls" aria-label="Touch controls">
-        <div id="joystick" class="dpad joystick" role="group" aria-label="Movement joystick">
-          <div class="joystick-ring"></div>
-          <div id="stick" class="joystick-stick">
-            <svg viewBox="0 0 40 40" aria-hidden="true">
-              <path d="m20 7-4 5h8zM20 33l-4-5h8zM7 20l5-4v8zM33 20l-5-4v8z" />
-            </svg>
-          </div>
+        <div id="dpad" class="dpad" role="group" aria-label="Movement arrows">
+          <span class="dpad-arrow dpad-up" data-direction="0,-1"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 17H3Z" /></svg
+          ></span>
+          <span class="dpad-arrow dpad-left" data-direction="-1,0"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 17H3Z" /></svg
+          ></span>
+          <span class="dpad-arrow dpad-right" data-direction="1,0"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 17H3Z" /></svg
+          ></span>
+          <span class="dpad-arrow dpad-down" data-direction="0,1"
+            ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 17H3Z" /></svg
+          ></span>
         </div>
         <div class="action-control">
           <button id="touchBomb" aria-label="Place bomb">
@@ -429,7 +435,7 @@
             <div class="controls-guide">
               <strong>Controls</strong>
               <p>
-                Move with WASD or arrow keys. Space places a bomb. On mobile, use the joystick and
+                Move with WASD or arrow keys. Space places a bomb. On mobile, use the arrow pad and
                 bomb button.
               </p>
             </div>
@@ -521,14 +527,15 @@
               ><select id="mapChoice">
                 <option value="0">Big · 13 × 11</option>
                 <option value="1">Small · 9 × 7</option>
-                <option value="2">Open · 13 × 11, fewer obstacles</option></select
-              ><label id="gemTrialOption" hidden class="gem-trial"
-                ><input id="gemTrial" type="checkbox" /> Experimental gem race · collect the gem
-                during the flood to win</label
-              >
-              <p id="arenaDescription">
-                Stay clear of lava. At 1:40, fractures begin swallowing the island.
-              </p>
+                <option value="2">Open · 13 × 11, fewer obstacles</option>
+              </select>
+              <div id="arenaDescription" class="arena-descriptions" aria-live="polite">
+                <label id="gemTrialOption" class="gem-trial"
+                  ><input id="gemTrial" type="checkbox" /> Experimental gem race · collect the gem
+                  during the flood to win</label
+                >
+              </div>
+              <p id="mapError" class="map-error" role="alert" hidden></p>
               <small>Map and layout stay fixed for the full match.</small>
             </div>
             <button id="launchMatch" class="primary">Start match</button>
@@ -557,7 +564,7 @@
               and screen shake</label
             >
             <p>
-              Keyboard: WASD or arrows to move, Space to place a bomb. On mobile, use the joystick
+              Keyboard: WASD or arrows to move, Space to place a bomb. On mobile, use the arrow pad
               and bomb button.
             </p>
           </div>

@@ -101,7 +101,6 @@ const VIEW_WIDTH = (WIDTH + 2) * TILE,
   VIEW_HEIGHT = (HEIGHT + 2) * TILE;
 canvas.width = VIEW_WIDTH;
 canvas.height = VIEW_HEIGHT;
-canvas.parentElement.style.aspectRatio = `${WIDTH + 2}/${HEIGHT + 2}`;
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reduceMotion = () => motionPreference.matches || el('reduceMotion').checked;
 const terrain = document.createElement('canvas');
@@ -110,6 +109,56 @@ terrain.height = VIEW_HEIGHT;
 const floorContext = terrain.getContext('2d');
 const BLOCK_TOP = 18,
   BLOCK_HEIGHT = TILE + 36;
+
+// The view is sized from the arena's own tiles (not the decorated frame), so the
+// play area is as large as the screen allows. Phones in landscape play full
+// screen: the arena fills the height and the HUD moves into the side columns.
+const fullScreenPlay = window.matchMedia('(orientation: landscape) and (max-height: 600px)');
+const ARENA_MARGIN = 0.3, // tiles of scenery kept around the arena
+  BLOCK_RISE = (BLOCK_HEIGHT - TILE) / TILE, // block tops stand above the first row
+  MIN_SIDE_COLUMN = 150; // px per side for the HUD and thumb controls
+let arenaBox = null;
+function measureArena() {
+  let left = WIDTH,
+    top = HEIGHT,
+    right = 0,
+    bottom = 0;
+  for (let y = 0; y < HEIGHT; y++)
+    for (let x = 0; x < WIDTH; x++)
+      if (game.tile(x, y) !== 'void') {
+        left = Math.min(left, x);
+        right = Math.max(right, x + 1);
+        top = Math.min(top, y);
+        bottom = Math.max(bottom, y + 1);
+      }
+  arenaBox = { left, top, width: right - left, height: bottom - top };
+}
+function fitArena() {
+  document.body.classList.toggle('full-screen-play', fullScreenPlay.matches);
+  const view = canvas.parentElement,
+    stage = view.parentElement.getBoundingClientRect();
+  if (!game || !arenaBox || !stage.width) return;
+  const sides = fullScreenPlay.matches ? 2 * MIN_SIDE_COLUMN : 0,
+    tile = Math.min(
+      (stage.width - sides) / (arenaBox.width + 2 * ARENA_MARGIN),
+      stage.height / (arenaBox.height + BLOCK_RISE + 2 * ARENA_MARGIN),
+    );
+  // Canvas tile units: the PAD ring adds one tile before grid column/row 0.
+  const centreX = (PAD / TILE + arenaBox.left + arenaBox.width / 2) * tile,
+    centreY = (PAD / TILE + arenaBox.top + (arenaBox.height - BLOCK_RISE) / 2) * tile;
+  Object.assign(view.style, {
+    width: `${(VIEW_WIDTH / TILE) * tile}px`,
+    height: `${(VIEW_HEIGHT / TILE) * tile}px`,
+    left: `${stage.width / 2 - centreX}px`,
+    top: `${stage.height / 2 - centreY}px`,
+  });
+  document.body.style.setProperty(
+    '--side',
+    `${Math.max(MIN_SIDE_COLUMN, (stage.width - arenaBox.width * tile) / 2)}px`,
+  );
+}
+window.addEventListener('resize', fitArena);
+fullScreenPlay.addEventListener('change', fitArena);
 const blockRows = Array.from({ length: HEIGHT }, () => {
   const row = document.createElement('canvas');
   row.width = VIEW_WIDTH;
@@ -161,7 +210,7 @@ function leaveMatch() {
   paused = false;
   revealAt = advanceAt = 0;
   held.clear();
-  releaseJoystick();
+  releaseDpad();
   keepAwake(false);
   document.body.classList.add('in-menu');
   canvas.parentElement.style.transform = '';
@@ -287,11 +336,13 @@ function start() {
   running = true;
   paused = localPause = shownResult = false;
   held.clear();
-  releaseJoystick();
+  releaseDpad();
   accumulator = 0;
   el('overlay').hidden = true;
   keepAwake(true);
   holdBackButton();
+  measureArena();
+  fitArena();
   canvas.focus();
 }
 const inPlay = () => running && !paused && visualTime >= startsAt;
@@ -370,7 +421,7 @@ function setPaused(value) {
   paused = value;
   pausePage();
   held.clear();
-  releaseJoystick();
+  releaseDpad();
   if (remoteClient) {
     // Guests pause their own controls; the leader pauses the whole room.
     localPause = value;
@@ -417,7 +468,7 @@ window.addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
 // Phones often hide the page without a window blur, so handle both signals.
 function suspendInput() {
   held.clear();
-  releaseJoystick();
+  releaseDpad();
   if (remoteClient) remoteClient.input(0, 0);
   else if (running) paused = true;
 }
@@ -426,44 +477,43 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) suspendInput();
   else if (running) keepAwake(true);
 });
-const joystick = el('joystick'),
-  stick = el('stick');
-let joystickPointer = null;
-function releaseJoystick() {
-  joystickPointer = null;
-  touchDirection = null;
-  stick.style.transform = '';
+// Arrow pad: the cross is one touch area, so the thumb can slide between
+// arrows. Movement has one speed, so only the direction matters.
+const dpad = el('dpad'),
+  arrows = [...dpad.querySelectorAll('.dpad-arrow')];
+let dpadPointer = null;
+function pressArrow(arrow) {
+  arrows.forEach(a => a.classList.toggle('pressed', a === arrow));
+  touchDirection = arrow ? arrow.dataset.direction.split(',').map(Number) : null;
 }
-function steerJoystick(e) {
-  const r = joystick.getBoundingClientRect(),
-    radius = r.width * 0.32;
-  const dx = e.clientX - r.left - r.width / 2,
+function releaseDpad() {
+  dpadPointer = null;
+  pressArrow(null);
+}
+function steerDpad(e) {
+  const r = dpad.getBoundingClientRect(),
+    dx = e.clientX - r.left - r.width / 2,
     dy = e.clientY - r.top - r.height / 2;
-  const length = Math.hypot(dx, dy),
-    ratio = Math.min(1, radius / Math.max(1, length));
-  stick.style.transform = `translate(${dx * ratio}px,${dy * ratio}px)`;
-  touchDirection =
-    length < radius * 0.2
-      ? null
-      : Math.abs(dx) > Math.abs(dy)
-        ? [Math.sign(dx), 0]
-        : [0, Math.sign(dy)];
+  // A small dead zone in the centre stops movement without lifting the thumb.
+  if (Math.hypot(dx, dy) < r.width * 0.12) return pressArrow(null);
+  const direction = Math.abs(dx) > Math.abs(dy) ? `${Math.sign(dx)},0` : `0,${Math.sign(dy)}`;
+  pressArrow(arrows.find(a => a.dataset.direction === direction));
 }
-joystick.onpointerdown = e => {
-  if (joystickPointer !== null || !running || paused) return;
-  joystickPointer = e.pointerId;
-  joystick.setPointerCapture(e.pointerId);
-  steerJoystick(e);
+dpad.onpointerdown = e => {
+  if (dpadPointer !== null || !running || paused) return;
+  dpadPointer = e.pointerId;
+  dpad.setPointerCapture(e.pointerId);
+  steerDpad(e);
   e.preventDefault();
 };
-joystick.onpointermove = e => {
-  if (e.pointerId === joystickPointer) steerJoystick(e);
+dpad.onpointermove = e => {
+  if (e.pointerId === dpadPointer) steerDpad(e);
 };
-joystick.onpointerup =
-  joystick.onpointercancel =
-  joystick.onlostpointercapture =
+dpad.onpointerup =
+  dpad.onpointercancel =
+  dpad.onlostpointercapture =
     e => {
-      if (e.pointerId === joystickPointer) releaseJoystick();
+      if (e.pointerId === dpadPointer) releaseDpad();
     };
 function update(dt) {
   const axis = (positive, negative) =>
@@ -1411,12 +1461,19 @@ showMainMenu();
 document.querySelectorAll('[data-arena]').forEach(b => {
   b.querySelector('.arena-preview').innerHTML = arenaIcon(ARENAS[Number(b.dataset.arena)].id);
 });
-const finishOpening = () => {
-  el('opening').hidden = true;
-  document.body.dataset.ready = 'true';
-};
-el('skipOpening').onclick = finishOpening;
-setTimeout(finishOpening, reduceMotion() ? 250 : 1100);
+// The logo stays about 1.5 s from page start (including engine load), then fades.
+const OPENING_MS = reduceMotion() ? 300 : 1500,
+  OPENING_FADE_MS = 250;
+setTimeout(
+  () => {
+    el('opening').classList.add('leaving');
+    setTimeout(() => {
+      el('opening').hidden = true;
+      document.body.dataset.ready = 'true';
+    }, OPENING_FADE_MS);
+  },
+  Math.max(0, OPENING_MS - OPENING_FADE_MS - performance.now()),
+);
 if (new URLSearchParams(location.search).has('connect')) {
   history.replaceState(null, '', location.pathname);
   lobby.connectHere();
