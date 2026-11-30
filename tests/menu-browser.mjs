@@ -16,6 +16,7 @@ try {
   });
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18810' });
   await b.wait("document.body?.dataset.ready==='true'");
+  await b.signIn('Explorer');
   await b.js(
     "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.info=()=>fetch('/api/info').then(r=>r.json());})()",
   );
@@ -42,6 +43,25 @@ try {
     "document.querySelector('#menuReduceMotion').checked===document.querySelector('#reduceMotion').checked",
     'Main and pause settings share the motion preference',
   );
+  await b.assert(
+    "document.querySelector('#currentName').textContent==='Explorer'",
+    'Settings shows the current nickname',
+  );
+  await b.js("document.querySelector('#renameButton').click()");
+  await b.assert(
+    "!document.querySelector('#nicknamePanel').hidden && !document.querySelector('#flowBack').hidden && document.querySelector('#enterLobby').textContent==='Save'",
+    'Change opens the nickname page with a way back',
+  );
+  await b.js(
+    "document.querySelector('#nickname').value='Renamed';document.querySelector('#nicknameForm').requestSubmit()",
+  );
+  await b.assert(
+    "!document.querySelector('#menuSettingsPanel').hidden && document.querySelector('#currentName').textContent==='Renamed' && localStorage.getItem('blastirmish.nickname')==='Renamed'",
+    'Renaming saves the new nickname and returns to Settings',
+  );
+  await b.js(
+    "document.querySelector('#renameButton').click();document.querySelector('#nickname').value='Explorer';document.querySelector('#nicknameForm').requestSubmit()",
+  );
   await b.js(
     "document.querySelector('#flowBack').click();document.querySelector('#playMenu').click()",
   );
@@ -51,16 +71,16 @@ try {
   );
   await b.screenshot('play-options.png');
   await b.js(
-    "(()=>{const original=window.fetch;window.fetch=async(...args)=>{if(args[0]==='/api/info')await new Promise(r=>setTimeout(r,250));return original(...args);};window.restoreFetch=()=>window.fetch=original;document.querySelector('#hostPlay').click();document.querySelector('#nickname').value='Cancelled';document.querySelector('#nicknameForm').requestSubmit();document.querySelector('#flowBack').click();})()",
+    "(()=>{const original=window.fetch;window.fetch=async(...args)=>{if(args[0]==='/api/info')await new Promise(r=>setTimeout(r,250));return original(...args);};window.restoreFetch=()=>window.fetch=original;document.querySelector('#hostPlay').click();document.querySelector('#flowBack').click();})()",
   );
   await b.delay(500);
   await b.assert(
-    "!document.querySelector('#playPanel').hidden && document.querySelector('#lobbyPanel').hidden",
+    "!document.querySelector('#homePanel').hidden && document.querySelector('#lobbyPanel').hidden",
     'Back cancels a pending host entry without reopening the lobby',
   );
   await b.js('restoreFetch()');
   await b.js(
-    "document.querySelector('#hostPlay').click();document.querySelector('#nickname').value='Explorer';document.querySelector('#nicknameForm').requestSubmit()",
+    "document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click()",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert(
@@ -84,7 +104,7 @@ try {
     'Host plus bots starts offline without a native multiplayer engine',
   );
   await b.js(
-    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click();document.querySelector('#nickname').value='Solo';document.querySelector('#nicknameForm').requestSubmit()",
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click()",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert(
@@ -116,9 +136,7 @@ try {
     'LAN discovery lists a real advertised lobby',
   );
   await b.screenshot('discovery.png');
-  await b.js(
-    "document.querySelector('#serverList button').click();document.querySelector('#nickname').value='Guest';document.querySelector('#nicknameForm').requestSubmit()",
-  );
+  await b.js("document.querySelector('#serverList button').click()");
   await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
   await b.assert(
     "document.querySelector('#chooseMap').disabled",

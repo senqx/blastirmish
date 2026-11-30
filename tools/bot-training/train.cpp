@@ -121,11 +121,11 @@ std::string header(const BotBrain &b) {
 struct Stats {
   int rounds = 0, wins = 0, draws = 0, losses = 0, suicides = 0, ownBomb = 0, killed = 0, kills = 0,
       bombs = 0, crates = 0;
-  double alive = 0;
+  double alive = 0, idle = 0; // idle: seconds stood still past IdleLimit before the hazard
   Stats &operator+=(const Stats &s) {
     rounds += s.rounds, wins += s.wins, draws += s.draws, losses += s.losses;
     suicides += s.suicides, ownBomb += s.ownBomb, killed += s.killed, kills += s.kills;
-    bombs += s.bombs;
+    bombs += s.bombs, idle += s.idle;
     crates += s.crates;
     alive += s.alive;
     return *this;
@@ -133,12 +133,13 @@ struct Stats {
   // Outcome scoring: a win is the goal, a draw is acceptable, a loss is a strong
   // penalty and a suicide (almost always avoidable) is the most severe. Time
   // alive is only a small tie-break between otherwise equal outcomes.
-  static constexpr double Win = 1, Draw = .25, Loss = -1, Suicide = -3, Survival = .1;
+  static constexpr double Win = 1, Draw = .25, Loss = -1, Suicide = -3, Survival = .1,
+                          IdlePerSecond = -.02;
   double fitness() const {
     if (!rounds)
       return 0;
     return (Win * wins + Draw * draws + Loss * (losses - suicides) + Suicide * suicides +
-            Survival * alive / RoundLimit) /
+            Survival * alive / RoundLimit + IdlePerSecond * idle) /
            rounds;
   }
   std::string json() const {
@@ -149,8 +150,9 @@ struct Stats {
       << ",\"lossRate\":" << losses / n << ",\"suicideRate\":" << suicides / n
       << ",\"ownBombRate\":" << ownBomb / n << ",\"killedByOpponentRate\":" << killed / n
       << ",\"hazardDeathRate\":" << (losses - suicides - killed) / n << ",\"score\":" << fitness()
-      << ",\"avgTimeAlive\":" << alive / n << ",\"avgBombs\":" << bombs / n
-      << ",\"avgCrates\":" << crates / n << ",\"avgEliminations\":" << kills / n << '}';
+      << ",\"avgTimeAlive\":" << alive / n << ",\"avgIdleSeconds\":" << idle / n
+      << ",\"avgBombs\":" << bombs / n << ",\"avgCrates\":" << crates / n
+      << ",\"avgEliminations\":" << kills / n << '}';
     return o.str();
   }
 };
@@ -191,6 +193,7 @@ std::array<Stats, 4> play(unsigned seed, int theme, int layout, const std::array
     s.bombs = p.bombsPlaced;
     s.crates = p.cratesDestroyed;
     s.alive = p.alive ? arena.time : p.eliminatedAt;
+    s.idle = p.idleOverLimit;
   }
   return out;
 }

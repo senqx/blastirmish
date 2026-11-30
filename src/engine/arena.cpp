@@ -128,8 +128,11 @@ std::vector<int> Arena::blastCells(const Bomb &b) const {
 bool Arena::insideTemple(double x, double y) const {
   return theme == Theme::Jungle && std::abs(x - 7) < 1.5 && std::abs(y - 6) < 1.5;
 }
+// The temple hides what happens inside from players outside it; anyone
+// inside sees the whole interior (including fire from their own bombs).
 bool Arena::observed(int observer, double x, double y) const {
-  return observer < 0 || !insideTemple(x, y);
+  return observer < 0 || !insideTemple(x, y) ||
+         insideTemple(players[observer].x, players[observer].y);
 }
 void Arena::tick(double dt, bool enableBots) {
   if (ended || !std::isfinite(dt) || dt <= 0)
@@ -250,6 +253,9 @@ void Arena::step(double dt, bool enableBots) {
       carryOnConveyor(p, dt);
     if (theme == Theme::Ice)
       updateFreezing(p, startX, startY, dt);
+    p.idleFor = std::hypot(p.x - startX, p.y - startY) > 1e-4 ? 0 : p.idleFor + dt;
+    if (p.idleFor > IdleLimit && time < HazardStart)
+      p.idleOverLimit += dt;
   }
   if (theme == Theme::Lab)
     transportLab(dt);

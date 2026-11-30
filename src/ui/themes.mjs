@@ -210,6 +210,13 @@ export function themedHazard(c, x, y, theme, time, progress = 1) {
 }
 
 // Shared height and perspective; each material has its own readable construction.
+// Lab jar liquids [liquid, foam]: warm, saturated colours against the steel lab.
+const LAB_CHEMICALS = [
+  ['#ff9a3d', '#ffd9a8'],
+  ['#e8508a', '#ffc2da'],
+  ['#8fd94f', '#e2ffc4'],
+  ['#ffd23f', '#fff3b8'],
+];
 export function themedBlock(c, x, y, theme, fragile, variant) {
   if (theme === 'volcano') return false;
   if (theme === 'classic') return classicBlock(c, x, y, fragile), true;
@@ -447,11 +454,28 @@ export function themedBlock(c, x, y, theme, fragile, variant) {
     }
   } else if (theme === 'lab') {
     if (fragile) {
-      rect(6, 40, 48, 14, 5, '#4d657b');
-      rect(9, 43, 42, 4, 2, '#9fb7c9');
+      // Specimen jars of brightly coloured chemicals on a hazard-striped base.
+      const [liquid, foam] = LAB_CHEMICALS[variant % LAB_CHEMICALS.length];
+      rect(6, 40, 48, 14, 5, '#33404e');
+      c.save();
+      c.beginPath();
+      c.roundRect(9, 43, 42, 6, 2);
+      c.clip();
+      rect(9, 43, 42, 6, 0, '#f2c14e');
+      for (let i = 0; i < 6; i++)
+        poly(
+          [
+            [9 + i * 9, 43],
+            [13 + i * 9, 43],
+            [9 + i * 9, 49],
+            [5 + i * 9, 49],
+          ],
+          '#24303a',
+        );
+      c.restore();
       rect(9, -3, 42, 45, 10, '#8cb6c8');
-      rect(12, -2, 36, 42, 9, '#c5eaf0');
-      rect(15, 13, 30, 25, 7, variant % 2 ? '#a7baa0' : '#63bfb9');
+      rect(12, -2, 36, 42, 9, '#d6f1f5');
+      rect(15, 13, 30, 25, 7, liquid);
       line(
         [
           [15, 14],
@@ -459,7 +483,7 @@ export function themedBlock(c, x, y, theme, fragile, variant) {
           [31, 15],
           [45, 13],
         ],
-        '#d9fbf4',
+        foam,
         2,
       );
       rect(14, 0, 5, 31, 2, '#eefbff99');
@@ -754,7 +778,6 @@ const ARENA_ICONS = {
     <path d="M34 56l16-6 20-28 18 18 14-14 22 30-8 4-12-14-12 10-16-18-14 20-14 4Z" fill="#ffffff"/>
     <path d="M50 50l8 16M88 40l-6 22M102 26l4 20M70 22l-2 26" stroke="#9dd0e2" stroke-width="2" fill="none" stroke-linecap="round"/>
     <path d="M24 86h112" stroke="#d7f0f6" stroke-width="3" stroke-linecap="round"/>
-    <path d="M118 22q14-4 26 4-10-1-18 5M124 34q12-2 20 3" fill="none" stroke="#e8f8ff" stroke-width="3" stroke-linecap="round"/>
     <circle cx="140" cy="16" r="3" fill="#fff"/><circle cx="20" cy="30" r="2.5" fill="#fff"/><circle cx="30" cy="20" r="2" fill="#fff"/>`,
   lab: `
     <defs><linearGradient id="ic-metal" x2="0" y2="1"><stop stop-color="#a9c0cf"/><stop offset="1" stop-color="#5c7790"/></linearGradient>

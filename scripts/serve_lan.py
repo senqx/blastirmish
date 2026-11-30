@@ -12,6 +12,19 @@ ROUND_INTRO = 3.0  # Seconds of "3, 2, 1" before each round, matching offline pl
 ROUND_BREAK = 6.8
 
 
+def unique_name(name, slots):
+    """Same-name rule: the first player keeps a name; a later one (ignoring
+    case, including bot names) gets " 2", " 3", ... within 20 characters."""
+    taken = {f"bot {i}" for i in range(1, 4)}
+    taken |= {s["name"].lower() for s in slots if s and s.get("name")}
+    candidate, number = name, 2
+    while candidate.lower() in taken:
+        suffix = f" {number}"
+        candidate = name[: 20 - len(suffix)] + suffix
+        number += 1
+    return candidate
+
+
 class Room:
     def __init__(self, engine):
         self.engine_path = engine
@@ -363,6 +376,7 @@ class Handler(SimpleHTTPRequestHandler):
                         raise ValueError(
                             "This room is full. The host can remove a bot to free a slot."
                         )
+                    name = unique_name(name, ROOM.slots)
                     if ROOM.leader is None:
                         ROOM.leader = seat
                     token = secrets.token_urlsafe(24)

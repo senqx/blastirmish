@@ -14,6 +14,9 @@ constexpr double Fuse = 2.5, FireDuration = .65, Confirmation = 1, HazardStart =
 // arena edge it starts from (WormApproach per tile, at least WormDelay), then
 // crosses three tiles through the blast centre, WormStep per tile.
 constexpr double WormChance = .5, WormDelay = .7, WormApproach = .1, WormStep = .2;
+// The surfaced body is WormBody tiles long (as drawn); a crossed tile is deadly
+// from when the head reaches its middle until the tail has left it.
+constexpr double WormBody = 2.3;
 enum Tile { Floor, Solid, Fragile, Void, Hazard };
 // Big is 11 x 9 playable tiles, Small 9 x 7; both are centred in the grid.
 enum class Layout { Big, Small };
@@ -23,6 +26,8 @@ constexpr int ThemeCount = 6;
 // 110 its fastest and error-free form, 0 a slow and clumsy beginner.
 constexpr int MaxBotSkill = 110, DefaultBotSkill = 60;
 constexpr double SandboxRespawn = 1.5;
+// Standing still longer than this before the hazard counts as idling.
+constexpr double IdleLimit = 5;
 enum Power { Speed, Range, Capacity };
 struct Player {
   int id;
@@ -41,6 +46,7 @@ struct Player {
   double eliminatedAt = -1;
   bool alive = true, frozen = false;
   double stillFor = 0, breakIce = 0, blastShieldUntil = 0;
+  double idleFor = 0, idleOverLimit = 0; // seconds still; seconds idled past IdleLimit
   double nextThink = 0, speed = 6.25;
   int range = 2, capacity = 1;
 };
@@ -59,7 +65,11 @@ struct Worm {
   std::array<int, 3> cells; // in travel order; -1 outside the arena
   int direction, instigator;
   double born; // the blast that summoned it
-  double at;   // surfaces at cells[0]; cells[i] is crossed during [at + i, at + i + 1) x WormStep
+  double at;   // the head reaches cells[i] at at + i * WormStep
+  // When cells[i] is deadly: [start, end) in seconds.
+  std::array<double, 2> window(int i) const {
+    return {at + (i - .5) * WormStep, at + (i + .5 + WormBody) * WormStep};
+  }
 };
 struct Pickup {
   int x, y;
@@ -87,6 +97,7 @@ class Arena {
   void step(double dt, bool enableBots);
   // Map mechanisms, implemented in maps.cpp.
   void buildTemple();
+  void placeGates(const char *const *quadrant);
   void updateDoors();
   void spreadFlood();
   void submerge(int cell);

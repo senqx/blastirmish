@@ -558,14 +558,32 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
     }
   } else if (classic) {
     // A round bomber helmet in the player's colour with a white face plate.
-    // A bomber's helmet in the player's colour with a dark visor rim.
+    // The default character, without map gear: short hair and a top in the
+    // player's colour that frames the face (also drawn in the lobby).
+    const front = facingY >= -0.5 || dead,
+      turn = facingX * 2;
     box(c, -16, -17, 32, 33, 13, '#202d34');
     box(c, -15, -17, 30, 31, 12, color);
-    if (facingY >= -0.5 || dead) {
-      box(c, -13, -5, 26, 18, 8, '#2a3640');
-      box(c, -11, -3, 22, 14, 6, '#c69a77');
+    box(c, -15, 9, 30, 7, 5, '#00000022');
+    if (front) {
+      box(c, -10 + turn, -9, 20, 19, 8, '#c69a77');
+      box(c, -10 + turn, 4, 20, 6, 4, '#b98c6a');
+      // Hair: a full top with a short side-swept fringe.
+      box(c, -11 + turn, -15, 22, 9, 6, '#3b2a22');
+      c.fillStyle = '#3b2a22';
+      c.beginPath();
+      c.moveTo(-10 + turn, -7);
+      c.quadraticCurveTo(-3 + turn, -3, 5 + turn, -7);
+      c.lineTo(8 + turn, -9);
+      c.lineTo(-10 + turn, -9);
+      c.closePath();
+      c.fill();
+      box(c, -6 + turn, -13, 8, 2, 1, '#5a4336');
+    } else {
+      box(c, -11, -15, 22, 19, 9, '#3b2a22');
+      box(c, -7, -12, 9, 2, 1, '#5a4336');
     }
-    box(c, -10, -13, 5, 4, 2, '#ffffff44');
+    box(c, -6, 11, 12, 3, 1.5, '#ffffff33'); // collar
   } else if (desert) {
     // A desert nomad: a hood in the player's colour, goggles and a sand scarf.
     box(c, -16, -17, 32, 33, 13, '#202d34');
@@ -988,13 +1006,13 @@ function fireFissure(c, px, py, age, links) {
   c.stroke(branches);
   c.restore();
 }
-// Ice that has taken a second and third hit: a spiderweb fracture from the
-// impact point, with radiating splits, then rings joining them and loose flakes.
+// Ice after one, two and three hits: one spiderweb fracture from the impact
+// point that grows with each hit, then a ring joining its splits and flakes.
 export function iceFracture(c, px, py, level) {
   const cx = px + 31,
     cy = py + 25,
-    rays = level >= 3 ? 6 : 5,
-    reach = level >= 3 ? 27 : 20;
+    rays = 5, // the same five splits at every level, each hit lengthens them
+    reach = [0, 11, 20, 27][Math.min(level, 3)];
   const ray = (i, r) => {
     const a = (i / rays) * Math.PI * 2 + 0.35,
       wobble = Math.sin(i * 2.7) * 0.12;
@@ -1006,6 +1024,7 @@ export function iceFracture(c, px, py, level) {
   c.clip();
   const splits = new Path2D();
   for (let i = 0; i < rays; i++) {
+    if (level === 1 && i % 2) continue; // a first hit opens three of them
     splits.moveTo(cx, cy);
     for (const f of [0.35, 0.7, 1]) splits.lineTo(...ray(i + (f === 0.7 ? 0.06 : 0), reach * f));
   }
@@ -1048,22 +1067,21 @@ export function floorCrack(c, px, py, progress, theme = 'volcano') {
   // a narrow warm line below the stone edge, rather than tile-to-tile links.
   c.save();
   const stage = progress < 0.3 ? 0 : progress < 0.65 ? 1 : 2;
-  if (stage === 2) {
-    // Keep the final fracture network on the slab's raised top face.
-    c.beginPath();
-    c.moveTo(px + 8, py + 2);
-    c.lineTo(px + 49, py + 2);
-    c.lineTo(px + 58, py + 10);
-    c.lineTo(px + 53, py + 47);
-    c.lineTo(px + 9, py + 47);
-    c.lineTo(px + 2, py + 39);
-    c.lineTo(px + 2, py + 9);
-    c.closePath();
-    c.clip();
-    c.translate(px, py);
-    c.scale(1, 0.83);
-    c.translate(-px, -py);
-  }
+  // Every stage sits on the slab's raised top face in the same place, so a
+  // crack only lengthens and branches as it grows; it never moves.
+  c.beginPath();
+  c.moveTo(px + 8, py + 2);
+  c.lineTo(px + 49, py + 2);
+  c.lineTo(px + 58, py + 10);
+  c.lineTo(px + 53, py + 47);
+  c.lineTo(px + 9, py + 47);
+  c.lineTo(px + 2, py + 39);
+  c.lineTo(px + 2, py + 9);
+  c.closePath();
+  c.clip();
+  c.translate(px, py);
+  c.scale(1, 0.83);
+  c.translate(-px, -py);
   // Fractures deepen without moving the entire drawing.
   c.lineCap = 'round';
   c.lineJoin = 'round';

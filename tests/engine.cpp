@@ -842,11 +842,12 @@ int main() {
     check(maze.json().find("\"doors\":[[") != std::string::npos,
           "Doors and their trigger sides cross the snapshot boundary");
     // Each gate's opening side is random per round and mirrored with the map.
-    std::set<int> sides;
+    std::set<int> sides, gateSpots;
     for (unsigned seed = 1; seed <= 20; ++seed) {
       Arena round(seed);
       round.configureMatch(1, 3, 0, -1);
-      sides.insert(round.doors.front().trigger - round.doors.front().cell);
+      sides.insert(round.doors.front().trigger > round.doors.front().cell ? 1 : -1);
+      gateSpots.insert(round.doors.front().cell);
       for (const auto &d : round.doors) {
         const auto mirror = [](int c) {
           return (Height - 1 - c / Width) * Width + Width - 1 - c % Width;
@@ -859,6 +860,7 @@ int main() {
       }
     }
     check(sides.size() == 2, "Gates open from either side across rounds");
+    check(gateSpots.size() >= 3, "Gate positions change from round to round");
   }
   for (int map = 0; map < 2; ++map) {
     Arena maze(42, map);
@@ -1238,14 +1240,16 @@ int main() {
     check(dunes.fire.empty() && dunes.players[1].alive, "The worm surfaces after the fire");
     dunes.players[1].x = worm.cells[1] % Width;
     dunes.players[1].y = worm.cells[1] / Width;
-    dunes.tick(worm.at + 1.5 * WormStep - dunes.time, false);
+    // Arrive after the head has passed: the body still takes the player.
+    dunes.tick(worm.at + 2.5 * WormStep - dunes.time, false);
     check(!dunes.players[1].alive && dunes.players[1].eliminatedBy == 0 &&
               dunes.players[0].eliminations == 1,
           "The worm swallows a player and credits the bomb's owner");
     dunes.tick(WormStep, false);
     check(dunes.tile(last % Width, last / Width) == Floor, "The worm bursts a jar on its path");
-    dunes.tick(WormStep, false);
-    check(dunes.worms.empty(), "The worm dives after three tiles");
+    check(!dunes.worms.empty(), "The surfaced body is still deadly behind the head");
+    dunes.tick(worm.window(2)[1] - dunes.time + .01, false);
+    check(dunes.worms.empty(), "The worm dives once its tail has left the last tile");
   }
   {
     // A portal set inside the map (Small layout) has empty space behind it:
@@ -1271,6 +1275,27 @@ int main() {
             "A blocked portal holds the player at its edge");
       edge.bombs.clear();
     }
+  }
+  {
+    // The temple hides its interior from outside, but not from someone inside.
+    Arena temple;
+    temple.configureMatch(1, 3, 0, -1);
+    temple.players[1].x = 7;
+    temple.players[1].y = 6;
+    check(temple.observed(1, 7, 5) && !temple.observed(0, 7, 5),
+          "Players inside the temple see its interior; players outside do not");
+  }
+  {
+    // Bots do not camp before the hazard: after standing still a while they move.
+    Arena idle(42, 0, MaxBotSkill);
+    empty(idle);
+    idle.botControlled.fill(false);
+    idle.botControlled[1] = true;
+    idle.players[1].idleFor = IdleLimit;
+    const double x = idle.players[1].x, y = idle.players[1].y;
+    idle.tick(1, true);
+    check(std::hypot(idle.players[1].x - x, idle.players[1].y - y) > .5,
+          "A bot that has idled for the limit sets off somewhere");
   }
   std::cout << "C++ engine checks passed\n";
 }

@@ -14,8 +14,6 @@ async function launch(theme) {
     const until=async test=>{for(let i=0;i<500&&!test();i++)await new Promise(r=>setTimeout(r,10));if(!test())throw Error('Timed out starting a match');};
     if(!document.body.classList.contains('in-menu'))click('#confirmLeave');
     click('#playMenu');click('#hostPlay');
-    await until(()=>!document.querySelector('#nicknamePanel').hidden);
-    document.querySelector('#nickname').value='Miner';document.querySelector('#nicknameForm').requestSubmit();
     await until(()=>!document.querySelector('#lobbyPanel').hidden);
     for(let i=0;i<3;i++)click('#botPlus');
     await until(()=>!document.querySelector('#chooseMap').disabled);
@@ -51,6 +49,7 @@ try {
   });
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
+  await b.signIn('Miner');
   await b.js(
     "(async()=>{window.Bridge=await import('/engine/bridge.mjs');window.renderFrame=(await import('/game.mjs')).renderFrame;})()",
   );

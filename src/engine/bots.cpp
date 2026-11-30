@@ -121,7 +121,7 @@ public:
     // Dunes: a worm may follow a blast. Until it shows its direction, the
     // blast centre and its neighbours stay risky for as long as it could take.
     if (a.theme == Theme::Desert) {
-      const double latest = WormApproach * std::max(Width, Height) + 3 * WormStep;
+      const double latest = WormApproach * std::max(Width, Height) + (3 + WormBody) * WormStep;
       for (std::size_t i = 0; i < known.size(); ++i) {
         const double surfaces = at[i] - a.time + WormDelay;
         for (int dir = -1; dir < 4; ++dir) {
@@ -134,7 +134,7 @@ public:
       for (const auto &w : a.worms)
         for (int i = 0; i < 3; ++i)
           if (w.cells[i] >= 0)
-            d[w.cells[i]].add(w.at + i * WormStep - a.time, w.at + (i + 1) * WormStep - a.time);
+            d[w.cells[i]].add(w.window(i)[0] - a.time, w.window(i)[1] - a.time);
     }
     for (const auto &[c, end] : a.fire)
       if (a.observed(id, c % Width, c / Width))
@@ -543,6 +543,9 @@ void Arena::bots() {
                 std::cos(6.283185307179586 * random());
       if (c == origin && theme == Theme::Ice && p.stillFor > 2.5)
         noise -= 100; // Keep moving before the cold freezes you.
+      // No camping before the hazard: after standing still a while, go somewhere.
+      if (steps < 2 && p.idleFor > IdleLimit - 1 && time < HazardStart)
+        noise -= 100;
       options.push_back({c, f, noise, brain.move(f) + noise});
     }
     // Defence is costly to evaluate, so only the leading options are checked

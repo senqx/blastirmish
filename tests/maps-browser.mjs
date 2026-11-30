@@ -16,6 +16,7 @@ try {
   b.errors.length = 0;
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
+  await b.signIn('Explorer');
   await b.assert(
     "document.querySelectorAll('.arena-preview svg').length===6",
     'Every map has a corresponding vector icon',
@@ -29,7 +30,7 @@ try {
   );
   async function launch(theme) {
     await b.js(
-      `(async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();document.querySelector('#nickname').value='Explorer';document.querySelector('#nicknameForm').requestSubmit();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));document.querySelector('#botPlus').click();document.querySelector('#chooseMap').click();document.querySelector('[data-arena="${theme}"]').click();document.querySelector('#launchMatch').click();})()`,
+      `(async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));document.querySelector('#botPlus').click();document.querySelector('#chooseMap').click();document.querySelector('[data-arena="${theme}"]').click();document.querySelector('#launchMatch').click();})()`,
     );
     await b.wait(
       `readState().arena==='${theme === 2 ? 'ice' : theme === 3 ? 'lab' : 'jungle'}' && readState().time>.01`,
@@ -172,7 +173,7 @@ try {
     'Southern solid and fragile sprites cover northern sprites on every map',
   );
   await b.js(
-    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click();document.querySelector('#nickname').value='Explorer';document.querySelector('#nicknameForm').requestSubmit();document.querySelector('#chooseMap').click()",
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click();document.querySelector('#chooseMap').click()",
   );
   await b.wait("!document.querySelector('#mapPanel').hidden");
   await b.screenshot('detailed-arena-icons.png');

@@ -9,19 +9,94 @@ namespace skirmish {
 // Wildgrove: a mirrored temple maze. Quadrant rows are the top-left corner
 // (x 0-7, y 0-6); the other three corners mirror it across both axes.
 //   # wall   . floor   , room (random crate)   ^ spike trap
-//   D  one-way gate in a corridor. Each round it opens from a random side
-//      (mirrored with the map) while someone stands on that side.
+// One-way gates are placed each round on two random corridor tiles of the
+// quadrant (mirrored), and open from a random side while someone stands there.
 // Space keeps the layout's generic cell (the void around the island).
-// Gates sit in the outer corridors; the temple has four open entrances, and
-// every spawn keeps a route that needs no gate (crates can be blasted).
-static const char *const TempleBig[] = {"        ", " #######", " #..,.D.", " #.#,#..",
-                                        " #D.,##.", " #.,.##.", " #.#^..."};
-static const char *const TempleSmall[] = {"        ", "        ", "  ######", "  #..,D.",
-                                          "  #D.,#.", "  #.,##.", "  #^...."};
+// The temple has four open entrances, and every spawn keeps a route to it that
+// needs no gate (crates can be blasted).
+static const char *const TempleBig[] = {"        ", " #######", " #..,...", " #.#,#..",
+                                        " #..,##.", " #.,.##.", " #.#^..."};
+static const char *const TempleSmall[] = {"        ", "        ", "  ######", "  #..,..",
+                                          "  #..,#.", "  #.,##.", "  #^...."};
 // The flood front advances unevenly: each step, every front tile floods with
 // FloodChance, so the last dry tiles are lost one at a time, not together.
 constexpr double DoorReach = .75, FloodStep = 2.5, FloodChance = .5;
 constexpr double SpikeCycle = 5, SpikeRise = 3.2, SpikeRaise = 4.2;
+
+// Gate spots: quadrant corridor tiles open along one axis and walled on at
+// least one side across it, off the mirror axes and away from the spawn.
+void Arena::placeGates(const char *const *quadrant) {
+  const int cx = Width / 2, cy = Height / 2, home = 1 + inset();
+  const auto open = [&](int x, int y) {
+    return quadrant[std::min(y, Height - 1 - y)][std::min(x, Width - 1 - x)] != '#' &&
+           quadrant[std::min(y, Height - 1 - y)][std::min(x, Width - 1 - x)] != ' ';
+  };
+  struct Spot {
+    int x, y;
+    bool across;
+  };
+  std::vector<Spot> spots;
+  for (int y = 0; y < cy; ++y)
+    for (int x = 0; x < cx; ++x) {
+      const char c = quadrant[y][x];
+      if ((c != '.' && c != ',') || std::abs(x - home) + std::abs(y - home) <= 1)
+        continue;
+      const bool up = open(x, y - 1), down = open(x, y + 1), left = open(x - 1, y),
+                 right = open(x + 1, y);
+      if (left && right && !(up && down))
+        spots.push_back({x, y, true});
+      else if (up && down && !(left && right))
+        spots.push_back({x, y, false});
+    }
+  // Mirrored copies of a quadrant spot.
+  const auto copies = [&](const Spot &s) {
+    return std::array<int, 4>{cell(s.x, s.y), cell(Width - 1 - s.x, s.y),
+                              cell(s.x, Height - 1 - s.y), cell(Width - 1 - s.x, Height - 1 - s.y)};
+  };
+  // The spawn must reach the temple without passing a gate (crates can burn).
+  const auto reachable = [&](const std::vector<Spot> &chosen) {
+    std::array<bool, Width * Height> blocked{}, seen{};
+    for (const auto &s : chosen)
+      for (int c : copies(s))
+        blocked[c] = true;
+    std::vector<int> queue{cell(home, home)};
+    seen[queue[0]] = true;
+    for (std::size_t i = 0; i < queue.size(); ++i) {
+      const int c = queue[i];
+      if (c == cell(cx, cy))
+        return true;
+      for (int d = 0; d < 4; ++d) {
+        const int x = c % Width + dx[d], y = c / Width + dy[d], n = cell(x, y);
+        if (tile(x, y) == Solid || tile(x, y) == Void || blocked[n] || seen[n])
+          continue;
+        seen[n] = true;
+        queue.push_back(n);
+      }
+    }
+    return false;
+  };
+  std::vector<Spot> chosen;
+  for (int attempt = 0; attempt < 40 && chosen.size() < 2 && !spots.empty(); ++attempt) {
+    const Spot s = spots[rng() % spots.size()];
+    const bool clash = std::any_of(chosen.begin(), chosen.end(), [&](const Spot &o) {
+      return std::abs(o.x - s.x) + std::abs(o.y - s.y) <= 1;
+    });
+    auto trial = chosen;
+    trial.push_back(s);
+    if (!clash && reachable(trial))
+      chosen = trial;
+  }
+  for (const auto &s : chosen) {
+    const int side = random() < .5 ? -1 : 1; // the side it opens from, mirrored
+    for (int c : copies(s)) {
+      const int x = c % Width, y = c / Width;
+      const int ox = s.across ? (x == s.x ? side : -side) : 0,
+                oy = s.across ? 0 : (y == s.y ? side : -side);
+      grid[y][x] = Floor;
+      doors.push_back({c, cell(x + ox, y + oy)});
+    }
+  }
+}
 
 void Arena::buildTemple() {
   const auto &quadrant = layout == Layout::Big ? TempleBig : TempleSmall;
@@ -32,16 +107,13 @@ void Arena::buildTemple() {
         return true;
     return false;
   };
-  // Which side opens each gate, chosen once per quadrant cell and mirrored.
-  std::array<bool, 8 * 7> before{};
   for (int y = 0; y < Height; ++y)
     for (int x = 0; x < Width; ++x) {
       const int sx = std::min(x, Width - 1 - x), sy = std::min(y, Height - 1 - y);
       const char c = quadrant[sy][sx];
       if (c == ' ')
         continue;
-      const bool original = sx == x && sy == y;
-      if (!original)
+      if (sx != x || sy != y)
         grid[y][x] = grid[sy][sx]; // Mirror the top-left quadrant, crates included.
       else
         grid[y][x] = c == '#'                                        ? Solid
@@ -49,18 +121,8 @@ void Arena::buildTemple() {
                                                                      : Floor;
       if (c == '^')
         spikes.push_back({cell(x, y), double((sx * 7 + sy * 3) % 5)});
-      if (c != 'D')
-        continue;
-      if (original)
-        before[sy * 8 + sx] = random() < .5;
-      // The gate passes along its corridor: across if the template is open
-      // to its left and right, otherwise up and down.
-      const bool across = quadrant[sy][sx - 1] != '#' && quadrant[sy][sx + 1] != '#';
-      const int side = before[sy * 8 + sx] ? -1 : 1;
-      const int ox = across ? (x == sx ? side : -side) : 0,
-                oy = across ? 0 : (y == sy ? side : -side);
-      doors.push_back({cell(x, y), cell(x + ox, y + oy)});
     }
+  placeGates(quadrant);
   for (const auto &door : doors) {
     grid[door.cell / Width][door.cell % Width] = Solid;       // Gates start closed.
     grid[door.trigger / Width][door.trigger % Width] = Floor; // Never blocked by a crate.
@@ -344,13 +406,14 @@ void Arena::consumeHazards() {
     ++terrainRevision;
 }
 
-// The worm's head crosses one tile per WormStep. Jars on its path burst;
-// pillars and pits are passed underground.
+// The worm's head crosses one tile per WormStep and its surfaced body takes
+// whoever stands under it. Jars on its path burst; pillars and pits are passed
+// underground.
 int Arena::wormKiller(int c) const {
   for (const auto &w : worms)
     for (int i = 0; i < 3; ++i)
-      if (w.cells[i] == c && tile(c % Width, c / Width) == Floor && time >= w.at + i * WormStep &&
-          time < w.at + (i + 1) * WormStep)
+      if (w.cells[i] == c && tile(c % Width, c / Width) == Floor && time >= w.window(i)[0] &&
+          time < w.window(i)[1])
         return w.instigator;
   return -2;
 }
@@ -370,7 +433,7 @@ void Arena::moveWorms() {
             {c % Width, c / Width, static_cast<Power>(std::min(2, int(random() * 3)))});
     }
   worms.erase(std::remove_if(worms.begin(), worms.end(),
-                             [&](const Worm &w) { return time >= w.at + 3 * WormStep; }),
+                             [&](const Worm &w) { return time >= w.window(2)[1]; }),
               worms.end());
 }
 

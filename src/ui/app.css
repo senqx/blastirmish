@@ -992,16 +992,6 @@ button:focus-visible {
   color: #ffd49a;
   margin-bottom: 8px;
 }
-#mapChoice {
-  width: 100%;
-  padding: 12px 8px;
-  border: 2px solid #7a8078;
-  border-radius: 12px;
-  background: #202e38;
-  color: #ffedce;
-  font: inherit;
-  font-size: 13px;
-}
 #mapPicker small {
   display: block;
   margin-top: 7px;
@@ -1707,7 +1697,8 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   font-size: 13px;
   font-weight: 800;
 }
-.choice-buttons button[aria-pressed='true'] {
+.choice-buttons button[aria-pressed='true'],
+.choice-buttons button[aria-checked='true'] {
   background: #426b67;
   border-color: #83dfc4;
   color: #effff7;
@@ -1723,11 +1714,16 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   font-size: 14px;
   font-weight: 900;
 }
-.skill-control input {
+.flow-card .skill-control input {
   grid-column: 1 / -1;
   width: 100%;
   height: 44px; /* Large touch target. */
+  min-height: 0;
   margin: 0;
+  /* Not a text field: no inset, so the thumb reaches the very end at 110%. */
+  padding: 0;
+  border: 0;
+  background: none;
   accent-color: #83dfc4;
   cursor: pointer;
 }
@@ -2872,7 +2868,7 @@ body.drag-controls .dpad {
 }
 body.full-screen-play .drag-pad {
   width: var(--hud);
-  height: min(54dvh, 230px);
+  height: calc(100dvh - var(--players-bottom, 200px) - 2 * var(--edge-bottom));
 }
 .drag-hint {
   position: absolute;
@@ -2921,4 +2917,33 @@ body.full-screen-play .drag-pad {
 }
 .gentle-motion .opening * {
   animation: none !important;
+}
+
+/* Settings: the current nickname with a button to change it. */
+.name-setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0 4px;
+  text-align: left;
+}
+.name-setting span {
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  color: #b8c9d4;
+}
+.name-setting strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 18px;
+  letter-spacing: 0;
+  color: #fff2d7;
+}
+.flow-card .name-setting button {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
 }

@@ -120,7 +120,7 @@ const skillName = skill =>
             : 'Beginner';
 const ROBOT =
   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="2.5" r="1.8" fill="currentColor"/><rect x="4" y="7" width="16" height="13" rx="4" fill="currentColor"/><circle cx="9" cy="13" r="2" fill="#1d2d39"/><circle cx="15" cy="13" r="2" fill="#1d2d39"/></svg>';
-// Seat portrait: the in-game character in the seat colour, drawn once per colour.
+// Seat portrait: the default character in the seat colour, drawn once per colour.
 const portraits = new Map();
 function portrait(seat) {
   const canvas = document.createElement('canvas');
@@ -132,7 +132,8 @@ function portrait(seat) {
     art.width = art.height = 96;
     const c = art.getContext('2d');
     c.scale(2.6, 2.6);
-    explorer(c, 18.5, 18, seat, SLOT_COLORS[seat], 0, { faceX: 0, faceY: 1 });
+    // The default character: the arena (and its gear) is chosen later.
+    explorer(c, 18.5, 18, seat, SLOT_COLORS[seat], 0, { faceX: 0, faceY: 1 }, false, 'classic');
     portraits.set(seat, art);
   }
   canvas.getContext('2d').drawImage(portraits.get(seat), 0, 0);
@@ -192,7 +193,7 @@ const defaultTeam = seat => (seat === 0 || seat === 3 ? 0 : 1);
 // Menu pages, guest lobby and LAN room setup. The game module owns matches.
 export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect, onWaiting }) {
   const el = id => document.getElementById(id);
-  const setup = { mode: 'ffa', skill: 60, arena: 0 };
+  const setup = { mode: 'ffa', skill: 60, arena: 0, layout: 0 };
   let page = 'home',
     route = 'host',
     client = null,
@@ -220,6 +221,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   try {
     nickname = localStorage.getItem(NICKNAME_KEY) ?? '';
   } catch {}
+  el('currentName').textContent = nickname;
   const isLeader = () => !client || client.seat === room?.leader;
 
   function show(next) {
@@ -409,6 +411,16 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     el('skillLabel').textContent = `${setup.skill}% · ${skillName(setup.skill)}`;
   };
   el('botSkill').onchange = changed;
+  // Layout: two large radio buttons instead of a system picker.
+  document.querySelectorAll('[data-layout]').forEach(
+    button =>
+      (button.onclick = () => {
+        setup.layout = Number(button.dataset.layout);
+        document
+          .querySelectorAll('[data-layout]')
+          .forEach(b => b.setAttribute('aria-checked', String(b === button)));
+      }),
+  );
   document.querySelectorAll('[data-arena]').forEach(
     button =>
       (button.onclick = () => {
@@ -421,13 +433,22 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       }),
   );
 
+  // The nickname is asked once (first launch) and changed from Settings; the
+  // nickname page then returns to where it was opened from.
+  let namePurpose = 'first';
+  function askName(purpose) {
+    namePurpose = purpose;
+    el('enterLobby').textContent = purpose === 'rename' ? 'Save' : 'Continue';
+    el('nickname').value = nickname || randomNickname();
+    show('nickname');
+    el('flowBack').hidden = purpose === 'first';
+  }
   function ask(nextRoute) {
     joinTicket++;
     route = nextRoute;
     el('launchMatch').textContent = 'Start match';
-    el('enterLobby').disabled = false;
-    el('nickname').value = nickname || randomNickname();
-    show('nickname');
+    if (nickname) enter();
+    else askName('enter');
   }
   async function hostInfo() {
     try {
@@ -521,6 +542,15 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       localStorage.setItem(NICKNAME_KEY, name);
     } catch {}
     onName(name);
+    el('currentName').textContent = name;
+    if (namePurpose === 'first') show('home');
+    else if (namePurpose === 'rename') show('settings');
+    else enter();
+  };
+  el('renameButton').onclick = () => askName('rename');
+  // Enter the chosen route (host lobby, bot lobby or a LAN room) as `nickname`.
+  async function enter() {
+    const name = nickname;
     const ticket = ++joinTicket;
     el('enterLobby').disabled = true;
     let pending = null;
@@ -556,7 +586,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     } finally {
       if (ticket === joinTicket) el('enterLobby').disabled = false;
     }
-  };
+  }
 
   el('chooseMap').onclick = () => {
     render();
@@ -567,7 +597,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       return onLaunch({
         sandbox: true,
         theme: setup.arena,
-        layout: Number(el('mapChoice').value),
+        layout: setup.layout,
         skill: setup.skill,
         names: [nickname || 'You', 'Bot 1', 'Bot 2', 'Bot 3'],
       });
@@ -578,7 +608,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     }
     const match = {
       ...config,
-      layout: Number(el('mapChoice').value),
+      layout: setup.layout,
       skill: setup.skill,
       gemTrial: config.theme === 1 && el('gemTrial').checked,
     };
@@ -612,6 +642,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     else if (page === 'map') {
       show('lobby');
       render();
+    } else if (page === 'nickname' && namePurpose !== 'enter') {
+      if (namePurpose === 'rename') show('settings');
+      else return false; // the first-launch name has no page behind it
     } else if (['lobby', 'nickname', 'discovery'].includes(page)) {
       searchTicket++;
       disconnect();
@@ -623,7 +656,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
 
   return {
     back,
-    home: () => show('home'),
+    home: () => (nickname ? show('home') : askName('first')),
     connectHere: () => ask('connect'),
     leave() {
       joinTicket++;

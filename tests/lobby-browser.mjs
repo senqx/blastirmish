@@ -16,24 +16,33 @@ try {
   b.errors.length = 0;
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
+  // No nickname saved yet: entering a lobby asks for one first.
+  await b.js("localStorage.removeItem('blastirmish.nickname')");
+  await b.send('Page.reload');
+  await b.wait("document.body?.dataset.ready==='true'");
   await b.js("(async()=>window.readState=(await import('/engine/bridge.mjs')).readState)()");
+  await b.assert(
+    "!document.querySelector('#nicknamePanel').hidden && document.body.classList.contains('in-menu')",
+    'Without a saved nickname, the game asks for one before the main menu',
+  );
+  await b.js(
+    "document.querySelector('#nickname').value='<Guest>';document.querySelector('#nicknameForm').requestSubmit()",
+  );
+  await b.wait("!document.querySelector('#homePanel').hidden");
   await b.assert(
     "document.querySelector('#rematch').hidden",
     'Main menu has no redundant bot shortcut',
   );
   await b.click('#playMenu');
   await b.click('#hostPlay');
-  await b.assert(
-    "!document.querySelector('#nicknamePanel').hidden && document.body.classList.contains('in-menu')",
-    'Host flow asks for a guest nickname before loading an arena',
-  );
-  await b.js(
-    "document.querySelector('#nickname').value='<Guest>';document.querySelector('#nicknameForm').requestSubmit()",
-  );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert(
     "document.querySelectorAll('.lobby-slot').length===4 && document.querySelector('[data-seat=\"0\"] .leader-crown') && document.querySelectorAll('.lobby-slot.empty').length===3",
     'Four cards start with the crowned creator and three empty slots',
+  );
+  await b.assert(
+    "(()=>{const s=getComputedStyle(document.querySelector('#botSkill'));return s.paddingLeft==='0px'&&s.paddingRight==='0px'&&s.borderLeftWidth==='0px'&&document.querySelector('#botSkill').step==='1';})()",
+    'The skill slider has no inset (the thumb reaches the end at 110%) and moves in 1% steps',
   );
   await b.assert(
     "document.querySelector('#chooseMap').disabled && document.querySelector('#lobbyCount').textContent==='1 / 4 players'",
@@ -66,9 +75,6 @@ try {
   await b.click('#confirmLeave');
   await b.click('#playMenu');
   await b.click('#hostPlay');
-  await b.js(
-    "document.querySelector('#nickname').value='Miner';document.querySelector('#nicknameForm').requestSubmit();",
-  );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
   await b.js("document.querySelector('[data-mode=teams]').click()");
@@ -93,9 +99,6 @@ try {
   await b.click('#confirmLeave');
   await b.click('#playMenu');
   await b.click('#hostPlay');
-  await b.js(
-    "document.querySelector('#nickname').value='Miner';document.querySelector('#nicknameForm').requestSubmit();",
-  );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
   await b.click('#chooseMap');
@@ -119,9 +122,6 @@ try {
   await b.screenshot('main-menu-phone.png');
   await b.click('#playMenu');
   await b.click('#hostPlay');
-  await b.js(
-    "document.querySelector('#nickname').value='Miner';document.querySelector('#nicknameForm').requestSubmit();",
-  );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
   await b.screenshot('lobby-phone.png');

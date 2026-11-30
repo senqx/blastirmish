@@ -194,6 +194,7 @@ function burrow(c, x, y, open) {
   c.ellipse(x, y + 4, 14 * open, 5.5 * open, 0, 0, Math.PI * 2);
   c.fill();
 }
+// Matches WormBody in the engine: the surfaced body is deadly where it is drawn.
 const WORM_LENGTH = 2.3,
   WORM_SEGMENTS = 10;
 // The underground worm shows as a travelling hump of churned sand.

@@ -152,7 +152,16 @@ export async function connectBrowser(
     listeners.get(method).add(listener);
     return () => listeners.get(method).delete(listener);
   }
+  // Start a suite as a returning player: the nickname is already chosen.
+  async function signIn(nickname) {
+    await js(`localStorage.setItem('blastirmish.nickname', ${JSON.stringify(nickname)})`);
+    await send('Page.reload');
+    await wait(
+      "document.body?.dataset.ready==='true' && !document.querySelector('#homePanel').hidden",
+    );
+  }
   return {
+    signIn,
     send,
     js,
     delay,

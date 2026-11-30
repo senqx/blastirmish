@@ -69,6 +69,13 @@ let visualTime = 0,
 // (the engine forgets a worm as soon as its head has crossed its tiles).
 // Explosion trails start this long before the flames die out.
 const TRAIL_LEAD = 0.6;
+// A Lab portal trip: out through one edge portal, in through the paired one.
+const PORTAL_TRIP = 0.3;
+const portalTrip = (from, to, t) => {
+  const outward = to < from ? 1 : -1;
+  return t < 0.5 ? from + outward * 1.2 * t : to - outward * 1.2 * (1 - t);
+};
+const bombTrips = new Map();
 const bites = [],
   blastWorms = new Map();
 const eliminations = new Map(),
@@ -155,7 +162,16 @@ function fitArena() {
   const side = Math.max(MIN_SIDE_COLUMN, (stage.width - arenaBox.width * tile) / 2);
   document.body.style.setProperty('--side', `${side}px`);
 }
+// The drag pad stops below the score list with the same gap it keeps from
+// the bottom edge (the list's height depends on the number of players).
+function trackScoreList() {
+  document.body.style.setProperty(
+    '--players-bottom',
+    `${el('players').getBoundingClientRect().bottom}px`,
+  );
+}
 window.addEventListener('resize', fitArena);
+window.addEventListener('resize', trackScoreList);
 fullScreenPlay.addEventListener('change', fitArena);
 const blockRows = Array.from({ length: HEIGHT }, () => {
   const row = document.createElement('canvas');
@@ -785,8 +801,7 @@ function drawFloorCell(x, y, shaken, damagedIce) {
   floorTile(floorContext, px, py, x + y, game.arena);
   if (game.arena === 'ice' && damagedIce.has(key(x, y))) {
     const hits = damagedIce.get(key(x, y));
-    if (hits === 1) floorCrack(floorContext, px, py, 0.2, 'ice');
-    else iceFracture(floorContext, px, py, hits);
+    iceFracture(floorContext, px, py, hits);
   }
   if (game.tile(x, y) === 'hazard' && game.arena !== 'ice' && game.arena !== 'jungle')
     themedHazard(floorContext, px, py, game.arena, 0);
@@ -1086,7 +1101,8 @@ function draw() {
       wallImpacts.delete(cell);
       continue;
     }
-    at(Math.floor(cell / WIDTH) * TILE + 31, () =>
+    // Dust settles around the wall's base: the wall itself covers it.
+    at(Math.floor(cell / WIDTH) * TILE + 29, () =>
       wallImpact(ctx, (cell % WIDTH) * 60, Math.floor(cell / WIDTH) * 60, age, cell * 0.37),
     );
   }
@@ -1116,18 +1132,26 @@ function draw() {
     if (game.arena === 'lab') {
       // Belts move a flask a whole tile per step; the engine says where it
       // goes next and how far the step is, so it glides with the belt.
-      if (b.beltTo >= 0) {
+      // An instant portal intake (not a belt step) still plays the trip.
+      // (A belt step through a portal was already shown via beltTo.)
+      const seen = bombTrips.get(b.id),
+        here = key(b.x, b.y);
+      if (seen && Math.abs(seen.x - b.x) > 2 && !seen.trip && seen.beltTo !== here)
+        seen.trip = { from: seen.x, to: b.x, at: visualTime };
+      const trip = seen?.trip;
+      bombTrips.set(b.id, { x: b.x, trip, beltTo: b.beltTo });
+      if (trip) {
+        const t = Math.min(1, (visualTime - trip.at) / PORTAL_TRIP);
+        bx = portalTrip(trip.from, trip.to, t);
+        if (t === 1) delete bombTrips.get(b.id).trip;
+      } else if (b.beltTo >= 0) {
         const tx = b.beltTo % WIDTH,
           ty = Math.floor(b.beltTo / WIDTH),
           phase = game.beltPhase ?? 0;
         if (Math.abs(tx - b.x) + Math.abs(ty - b.y) <= 1) {
           bx = b.x + (tx - b.x) * phase;
           by = b.y + (ty - b.y) * phase;
-        } else {
-          // Through a portal: out of one side, in from the other.
-          const outward = tx < b.x ? 1 : -1;
-          bx = phase < 0.5 ? b.x + outward * 1.2 * phase : tx - outward * 1.2 * (1 - phase);
-        }
+        } else bx = portalTrip(b.x, tx, phase); // through a portal
       }
       at(by * TILE + 30, () =>
         chemicalBomb(
@@ -1162,46 +1186,37 @@ function draw() {
     if (!p.alive) continue;
     const alpha = running && !paused ? Math.min(1, accumulator / STEP) : 1;
     let x = (p.previousX + (p.x - p.previousX) * alpha) * 60 + 30;
-    const y = (p.previousY + (p.y - p.previousY) * alpha) * 60 + 28;
+    let y = (p.previousY + (p.y - p.previousY) * alpha) * 60 + 28;
     let pose = poses.get(p.id);
     if (!pose) {
       pose = { faceX: 0, faceY: 1, leanX: 0, leanY: 0, pace: 0, phase: 0 };
       poses.set(p.id, pose);
     }
-    if (game.arena === 'lab') {
-      const onBelt =
-        game.conveyors.some(([cell]) => cell === key(Math.round(p.x), Math.round(p.y))) &&
-        Math.abs(p.y - Math.round(p.y)) < 0.05;
-      if (!onBelt) delete pose.pushAt;
-      const jump = Math.abs(p.x - (pose.groundX ?? p.x));
-      if (onBelt && jump > 0.35 && jump < 2 && Math.abs(p.y - (pose.groundY ?? p.y)) < 0.01) {
-        pose.pushFrom = pose.drawX ?? x;
-        pose.pushAt = visualTime;
+    // Engine positions can snap (a flask pushing a rider, aligning onto a belt,
+    // a portal). The figure never jumps: snaps glide out over ~70 ms, and a
+    // portal trip shows the player going in one side and out of the other.
+    const snapX = p.x - (pose.lastX ?? p.x),
+      snapY = p.y - (pose.lastY ?? p.y);
+    const normalStep = (10 * animationDelta + 0.25) * (pose.lastX === undefined ? 0 : 1);
+    if (Math.hypot(snapX, snapY) > normalStep && pose.lastX !== undefined) {
+      if (game.arena === 'lab' && Math.abs(snapX) > 2 && Math.abs(snapY) < 0.01)
+        pose.portal = { from: pose.lastX, to: p.x, at: visualTime };
+      else if (Math.hypot(snapX, snapY) < 2) {
+        pose.offX = (pose.offX ?? 0) - snapX;
+        pose.offY = (pose.offY ?? 0) - snapY;
       }
-      if (pose.pushAt !== undefined) {
-        const t = Math.min(1, (visualTime - pose.pushAt) / 0.65);
-        x = pose.pushFrom + (x - pose.pushFrom) * t;
-        if (t === 1) delete pose.pushAt;
-      }
-      if (onBelt && jump > 2 && Math.abs(p.y - (pose.groundY ?? p.y)) < 0.01) {
-        pose.portal = {
-          from: pose.groundX,
-          to: p.x,
-          direction: p.x < pose.groundX ? 1 : -1,
-          at: visualTime,
-        };
-        delete pose.pushAt;
-      }
-      if (pose.portal) {
-        const t = Math.min(1, (visualTime - pose.portal.at) / 0.4),
-          w = pose.portal;
-        const gx = t < 0.5 ? w.from + w.direction * 1.2 * t : w.to - w.direction * 1.2 * (1 - t);
-        x = gx * 60 + 30;
-        if (t === 1) delete pose.portal;
-      }
-      pose.groundX = p.x;
-      pose.groundY = p.y;
-      pose.drawX = x;
+    }
+    pose.lastX = p.x;
+    pose.lastY = p.y;
+    const settle = Math.exp(-animationDelta / 0.07);
+    pose.offX = (pose.offX ?? 0) * settle;
+    pose.offY = (pose.offY ?? 0) * settle;
+    x += pose.offX * 60;
+    y += pose.offY * 60;
+    if (pose.portal) {
+      const t = Math.min(1, (visualTime - pose.portal.at) / PORTAL_TRIP);
+      x = portalTrip(pose.portal.from, pose.portal.to, t) * 60 + 30;
+      if (t === 1) delete pose.portal;
     }
     const dx = p.x - p.previousX,
       dy = p.y - p.previousY;
@@ -1515,6 +1530,7 @@ function updateHud() {
         return `<div class="player ${p.alive ? '' : 'is-out'}${game.teamMode ? ` team-${p.team}` : ''}" data-id="${p.id}" style="--color:${colors[p.id]}" aria-label="${escapeText(names[p.id])}${status}, ${game.scores[p.id]} of 3 round wins"><span class="player-name">${escapeText(names[p.id])}</span><span class="round-pips">${[0, 1, 2].map(i => `<i class="${i < game.scores[p.id] ? 'earned' : ''}"></i>`).join('')}</span><span class="score-count">${game.scores[p.id]} / 3</span></div>`;
       })
       .join('');
+    trackScoreList();
     if (!reduceMotion())
       for (const card of board.children) {
         const shift = (before.get(card.dataset.id) ?? 0) - card.getBoundingClientRect().top;

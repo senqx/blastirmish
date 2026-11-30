@@ -15,20 +15,15 @@ try {
   await b.delay(400);
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18810' });
   await b.wait("document.body?.dataset.ready==='true'");
+  await b.signIn('Host');
   await b.click('#playMenu');
   await b.click('#hostPlay');
-  await b.js(
-    "document.querySelector('#nickname').value='Host';document.querySelector('#nicknameForm').requestSubmit()",
-  );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert("document.querySelector('#chooseMap').disabled", 'LAN host alone cannot start');
   await b.js(
     "(()=>{const frame=document.createElement('iframe');frame.id='peer';frame.src='/?connect=1';frame.style='position:fixed;right:0;top:0;width:360px;height:800px;z-index:50';document.body.append(frame);})()",
   );
   await b.wait("document.querySelector('#peer')?.contentDocument.body?.dataset.ready==='true'");
-  await b.js(
-    "(()=>{const d=document.querySelector('#peer').contentDocument;d.querySelector('#nickname').value='Guest';d.querySelector('#nicknameForm').requestSubmit();})()",
-  );
   await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
   await b.js("document.querySelector('[data-mode=ffa]').click()");
   await b.wait("!document.querySelector('#chooseMap').disabled");
@@ -64,8 +59,8 @@ try {
     'Two LAN browsers enter the same human-only Lab match',
   );
   await b.assert(
-    "document.querySelector('#players').textContent.includes('Guest') && document.querySelector('#peer').contentDocument.querySelector('#players').textContent.includes('Host')",
-    'Both browsers display the shared guest names',
+    "document.querySelector('#players').textContent.includes('Host 2') && document.querySelector('#peer').contentDocument.querySelector('#players').textContent.includes('Host')",
+    'A second player with the same name joins as "Host 2" and both browsers show it',
   );
   await b.js(
     "document.querySelector('#peer').contentWindow.dispatchEvent(new KeyboardEvent('keydown',{key:'a',code:'KeyA'}))",

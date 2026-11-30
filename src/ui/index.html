@@ -502,6 +502,10 @@
             </div>
           </div>
           <div id="menuSettingsPanel" hidden>
+            <div class="name-setting">
+              <span>NICKNAME<strong id="currentName"></strong></span
+              ><button id="renameButton" class="secondary">Change</button>
+            </div>
             <label class="motion-setting"
               ><input id="menuReduceMotion" class="reduce-motion" type="checkbox" /> Reduce
               motion</label
@@ -571,8 +575,8 @@
                   </svg>
                 </button>
               </div>
-              <small>Guest play. Your nickname stays in this session—no account needed.</small
-              ><button id="enterLobby" class="primary" type="submit">Enter lobby</button>
+              <small>No account needed. You can change your nickname any time in Settings.</small
+              ><button id="enterLobby" class="primary" type="submit">Continue</button>
             </form>
           </div>
           <div id="lobbyPanel" hidden>
@@ -628,11 +632,11 @@
                   ><small>Blast worms & giant worm</small>
                 </button>
               </div>
-              <label for="mapChoice">LAYOUT</label
-              ><select id="mapChoice">
-                <option value="0">Big · 11 × 9</option>
-                <option value="1">Small · 9 × 7</option>
-              </select>
+              <div class="config-label">LAYOUT</div>
+              <div id="layoutChoice" class="choice-buttons" role="radiogroup" aria-label="Layout">
+                <button data-layout="0" role="radio" aria-checked="true">Big · 11 × 9</button
+                ><button data-layout="1" role="radio" aria-checked="false">Small · 9 × 7</button>
+              </div>
               <div id="arenaDescription" class="arena-descriptions" aria-live="polite">
                 <label id="gemTrialOption" class="gem-trial"
                   ><input id="gemTrial" type="checkbox" /> Experimental gem race · collect the gem

@@ -19,8 +19,20 @@ try {
   await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
+  // First launch: the nickname is asked once, before the main menu.
+  await b.js("localStorage.removeItem('blastirmish.nickname')");
+  await b.send('Page.reload');
+  await b.wait("document.body?.dataset.ready==='true'");
+  await b.assert(
+    "!document.querySelector('#nicknamePanel').hidden && document.querySelector('#flowBack').hidden && document.querySelector('#nickname').value.length>0",
+    'First launch asks for a nickname once, prefilled with a random one',
+  );
   await b.js(
-    "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click();};})()",
+    "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit()",
+  );
+  await b.wait("!document.querySelector('#homePanel').hidden");
+  await b.js(
+    "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click();};})()",
   );
   await b.assert(
     "!document.querySelector('#overlay').hidden && !document.querySelector('#homePanel').hidden && !document.querySelector('#playMenu').hidden && !document.querySelector('#menuSettings').hidden",
@@ -40,13 +52,9 @@ try {
   );
   await fs.writeFile('build-browser/bot-runtime.json', JSON.stringify(profile, null, 2) + '\n');
 
-  await b.js("document.querySelector('#mapChoice').value='1'");
+  await b.js('document.querySelector(\'[data-layout="1"]\').click()');
   await b.click('#playMenu');
   await b.click('#hostPlay');
-  await b.wait("!document.querySelector('#nicknamePanel').hidden");
-  await b.js(
-    "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();",
-  );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js(
     "for(let i=0;i<3;i++)document.querySelector('#botPlus').click();const s=document.querySelector('#botSkill');s.value='110';s.dispatchEvent(new Event('input'));s.dispatchEvent(new Event('change'))",
@@ -92,14 +100,10 @@ try {
   const menuTime = await b.js('readState().time');
   await b.delay(150);
   await b.assert(`readState().time===${menuTime}`, 'Returning to the main menu stops gameplay');
-  await b.js("document.querySelector('#mapChoice').value='1'");
+  await b.js('document.querySelector(\'[data-layout="1"]\').click()');
   await b.screenshot('main-menu.png');
   await b.click('#playMenu');
   await b.click('#hostPlay');
-  await b.wait("!document.querySelector('#nicknamePanel').hidden");
-  await b.js(
-    "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit();",
-  );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click()");
   await b.click('#chooseMap');
@@ -297,6 +301,10 @@ try {
     "document.body.classList.contains('drag-controls') && getComputedStyle(document.querySelector('#dpad')).display==='none' && document.querySelector('#dragPad').getBoundingClientRect().width>0",
     'Drag to move replaces the arrow pad',
   );
+  await b.assert(
+    "(()=>{const pad=document.querySelector('#dragPad').getBoundingClientRect(),list=document.querySelector('#players').getBoundingClientRect();return pad.top>=list.bottom+8 && Math.abs((pad.top-list.bottom)-(innerHeight-pad.bottom))<3;})()",
+    'The drag pad keeps the same gap below the score list as above the screen edge',
+  );
   await b.js("document.querySelector('#confirmLeave').click();window.startLocal()");
   await b.wait(
     "document.querySelector('#overlay').hidden && document.querySelector('#countdown').hidden && readState().time>.01",
@@ -453,9 +461,10 @@ try {
   await b.js(
     "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click()",
   );
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert(
-    "!document.querySelector('#nicknamePanel').hidden && document.querySelector('#nickname').value==='You'",
-    'The nickname is remembered on this device',
+    "document.querySelector('#nicknamePanel').hidden && document.querySelector('#currentName').textContent==='You'",
+    'The nickname is remembered: entering a match does not ask again',
   );
   await forceResult({ winner: 0, matchOver: false });
   await b.js('window.startLocal()');
@@ -497,10 +506,11 @@ try {
   await b.click('#confirmLeave');
   await b.click('#playMenu');
   await b.click('#hostPlay');
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js('history.back()');
   await b.wait("!document.querySelector('#playPanel').hidden");
   await b.assert(
-    "document.querySelector('#nicknamePanel').hidden",
+    "document.querySelector('#lobbyPanel').hidden",
     'The back button steps back through menu pages',
   );
   if (b.errors.length) throw new Error(b.errors.join('\n'));
