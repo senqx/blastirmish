@@ -43,7 +43,8 @@ step back through menus. Losing focus or hiding the page pauses offline play,
 and the screen stays awake during matches.
 
 Controls: WASD or arrow keys to move, Space to place a bomb, P to pause. Phones
-get an arrow pad and a bomb button. Landscape is the main layout: the arena fills the
+get an arrow pad (or, in Settings, drag-to-move from wherever the thumb lands) and a bomb
+button; both work at the same time. Landscape is the main layout: the arena fills the
 screen height and the HUD sits in the side columns. Portrait is also supported.
 
 ## Rules
@@ -56,20 +57,20 @@ screen height and the HUD sits in the side columns. Portrait is also supported.
   (capped at 10 tiles/second, range six, three bombs). Upgrades reset each round.
 - Movement is smooth along grid lanes, with forgiving turns at junctions.
   Players pass through each other.
-- Each arena's final hazard starts at 1:40 and leaves no safe ground at 2:40.
+- Each arena's final hazard starts at 1:20 and leaves no safe ground at 2:20.
 - If the last opponents die within one second of each other, the round is a draw.
 
 ## Arenas
 
-Six arenas each have Big (13 × 11), Small (9 × 7) and Open layouts. Starting terrain
-mirrors across both axes. Details are in [arena themes](docs/map-themes.md).
+Six arenas each have Big (11 × 9) and Small (9 × 7) layouts. Pillars are fixed; crates
+are placed at random every round and mirror across both axes. Details are in [arena themes](docs/map-themes.md).
 
 | Arena     | Mechanics                                                                                         | Final hazard                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Volcano   | Open lava edge; players fall when their center crosses a hole                                     | Ground fractures and drops into lava, favoring exposed edges                       |
 | Classic   | Only stone pillars and brick blocks                                                               | Walls drop one at a time in a spiral from a random corner and crush anyone beneath |
 | Wildgrove | Temple maze with one-way gates (random side each round) and spike traps; the temple hides players | Poison water spreads out of the temple over the floor; closed gates hold it back   |
-| Frostfall | Slippery ice, wind, protective ice shell after five seconds still, cracking floor                 | An avalanche from a random, announced direction                                    |
+| Frostfall | Slippery ice, protective ice shell after five seconds still, cracking floor                       | An avalanche from a random, announced direction                                    |
 | Lab       | Looping conveyors with edge portals; flasks push players along the belt                           | The core becomes a black hole and swallows the lab                                 |
 | Dunes     | Plasma bombs; half of all blasts summon a sandworm that tunnels in and leaps across three tiles   | A giant worm eats the arena chunk by chunk                                         |
 

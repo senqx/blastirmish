@@ -215,7 +215,7 @@ struct Game {
 std::vector<Game> schedule(int count, unsigned base) {
   std::vector<Game> games;
   for (int i = 0; i < count; ++i)
-    games.push_back({base + 7919u * unsigned(i), i % ThemeCount, (i / ThemeCount) % 3, i % 4});
+    games.push_back({base + 7919u * unsigned(i), i % ThemeCount, (i / ThemeCount) % 2, i % 4});
   return games;
 }
 // One brain in the game's seat against three opponents.

@@ -3,6 +3,7 @@ import { classicBlock, classicScenery, classicSurface, classicWarning } from './
 import { dunesBlock, dunesScenery, dunesSurface, dunesWarning } from './dunes.mjs';
 import { floorTile, TRAIL_SECONDS } from './visuals.mjs';
 import { cellsPath } from './depth.mjs';
+import { RULES } from './engine/bridge.mjs';
 // Shared geometry and theme accents; gameplay mechanisms come from C++ snapshots.
 export function arenaSurface(c, w, h, time, theme) {
   if (theme === 'classic') return classicSurface(c, w, h);
@@ -510,25 +511,6 @@ export function themedBlock(c, x, y, theme, fragile, variant) {
   return true;
 }
 
-export function drawWind(c, game, time) {
-  const [dx, dy, strength] = game.wind ?? [0, 0, 0];
-  if (game.arena !== 'ice' || strength <= 0) return;
-  c.save();
-  c.strokeStyle = '#d2f5ff';
-  c.lineWidth = 1.5;
-  c.globalAlpha = 0.1 + Math.min(0.3, strength * 0.04);
-  for (let i = 0; i < 40; i++) {
-    const travel = time * (60 + strength * 24),
-      x = (((i * 173 + dx * travel) % 900) + 900) % 900,
-      y = (((i * 113 + dy * travel) % 780) + 780) % 780;
-    c.beginPath();
-    c.moveTo(x, y);
-    c.lineTo(x - dx * (12 + strength * 3), y - dy * (12 + strength * 3));
-    c.stroke();
-  }
-  c.restore();
-}
-
 // Connected snow outline for the cells in `rows` (all rows by default),
 // lifted by `lift` pixels.
 const snowMask = (game, rows = null, lift = 0) =>
@@ -539,30 +521,36 @@ const snowMask = (game, rows = null, lift = 0) =>
 // still paint over it. `at(depth, paint)` schedules into the depth-sorted scene.
 const SNOW_DEPTH = 22;
 export function drawAvalanche(c, game, time, at) {
-  if (game.arena !== 'ice' || game.time < 95) return;
-  const [dx, dy] = game.wind;
-  const inset = game.layout === 'small' ? 2 : 0;
+  if (game.arena !== 'ice' || game.time < RULES.hazardStart - 5) return;
+  const [dx, dy] = game.avalanche;
+  const inset = game.layout === 'small' ? 2 : 1;
   const left = inset * 60,
     right = (15 - inset) * 60,
     top = inset * 60,
     bottom = (13 - inset) * 60;
   const H = SNOW_DEPTH;
-  // Before 1:40 a wall of snow rolls toward the arena edge.
-  const distance = Math.max(0, 100 - game.time) * 16;
+  // Before the hazard a wall of snow rolls toward the arena edge. It is exactly
+  // as wide as the arena, like the snow layers that follow it onto the ice.
+  const distance = Math.max(0, RULES.hazardStart - game.time) * 16;
   const edge = (dx ? (dx > 0 ? left : right) : dy > 0 ? top : bottom) - (dx || dy) * distance;
   const wall = dx
-    ? [dx > 0 ? edge - 85 : edge, top - 45, 85, bottom - top + 90]
-    : [left - 45, dy > 0 ? edge - 85 : edge, right - left + 90, 85];
+    ? [dx > 0 ? edge - 85 : edge, top, 85, bottom - top]
+    : [left, dy > 0 ? edge - 85 : edge, right - left, 85];
   at(wall[1] + wall[3], () => {
     c.save();
     c.fillStyle = '#c3dde8';
-    c.fillRect(wall[0], wall[1], wall[2], wall[3]);
+    c.beginPath();
+    c.roundRect(wall[0], wall[1], wall[2], wall[3], 18);
+    c.fill();
     c.fillStyle = '#edf8fc';
-    c.fillRect(wall[0], wall[1] - H, wall[2], wall[3]);
-    if (game.time < 100)
-      for (let i = 0; i < 18; i++) {
+    c.beginPath();
+    c.roundRect(wall[0], wall[1] - H, wall[2], wall[3], 18);
+    c.fill();
+    if (game.time < RULES.hazardStart)
+      for (let i = 0; i < 16; i++) {
         const wave = Math.sin(time * 4 + i * 0.8) * 5,
-          along = (dx ? top : left) - 30 + (i * ((dx ? bottom - top : right - left) + 60)) / 17;
+          span = dx ? bottom - top : right - left,
+          along = (dx ? top : left) + 14 + (i * (span - 28)) / 15;
         c.fillStyle = '#ffffff';
         c.beginPath();
         c.ellipse(
@@ -578,7 +566,7 @@ export function drawAvalanche(c, game, time, at) {
       }
     c.restore();
   });
-  if (game.time < 100) return;
+  if (game.time < RULES.hazardStart) return;
   for (let y = 0; y < 13; y++) {
     if (!game.grid[y].includes('hazard')) continue;
     at(y * 60 + 60, () => {
@@ -644,7 +632,7 @@ export function drawAvalanche(c, game, time, at) {
 
 export function drawIceberg(c, game) {
   if (game.arena !== 'ice') return;
-  const inset = game.layout === 'small' ? 2 : 0,
+  const inset = game.layout === 'small' ? 2 : 1,
     x = inset * 60,
     y = inset * 60;
   const right = (15 - inset) * 60,
@@ -980,11 +968,14 @@ export function iceShell(c, x, y, progress) {
 }
 
 export function labCore(c, game, time) {
-  const active = game.time >= 100,
-    phase = Math.max(0, Math.min(1, (game.time - 100) / 60));
+  const active = game.time >= RULES.hazardStart,
+    phase = Math.max(
+      0,
+      Math.min(1, (game.time - RULES.hazardStart) / (RULES.roundLimit - RULES.hazardStart)),
+    );
   c.save();
   c.translate(450, 390);
-  const unstable = !active && game.time >= 90;
+  const unstable = !active && game.time >= RULES.hazardStart - 10;
   if (unstable) c.translate(Math.sin(time * 19) * 0.7, Math.cos(time * 23) * 0.5);
   if (!active) {
     // Three-by-three containment plinth with a transparent, domed enclosure.
@@ -1109,7 +1100,7 @@ export function labCore(c, game, time) {
       }
     }
   } else {
-    const opening = game.time - 100;
+    const opening = game.time - RULES.hazardStart;
     if (opening < 1.3) {
       c.save();
       c.globalAlpha = 1 - opening / 1.3;

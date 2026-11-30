@@ -8,14 +8,15 @@
 namespace skirmish {
 constexpr int Width = 15, Height = 13;
 constexpr double SimulationStep = 1.0 / 120;
-constexpr double Fuse = 2.5, FireDuration = .65, Confirmation = 1, HazardStart = 100,
-                 RoundLimit = 160;
+constexpr double Fuse = 2.5, FireDuration = .65, Confirmation = 1, HazardStart = 80,
+                 RoundLimit = 140;
 // Dunes: a blast summons a sandworm with WormChance. It tunnels in from the
 // arena edge it starts from (WormApproach per tile, at least WormDelay), then
 // crosses three tiles through the blast centre, WormStep per tile.
 constexpr double WormChance = .5, WormDelay = .7, WormApproach = .1, WormStep = .2;
 enum Tile { Floor, Solid, Fragile, Void, Hazard };
-enum class Layout { Big, Small, Open };
+// Big is 11 x 9 playable tiles, Small 9 x 7; both are centred in the grid.
+enum class Layout { Big, Small };
 enum class Theme { Volcano, Jungle, Ice, Lab, Classic, Desert };
 constexpr int ThemeCount = 6;
 // Bot skill in percent: 100 is the trained bot with human-like reactions,
@@ -93,6 +94,8 @@ class Arena {
   void carryOnConveyor(Player &p, double dt);
   void updateFreezing(Player &p, double startX, double startY, double dt);
   void transportLab(double dt);
+  // Where each bomb moves at the next belt step (-1 if it stays), in bombs order.
+  std::vector<int> beltTargets() const;
   void collapseCrackedIce();
   void spawn(Player &p);
   void moveWorms();
@@ -123,6 +126,8 @@ public:
     double at;
   };
   Layout layout = Layout::Big;
+  // Tiles of void around the layout's outer ring (the rim or Volcano's shore).
+  int inset() const { return layout == Layout::Small ? 2 : 1; }
   Theme theme = Theme::Volcano;
   std::array<bool, 4> participating{{true, true, true, true}};
   std::array<int, 4> teams{{0, 1, 2, 3}};
@@ -140,10 +145,9 @@ public:
   // Poison water spreads from the temple through open floor one step at a time.
   double nextFloodAt = HazardStart;
   bool floodFront(int x, int y) const;
-  int windDirection = 0;
+  int avalancheDirection = 0;
   bool gemTrial = false;
   int gemCell = -1;
-  double windStrength() const;
   bool configureMatch(int themeId, int activeMask, int botMask, int teamMask);
 
   // Sandbox: one human, optional bots, no round end. The eliminated respawn
@@ -169,7 +173,7 @@ public:
   bool ended = false;
   Result result;
   explicit Arena(unsigned seed = 1, int map = -1, int skill = DefaultBotSkill)
-      : rng(seed), layout(static_cast<Layout>(map >= 0 && map < 3 ? map : 0)) {
+      : rng(seed), layout(static_cast<Layout>(map == 1 ? 1 : 0)) {
     setBotSkill(skill);
     terrainRevision = terrainEpoch();
     resetRound();

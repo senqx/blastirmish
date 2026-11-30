@@ -71,6 +71,12 @@ int Arena::portalDestination(int c) const {
 bool Arena::canOccupy(int id, double x, double y) const {
   if (theme == Theme::Lab && (x < 0 || y < 0 || x > Width - 1 || y > Height - 1))
     return false;
+  // Lab: past an edge portal there is only empty space; nobody walks into it.
+  if (theme == Theme::Lab && !portals.empty()) {
+    const int lo = portals[0][0] % Width, hi = portals[0][1] % Width;
+    if (x < std::min(lo, hi) || x > std::max(lo, hi))
+      return false;
+  }
   for (int ty = tileCoordinate(y - Radius); ty <= tileCoordinate(y + Radius); ++ty)
     for (int tx = tileCoordinate(x - Radius); tx <= tileCoordinate(x + Radius); ++tx)
       if ((tile(tx, ty) == Solid || tile(tx, ty) == Fragile) && overlapsTile(x, y, tx, ty))
@@ -242,15 +248,6 @@ void Arena::step(double dt, bool enableBots) {
       p.momentum = 0;
     if (theme == Theme::Lab && !p.inputY)
       carryOnConveyor(p, dt);
-    // Wind obeys walls, bombs and grid lanes, but acts even without input.
-    const double wind = windStrength() * dt;
-    const bool lane = dx[windDirection] ? std::abs(p.y - std::round(p.y)) < 1e-8
-                                        : std::abs(p.x - std::round(p.x)) < 1e-8;
-    if (wind > 0 && lane &&
-        canOccupy(p.id, p.x + dx[windDirection] * wind, p.y + dy[windDirection] * wind)) {
-      p.x += dx[windDirection] * wind;
-      p.y += dy[windDirection] * wind;
-    }
     if (theme == Theme::Ice)
       updateFreezing(p, startX, startY, dt);
   }

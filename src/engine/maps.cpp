@@ -11,25 +11,21 @@ namespace skirmish {
 //   # wall   . floor   , room (random crate)   ^ spike trap
 //   D  one-way gate in a corridor. Each round it opens from a random side
 //      (mirrored with the map) while someone stands on that side.
-// Space keeps the layout's generic cell (the void around the Small island).
+// Space keeps the layout's generic cell (the void around the island).
 // Gates sit in the outer corridors; the temple has four open entrances, and
 // every spawn keeps a route that needs no gate (crates can be blasted).
-static const char *const TempleBig[] = {"########", "#...,.D.", "#.#.#,#.", "#.,.^,..",
-                                        "#D#,.##.", "#.,.,##.", "#.#,...."};
+static const char *const TempleBig[] = {"        ", " #######", " #..,.D.", " #.#,#..",
+                                        " #D.,##.", " #.,.##.", " #.#^..."};
 static const char *const TempleSmall[] = {"        ", "        ", "  ######", "  #..,D.",
                                           "  #D.,#.", "  #.,##.", "  #^...."};
-static const char *const TempleOpen[] = {"########", "#...,.D.", "#.,.#.#.", "#..^,.,.",
-                                         "#D#,.##.", "#.,..##.", "#.#,...."};
 // The flood front advances unevenly: each step, every front tile floods with
 // FloodChance, so the last dry tiles are lost one at a time, not together.
 constexpr double DoorReach = .75, FloodStep = 2.5, FloodChance = .5;
 constexpr double SpikeCycle = 5, SpikeRise = 3.2, SpikeRaise = 4.2;
 
 void Arena::buildTemple() {
-  const auto &quadrant = layout == Layout::Big     ? TempleBig
-                         : layout == Layout::Small ? TempleSmall
-                                                   : TempleOpen;
-  const double crates = layout == Layout::Open ? .25 : .4;
+  const auto &quadrant = layout == Layout::Big ? TempleBig : TempleSmall;
+  const double crates = .4;
   const auto spawn = [&](int x, int y) {
     for (const auto &p : players)
       if (std::abs(p.x - x) + std::abs(p.y - y) <= 1)
@@ -214,7 +210,11 @@ void Arena::transportLab(double dt) {
       const int d = conveyors[c];
       const bool intake =
           target >= 0 && (d == 1 ? c % Width > target % Width : c % Width < target % Width);
-      if (target >= 0 && (intake || p.inputX || p.inputY) && c != playerPortalExit[p.id] &&
+      // Pushing outward on a portal always goes through, even right after exiting it.
+      const bool outward =
+          target >= 0 && p.inputX && (p.inputX < 0) == (c % Width < target % Width);
+      if (target >= 0 &&
+          (outward || ((intake || p.inputX || p.inputY) && c != playerPortalExit[p.id])) &&
           canOccupy(p.id, target % Width, target / Width)) {
         p.x = target % Width;
         p.y = target / Width;
@@ -251,8 +251,34 @@ void Arena::transportLab(double dt) {
   if (time + dt + 1e-9 < nextConveyorAt)
     return;
   nextConveyorAt += .65;
-  // Resolve a whole belt step together so an occupied destination that is
-  // vacated in this step does not stall a train of flasks or a full loop.
+  const std::vector<int> targets = beltTargets();
+  for (std::size_t i = 0; i < bombs.size(); ++i)
+    if (targets[i] >= 0) {
+      auto &bomb = bombs[i];
+      const int old = cell(bomb.x, bomb.y);
+      const int direction = conveyors[old];
+      for (auto &p : players)
+        if (p.alive && std::abs(p.y - targets[i] / Width) < .05 &&
+            conveyors[cell(tileCoordinate(p.x), tileCoordinate(p.y))] &&
+            overlapsTile(p.x, p.y, targets[i] % Width, targets[i] / Width) &&
+            !overlapsTile(p.x, p.y, bomb.x, bomb.y)) {
+          p.x = targets[i] % Width + dx[direction] * (.5 + Radius + 1e-7);
+          p.previousX = p.x;
+          p.momentum = 0;
+        }
+      bomb.x = targets[i] % Width;
+      bomb.y = targets[i] / Width;
+      bomb.portalExit = portalDestination(old) == targets[i] ? targets[i] : -1;
+      // Only the original placement overlap permits walking off a bomb.
+      for (const auto &p : players)
+        bomb.passable[p.id] =
+            bomb.passable[p.id] && p.alive && overlapsTile(p.x, p.y, bomb.x, bomb.y);
+    }
+}
+
+// Resolve a whole belt step together so an occupied destination that is
+// vacated in this step does not stall a train of flasks or a full loop.
+std::vector<int> Arena::beltTargets() const {
   std::vector<int> targets(bombs.size(), -1);
   for (std::size_t i = 0; i < bombs.size(); ++i) {
     const auto &bomb = bombs[i];
@@ -291,28 +317,7 @@ void Arena::transportLab(double dt) {
             break;
           }
   } while (changed);
-  for (std::size_t i = 0; i < bombs.size(); ++i)
-    if (targets[i] >= 0) {
-      auto &bomb = bombs[i];
-      const int old = cell(bomb.x, bomb.y);
-      const int direction = conveyors[old];
-      for (auto &p : players)
-        if (p.alive && std::abs(p.y - targets[i] / Width) < .05 &&
-            conveyors[cell(tileCoordinate(p.x), tileCoordinate(p.y))] &&
-            overlapsTile(p.x, p.y, targets[i] % Width, targets[i] / Width) &&
-            !overlapsTile(p.x, p.y, bomb.x, bomb.y)) {
-          p.x = targets[i] % Width + dx[direction] * (.5 + Radius + 1e-7);
-          p.previousX = p.x;
-          p.momentum = 0;
-        }
-      bomb.x = targets[i] % Width;
-      bomb.y = targets[i] / Width;
-      bomb.portalExit = portalDestination(old) == targets[i] ? targets[i] : -1;
-      // Only the original placement overlap permits walking off a bomb.
-      for (const auto &p : players)
-        bomb.passable[p.id] =
-            bomb.passable[p.id] && p.alive && overlapsTile(p.x, p.y, bomb.x, bomb.y);
-    }
+  return targets;
 }
 
 void Arena::collapseCrackedIce() {
@@ -372,7 +377,7 @@ void Arena::moveWorms() {
 bool Arena::resolveGemTrial() {
   if (gemCell < 0) {
     // The gem appears on an open outer site as the flood begins.
-    const int inset = layout == Layout::Small ? 2 : 0;
+    const int inset = this->inset();
     std::vector<int> sites;
     for (int c : {cell(1 + inset, Height / 2), cell(Width - 2 - inset, Height / 2),
                   cell(Width / 2, 1 + inset), cell(Width / 2, Height - 2 - inset)})

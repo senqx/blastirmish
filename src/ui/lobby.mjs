@@ -5,7 +5,7 @@ export const ARENAS = [
   {
     id: 'volcano',
     name: 'Volcano',
-    description: 'Stay clear of lava. At 1:40, fractures begin swallowing the island.',
+    description: 'Stay clear of lava. At 1:20, fractures begin swallowing the island.',
     hazard: 'GROUND UNSTABLE',
     message: 'The volcano is breaking apart!',
   },
@@ -13,7 +13,7 @@ export const ARENAS = [
     id: 'jungle',
     name: 'Wildgrove',
     description:
-      'A temple maze with four open entrances. One-way gates in the outer corridors open only from one side, which changes every round, so read the arrows. Spikes rise from the floor after a warning rumble. At 1:40, poison water pours out of the temple and spreads through open corridors; closed gates hold it back.',
+      'A temple maze with four open entrances. One-way gates in the outer corridors open only from one side, which changes every round, so read the arrows. Spikes rise from the floor after a warning rumble. At 1:20, poison water pours out of the temple and spreads through open corridors; closed gates hold it back.',
     hazard: 'TEMPLE FLOOD',
     message: 'Poison water is pouring out of the temple!',
   },
@@ -21,15 +21,15 @@ export const ARENAS = [
     id: 'ice',
     name: 'Frostfall',
     description:
-      'Release movement early: ice keeps you sliding. Fire weakens ice three times; the fourth separate exposure breaks it. Stay moving: five seconds of stillness freezes you. Keep moving to break free; stopping heals the shell; ice shields one explosion. Wind pushes you, and an avalanche sweeps the iceberg after 1:40.',
+      'Release movement early: ice keeps you sliding. Fire weakens ice three times; the fourth separate exposure breaks it. Stay moving: five seconds of stillness freezes you. Keep moving to break free; stopping heals the shell; ice shields one explosion. At 1:20 an avalanche sweeps the iceberg from an announced side.',
     hazard: 'AVALANCHE',
-    message: 'Wind is rising—watch its direction!',
+    message: 'An avalanche is coming—watch its direction!',
   },
   {
     id: 'lab',
     name: 'Lab',
     description:
-      'Full-width conveyors carry scientists and chemical bombs. Paired edge portals lead to the opposite side. At 1:40, the containment core becomes a black hole. Nearby tiles spiral into it first; the entire lab is swallowed by 2:40.',
+      'Full-width conveyors carry scientists and chemical bombs. Paired edge portals lead to the opposite side. At 1:20, the containment core becomes a black hole. Nearby tiles spiral into it first; the entire lab is swallowed by 2:20.',
     hazard: 'CONTAINMENT LOST',
     message: 'The core has become a black hole!',
   },
@@ -37,7 +37,7 @@ export const ARENAS = [
     id: 'classic',
     name: 'Classic',
     description:
-      'Just stone pillars and brick blocks. At 1:40, walls drop one by one in a spiral from the edge toward the centre and crush anyone beneath them.',
+      'Just stone pillars and brick blocks. At 1:20, walls drop one by one in a spiral from the edge toward the centre and crush anyone beneath them.',
     hazard: 'WALLS CLOSING IN',
     message: 'The arena is closing in!',
   },
@@ -45,7 +45,7 @@ export const ARENAS = [
     id: 'desert',
     name: 'Dunes',
     description:
-      'Sandstone pillars and clay jars under a hot sun. Every blast wakes a sandworm that bursts across three tiles a moment later. At 1:40, the giant worm starts eating the arena chunk by chunk. Rippling sand warns of both.',
+      'Sandstone pillars and clay jars under a hot sun. Every blast wakes a sandworm that bursts across three tiles a moment later. At 1:20, the giant worm starts eating the arena chunk by chunk. Rippling sand warns of both.',
     hazard: 'GIANT WORM',
     message: 'The giant worm is feeding!',
   },
@@ -138,6 +138,55 @@ function portrait(seat) {
   canvas.getContext('2d').drawImage(portraits.get(seat), 0, 0);
   return canvas;
 }
+// Guest names: a random adjective and noun, such as "Brave Badger".
+const NAME_WORDS = [
+  [
+    'Brave',
+    'Swift',
+    'Lucky',
+    'Sneaky',
+    'Mighty',
+    'Clever',
+    'Fuzzy',
+    'Bold',
+    'Rapid',
+    'Stormy',
+    'Quiet',
+    'Grumpy',
+    'Cosmic',
+    'Rusty',
+    'Golden',
+    'Wild',
+    'Sly',
+    'Jolly',
+    'Fiery',
+    'Frosty',
+  ],
+  [
+    'Badger',
+    'Falcon',
+    'Banana',
+    'Butterfly',
+    'Comet',
+    'Otter',
+    'Rocket',
+    'Pickle',
+    'Walrus',
+    'Lynx',
+    'Raven',
+    'Cactus',
+    'Panda',
+    'Beetle',
+    'Viking',
+    'Mole',
+    'Yeti',
+    'Gecko',
+    'Goose',
+    'Llama',
+  ],
+];
+const randomNickname = () =>
+  NAME_WORDS.map(words => words[Math.floor(Math.random() * words.length)]).join(' ');
 const defaultTeam = seat => (seat === 0 || seat === 3 ? 0 : 1);
 
 // Menu pages, guest lobby and LAN room setup. The game module owns matches.
@@ -377,7 +426,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     route = nextRoute;
     el('launchMatch').textContent = 'Start match';
     el('enterLobby').disabled = false;
-    el('nickname').value = nickname;
+    el('nickname').value = nickname || randomNickname();
     show('nickname');
   }
   async function hostInfo() {
@@ -455,6 +504,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     joinAddress(el('connectAddress').value.trim());
   };
   el('nickname').oninput = () => el('nickname').setCustomValidity('');
+  el('randomName').onclick = () => {
+    el('nickname').value = randomNickname();
+    el('nickname').setCustomValidity('');
+  };
   el('nicknameForm').onsubmit = async e => {
     e.preventDefault();
     const name = el('nickname').value.trim();

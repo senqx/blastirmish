@@ -5,11 +5,19 @@ export async function connectBrowser(
   out = path.resolve('test-artifacts'),
 ) {
   await fs.mkdir(out, { recursive: true });
-  const pages = await (
-    await fetch(`${debug}/json/list`, { signal: AbortSignal.timeout(10000) })
+  // Each suite gets a fresh tab: synthetic touch state (and anything else a
+  // previous or interrupted suite left behind) belongs to a tab.
+  const old = (
+    await (await fetch(`${debug}/json/list`, { signal: AbortSignal.timeout(10000) })).json()
+  ).filter(p => p.type === 'page');
+  const page = await (
+    await fetch(`${debug}/json/new?about:blank`, {
+      method: 'PUT',
+      signal: AbortSignal.timeout(10000),
+    })
   ).json();
-  const page = pages.find(p => p.type === 'page');
-  if (!page) throw new Error('The test browser has no open page.');
+  for (const p of old) await fetch(`${debug}/json/close/${p.id}`).catch(() => {});
+  if (!page?.webSocketDebuggerUrl) throw new Error('The test browser could not open a page.');
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => {

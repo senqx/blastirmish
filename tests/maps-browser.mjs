@@ -50,7 +50,7 @@ try {
     'Frozen players cannot place bombs through WASM',
   );
   await b.screenshot('frozen-skier.png');
-  await b.js('fixture.tick(90)');
+  await b.js('fixture.tick(71)');
   await b.wait(
     "!document.querySelector('#hazardAlert').hidden && document.querySelector('#hazardAlert span').textContent.includes('Avalanche approaching')",
   );
@@ -64,7 +64,7 @@ try {
   await b.screenshot('avalanche-burial.png');
   await b.js("document.querySelector('#confirmLeave').click()");
   await launch(1);
-  await b.js('fixture.tick(100.1)');
+  await b.js('fixture.tick(80.1)');
   await b.wait("readState().gemCell>=0 && readState().grid.flat().includes('hazard')");
   await b.assert(
     'readState().gemTrial===true',
@@ -79,11 +79,11 @@ try {
   );
   await b.screenshot('lab-scientists.png');
   await b.assert(
-    'readState().portals.length===2 && readState().conveyors.length===30',
+    'readState().portals.length===2 && readState().conveyors.length===26',
     'Lab exposes full-width belts and paired edge portals',
   );
   await b.assert(
-    `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();w._game_configure_match(3,0,1,3,0,-1,0);w._game_move(0,0,1);w._game_tick(.33);w._game_move(0,-1,0);w._game_tick(.22);const s=JSON.parse(w.UTF8ToString(w._game_state()));return s.players[0].x>12 && Math.abs(s.players[0].y-3)<.1;})()`,
+    `(async()=>{const factory=(await import('/engine/skirmish.mjs')).default;const w=await factory();w._game_configure_match(3,0,1,3,0,-1,0);w._game_move(0,0,1);w._game_tick(.33);w._game_move(0,-1,0);w._game_tick(.22);const s=JSON.parse(w.UTF8ToString(w._game_state()));return s.players[0].x>12 && Math.abs(s.players[0].y-4)<.1;})()`,
     'Walking into a Lab border portal transports the player across the arena',
   );
   await b.assert(
@@ -103,7 +103,7 @@ try {
         window.lastTerrainDiff={strong,faint,first};return strong<=8&&faint<400;};
       const results=[0,0,0,0,0,0];
       // Early crate breaks/gates, then each final hazard as it changes terrain.
-      for(const [theme,from] of [[0,2],[0,99],[1,2],[1,99.5],[2,2],[2,99],[3,2],[3,99.5],[4,99],[5,99]]){
+      for(const [theme,from] of [[0,2],[0,79],[1,2],[1,79.5],[2,2],[2,79],[3,2],[3,79.5],[4,79],[5,79]]){
         window.fixture=new Arena(0,2,{theme,activeMask:15,botMask:14,teamMask:-1});fixture.tick(from);if(from<50)fixture.place(0);
         let compared=0,start=performance.now();game.renderFrame(start);
         for(let i=1;i<400&&compared<3&&!readState().result;i++){
@@ -133,7 +133,7 @@ try {
   await b.delay(150);
   await b.screenshot('lab-charged-smoke.png');
   await b.js(
-    'window.fixture=new Arena(0,1,{theme:3,activeMask:3,botMask:0,teamMask:-1});fixture.tick(90)',
+    'window.fixture=new Arena(0,1,{theme:3,activeMask:3,botMask:0,teamMask:-1});fixture.tick(70)',
   );
   await b.screenshot('lab-core-unstable.png');
   await b.js('fixture.tick(11)');
@@ -156,15 +156,15 @@ try {
     'Portal front housing covers flasks inside the entrance instead of painting them on top',
   );
   await b.assert(
-    `(async()=>{const {labCore}=await import('/themes.mjs');const a=document.createElement('canvas');a.width=900;a.height=780;const c=a.getContext('2d');labCore(c,{time:80},0);return c.getImageData(450,408,1,1).data[1]>210&&c.getImageData(450,356,1,1).data[1]>190&&c.getImageData(450,356,1,1).data[1]<230;})()`,
+    `(async()=>{const {labCore}=await import('/themes.mjs');const a=document.createElement('canvas');a.width=900;a.height=780;const c=a.getContext('2d');labCore(c,{time:50},0);return c.getImageData(450,408,1,1).data[1]>210&&c.getImageData(450,356,1,1).data[1]>190&&c.getImageData(450,356,1,1).data[1]<230;})()`,
     'Stable core shows the complete orbit with a dimmer far half',
   );
   await b.assert(
-    `(async()=>{const {labCore}=await import('/themes.mjs');const sample=(t,unstable)=>{const a=document.createElement('canvas');a.width=900;a.height=780;const c=a.getContext('2d');labCore(c,{time:unstable?95:80},t);return [...c.getImageData(424,455,1,1).data].join(',');};return sample(0,true)!==sample(.2,true)&&sample(0,false)===sample(.2,false);})()`,
+    `(async()=>{const {labCore}=await import('/themes.mjs');const sample=(t,unstable)=>{const a=document.createElement('canvas');a.width=900;a.height=780;const c=a.getContext('2d');labCore(c,{time:unstable?75:60},t);return [...c.getImageData(424,455,1,1).data].join(',');};return sample(0,true)!==sample(.2,true)&&sample(0,false)===sample(.2,false);})()`,
     'Containment control lights flash during the final ten seconds and remain steady beforehand',
   );
   await b.assert(
-    `(async()=>{const {labCore}=await import('/themes.mjs');const canvas=document.createElement('canvas');canvas.width=900;canvas.height=780;const c=canvas.getContext('2d');labCore(c,{time:120},0);return c.getImageData(450,403,1,1).data[2]>100 && c.getImageData(450,390,1,1).data[2]<30;})()`,
+    `(async()=>{const {labCore}=await import('/themes.mjs');const canvas=document.createElement('canvas');canvas.width=900;canvas.height=780;const c=canvas.getContext('2d');labCore(c,{time:100},0);return c.getImageData(450,403,1,1).data[2]>100 && c.getImageData(450,390,1,1).data[2]<30;})()`,
     'Black-hole near rings remain visible in front of the dark center',
   );
   await b.assert(

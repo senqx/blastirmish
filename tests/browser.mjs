@@ -15,6 +15,8 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
+  // Chrome delivers synthetic touches only if touch emulation is on at load.
+  await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
   await b.js(
@@ -90,7 +92,7 @@ try {
   const menuTime = await b.js('readState().time');
   await b.delay(150);
   await b.assert(`readState().time===${menuTime}`, 'Returning to the main menu stops gameplay');
-  await b.js("document.querySelector('#mapChoice').value='2'");
+  await b.js("document.querySelector('#mapChoice').value='1'");
   await b.screenshot('main-menu.png');
   await b.click('#playMenu');
   await b.click('#hostPlay');
@@ -104,7 +106,7 @@ try {
   await b.click('#launchMatch');
   await b.wait('readState().time > .1');
   await b.assert(
-    "readState().arena==='volcano' && readState().layout==='open'",
+    "readState().arena==='volcano' && readState().layout==='small'",
     'Menu map selection reaches the C++ engine',
   );
   await b.assert(
@@ -112,11 +114,15 @@ try {
     'Clock is centered on the screen',
   );
   await b.js(
-    `(()=>{window.botMoved=[false,false,false];function sample(){for(const p of readState().players.slice(1))if(Math.hypot(p.x-(p.id===3?1:13),p.y-(p.id===1?1:11))>.1)botMoved[p.id-1]=true;if(!botMoved.every(Boolean))requestAnimationFrame(sample);}sample();})()`,
+    `(()=>{window.botMoved=[false,false,false];function sample(){for(const p of readState().players.slice(1))if(Math.hypot(p.x-(p.id===3?2:12),p.y-(p.id===1?2:10))>.1)botMoved[p.id-1]=true;if(!botMoved.every(Boolean))requestAnimationFrame(sample);}sample();})()`,
   );
   await b.assert(
     "document.querySelector('#speedValue').textContent==='100%' && document.querySelector('#blastValue').textContent==='2 tiles'",
     'Attribute HUD shows starting speed and blast range',
+  );
+  await b.assert(
+    "document.querySelectorAll('#speedCells i.filled').length===1 && document.querySelectorAll('#speedCells i').length===5 && document.querySelectorAll('#bombCells i').length===3 && document.querySelector('#speedMax').hidden",
+    'Each stat shows one cell per level, filled as power-ups are collected',
   );
   await b.assert(
     'readState().players.every(p=>p.range===2 && p.capacity===1 && p.speed===6.25)',
@@ -138,13 +144,13 @@ try {
     'readState().arena && readState().layout && Array.isArray(readState().warnings)',
     'Map identity and hazard warnings cross WASM boundary',
   );
-  await b.assert('readState().rules.hazardStart===100', 'Final map hazard starts at 100 seconds');
+  await b.assert('readState().rules.hazardStart===80', 'Final map hazard starts at 80 seconds');
   await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'd', code: 'KeyD' });
   await b.wait(
-    '(window.fractionalObserved=readState().players[0].x>1.01 && Math.abs(readState().players[0].x-Math.round(readState().players[0].x))>.001)',
+    '(window.fractionalObserved=readState().players[0].x>2.01 && Math.abs(readState().players[0].x-Math.round(readState().players[0].x))>.001)',
   );
   await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'd', code: 'KeyD' });
-  await b.assert('readState().players[0].x>1', 'Keyboard moves the C++ player');
+  await b.assert('readState().players[0].x>2', 'Keyboard moves the C++ player');
   await b.assert('window.fractionalObserved', 'Movement uses fractional tile positions');
   await b.delay(80);
   const stoppedX = await b.js('readState().players[0].x');
@@ -222,11 +228,16 @@ try {
     'Landscape HUD sits in the side columns beside large arena tiles',
   );
   await b.js("document.querySelector('#confirmLeave').click();window.startLocal()");
-  await b.wait('readState().time>.01');
+  // The engine keeps the previous match's clock until the new one starts.
+  await b.wait("document.querySelector('#overlay').hidden && readState().time>.01");
   const arrow = name =>
     b.js(
       `(()=>{const r=document.querySelector('.dpad-${name}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`,
     );
+  // Start from the default arrow pad (a saved setting may survive a failed run).
+  await b.js(
+    "document.body.classList.contains('drag-controls')&&document.querySelector('#dragControls').click()",
+  );
   const right = await arrow('right'),
     down = await arrow('down');
   const padStart = await b.js('readState().players[0].x');
@@ -279,6 +290,37 @@ try {
     'Arrow release settles after brief friction',
   );
   await b.assert("!document.querySelector('.dpad-arrow.pressed')", 'Arrows clear on release');
+  // Drag to move, from a fresh spawn (the tile to its right is always clear):
+  // the landing point is the centre; sliding right walks right.
+  await b.js("document.querySelector('#dragControls').click()");
+  await b.assert(
+    "document.body.classList.contains('drag-controls') && getComputedStyle(document.querySelector('#dpad')).display==='none' && document.querySelector('#dragPad').getBoundingClientRect().width>0",
+    'Drag to move replaces the arrow pad',
+  );
+  await b.js("document.querySelector('#confirmLeave').click();window.startLocal()");
+  await b.wait(
+    "document.querySelector('#overlay').hidden && document.querySelector('#countdown').hidden && readState().time>.01",
+  );
+  const pad = await b.js(
+    "(()=>{const r=document.querySelector('#dragPad').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()",
+  );
+  const dragStart = await b.js('readState().players[0].x');
+  await b.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: pad.x, y: pad.y, id: 3 }],
+  });
+  await b.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ x: pad.x + 40, y: pad.y + 4, id: 3 }],
+  });
+  await b.delay(120);
+  const dragged = await b.js(
+    `readState().players[0].x>${dragStart} && document.querySelector('#dragPad').classList.contains('active')`,
+  );
+  await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  if (!dragged) throw new Error('Sliding right from the landing point walks right');
+  console.log('PASS Sliding right from the landing point walks right');
+  await b.js("document.querySelector('#dragControls').click()");
   const art = await b.js(
     `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=480;canvas.height=240;const c=canvas.getContext('2d');v.lavaSurface(c,480,240,1);const floor=document.createElement('canvas');floor.width=480;floor.height=240;const f=floor.getContext('2d');f.fillStyle='#283440';f.fillRect(0,0,480,240);f.save();f.translate(20,45);v.lavaHoles(f,[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]]);f.restore();if(f.getImageData(80,100,1,1).data[3]!==0 || f.getImageData(80,51,1,1).data[3]!==255 || f.getImageData(80,164,1,1).data[3]!==0)throw Error('Hole must reveal lava, retain the visible south-facing wall, and hide the north-facing wall');c.drawImage(floor,0,0);v.floorCrack(c,230,50,.7);v.floorCrack(c,300,50,.3);for(let i=0;i<4;i++)v.explorer(c,250+i*52,180,i,['#5dd9c0','#f4b565','#b497f5','#ee879f'][i],1,{faceX:i===1?1:0,faceY:i===2?-1:1,pace:1,phase:1,leanX:i===1?1:0});return canvas.toDataURL('image/png');})()`,
   );
@@ -330,17 +372,20 @@ try {
   await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA' });
   await b.wait('!readState().players[0].alive');
   await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA' });
-  await b.assert('readState().players[0].deathX===0', 'Miner falls into the outer lava');
+  await b.assert(
+    'readState().players[0].deathX===(readState().layout==="small"?2:1)',
+    'Miner falls into the outer lava',
+  );
   await b.delay(400);
   await b.screenshot('miner-lava-splash.png');
   await b.delay(900);
   await b.screenshot('floating-pickaxe.png');
   await b.assert(
-    '!readState().players[0].alive && readState().players[0].deathX===0',
+    '!readState().players[0].alive && readState().players[0].deathX===(readState().layout==="small"?2:1)',
     'Lava death retains its location after the splash',
   );
   await b.js(
-    `(async()=>{const {Arena}=await import('/engine/bridge.mjs');document.querySelector('#confirmLeave').click();window.startLocal();window.originalTick=Arena.prototype.tick;Arena.prototype.tick=function(dt){originalTick.call(this,dt);this.time=100;};})()`,
+    `(async()=>{const {Arena}=await import('/engine/bridge.mjs');document.querySelector('#confirmLeave').click();window.startLocal();window.originalTick=Arena.prototype.tick;Arena.prototype.tick=function(dt){originalTick.call(this,dt);this.time=80;};})()`,
   );
   await b.wait("document.querySelector('#timerPhase').textContent==='SAFE TIME LEFT'");
   await b.assert(
@@ -357,7 +402,7 @@ try {
   );
   await b.wait("document.querySelector('#timerPhase').textContent==='UNTIL HAZARD'");
   await b.assert(
-    "document.querySelector('#timer').textContent==='01:40' && document.querySelector('#hazardAlert').hidden",
+    "document.querySelector('#timer').textContent==='01:20' && document.querySelector('#hazardAlert').hidden",
     'New match resets clock and hazard warning',
   );
   await b.js(

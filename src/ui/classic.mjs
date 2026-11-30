@@ -146,11 +146,60 @@ export function classicWarning(c, x, y, progress) {
   c.fill();
   c.restore();
 }
+// A wall dropping onto its tile: it accelerates like a falling weight while
+// its shadow gathers on the ground below.
 export function fallingWall(c, x, y, progress) {
-  const drop = (1 - progress) ** 2 * 320;
+  const drop = (1 - progress * progress) * 420;
   c.save();
-  c.globalAlpha = Math.min(1, progress * 3);
+  c.fillStyle = `rgba(10, 24, 12, ${0.15 + 0.4 * progress})`;
+  c.beginPath();
+  c.ellipse(x + 30, y + 44, 14 + 16 * progress, 5 + 6 * progress, 0, 0, Math.PI * 2);
+  c.fill();
+  c.globalAlpha = Math.min(1, progress * 4);
   classicBlock(c, x, y - drop, false);
+  c.restore();
+}
+
+// The moment a wall lands: a ring of dust, stone chips thrown out and a
+// short-lived crack around its base. `age` is seconds since impact.
+export const WALL_IMPACT_SECONDS = 0.5;
+export function wallImpact(c, x, y, age, seed) {
+  const t = age / WALL_IMPACT_SECONDS,
+    fade = 1 - t;
+  c.save();
+  c.translate(x + 30, y + 46);
+  c.strokeStyle = `rgba(40, 30, 22, ${0.55 * fade})`;
+  c.lineWidth = 2;
+  c.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + seed;
+    c.beginPath();
+    c.moveTo(Math.cos(a) * 24, Math.sin(a) * 9);
+    c.lineTo(Math.cos(a + 0.2) * 36, Math.sin(a + 0.2) * 14);
+    c.stroke();
+  }
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2 + seed * 1.7,
+      reach = 20 + 34 * Math.sqrt(t);
+    c.fillStyle = `rgba(214, 200, 176, ${0.7 * fade})`;
+    c.beginPath();
+    c.ellipse(
+      Math.cos(a) * reach,
+      Math.sin(a) * reach * 0.38 - 4,
+      9 + 7 * t,
+      6 + 4 * t,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    c.fill();
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + seed * 2.3,
+      out = 16 + 46 * t;
+    c.fillStyle = `rgba(128, 132, 140, ${fade})`;
+    c.fillRect(Math.cos(a) * out - 2, Math.sin(a) * out * 0.4 - 30 * t * (1 - t) * 4 - 2, 5, 4);
+  }
   c.restore();
 }
 

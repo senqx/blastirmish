@@ -12,14 +12,20 @@ void check(bool value, const char *why) {
     std::exit(1);
   }
 }
+// A fixed open board for mechanic tests: every tile inside the outer ring is
+// floor except pillars on even coordinates, and players stand in its corners
+// (1,1), (13,1), (13,11) and (1,11), independent of the map layouts.
 void empty(Arena &a) {
   for (int y = 1; y < Height - 1; ++y)
     for (int x = 1; x < Width - 1; ++x)
-      if (a.grid[y][x] != Solid)
-        a.grid[y][x] = Floor;
+      a.grid[y][x] = x % 2 == 0 && y % 2 == 0 ? Solid : Floor;
+  for (auto &p : a.players) {
+    p.x = p.previousX = p.id == 0 || p.id == 3 ? 1 : Width - 2;
+    p.y = p.previousY = p.id < 2 ? 1 : Height - 2;
+  }
 }
 int main() {
-  for (int map = 0; map < 3; ++map) {
+  for (int map = 0; map < 2; ++map) {
     Arena selected(42, map);
     for (int round = 0; round < 3; ++round) {
       check(int(selected.layout) == map, "Selected map persists across rounds");
@@ -41,11 +47,11 @@ int main() {
     empty(retreat);
     auto &bot = retreat.players[1];
     bot.x = 3.2;
-    bot.y = 3;
-    bot.botPreviousCell = 3 + 3 * Width;
+    bot.y = 2;
+    bot.botPreviousCell = 3 + 2 * Width;
     bot.botTargetX = 4;
-    bot.botTargetY = 3;
-    retreat.grid[3][4] = Void;
+    bot.botTargetY = 2;
+    retreat.grid[2][4] = Void;
     retreat.bots();
     check(bot.botTargetX == 3 && bot.inputX < 0,
           "Bots retreat when their destination collapses mid-step");
@@ -269,7 +275,7 @@ int main() {
     d.players[i].alive = false;
   d.tick(.1, false);
   check(!d.ended, "Victory is provisional");
-  d.fire[Width + 1] = 99;
+  d.fire[int(d.players[0].y) * Width + int(d.players[0].x)] = 99;
   d.tick(1, false);
   check(d.ended && d.result.winner == -1, "Death at boundary draws");
   Arena e;
@@ -293,18 +299,18 @@ int main() {
     check(!p.alive, "Nobody survives collapse");
   Arena clock;
   clock.tick(HazardStart - .01, false);
-  check(clock.consumed == 0, "Collapse waits until 100 seconds");
+  check(clock.consumed == 0, "Collapse waits until the hazard starts");
   clock.tick(10, false);
   check(clock.consumed > 0, "Hazard starts after its warning");
   check(RoundLimit - HazardStart == 60, "Collapse covers map within another minute");
-  std::array<bool, 3> layouts{};
+  std::array<bool, 2> layouts{};
   for (unsigned seed = 1; seed <= 30; ++seed) {
-    Arena hazard(seed, seed % 3);
+    Arena hazard(seed, seed % 2);
     layouts[int(hazard.layout)] = true;
-    check(hazard.hazardCells.size() == (hazard.layout == Layout::Small ? 9 * 7 : 13 * 11),
+    check(hazard.hazardCells.size() == (hazard.layout == Layout::Small ? 9 * 7 : 11 * 9),
           "Hazard covers every inner tile");
     check(std::abs(hazard.hazardCells.front().at - hazard.warningDuration() - HazardStart) < 1e-8,
-          "First hazard warning starts at 100 seconds");
+          "First hazard warning starts with the hazard");
     check(std::abs(hazard.hazardCells.back().at - RoundLimit) < 1e-8,
           "Last hazard reaches deadline");
     const int last = hazard.hazardCells.back().cell;
@@ -318,12 +324,12 @@ int main() {
     check(hazard.ended && hazard.result.winner == -1, "All final survivors are consumed");
     for (int y = 1; y < Height - 1; ++y)
       for (int x = 1; x < Width - 1; ++x)
-        check(hazard.grid[y][x] == Void, "No playable tile remains at 160 seconds");
+        check(hazard.grid[y][x] == Void, "No playable tile remains at the round limit");
     const int layout = int(hazard.layout);
     hazard.resetRound();
     check(int(hazard.layout) == layout, "Rounds retain their selected layout");
   }
-  check(layouts[0] && layouts[1] && layouts[2], "All map hazards validated");
+  check(layouts[0] && layouts[1], "All map hazards validated");
   Arena warningFilter(19);
   warningFilter.time = HazardStart;
   for (auto &row : warningFilter.grid)
@@ -346,17 +352,18 @@ int main() {
   int edgeStarts = 0, interiorStarts = 0;
   for (unsigned seed = 0; seed < 128; seed++) {
     Arena biased(seed);
-    const int c = biased.hazardCells.front().cell, x = c % Width, y = c / Width;
-    if (x == 1 || x == Width - 2 || y == 1 || y == Height - 2)
+    const int c = biased.hazardCells.front().cell, x = c % Width, y = c / Width,
+              edge = 1 + biased.inset();
+    if (x == edge || x == Width - 1 - edge || y == edge || y == Height - 1 - edge)
       ++edgeStarts;
     else
       ++interiorStarts;
   }
   check(edgeStarts >= 90, "Collapse starts strongly favor exposed island edges");
   check(interiorStarts > 0, "Interior fractures remain possible");
-  std::array<bool, 3> symmetricLayouts{};
+  std::array<bool, 2> symmetricLayouts{};
   for (unsigned seed = 0; seed < 64; seed++) {
-    for (int map = 0; map < 3; map++) {
+    for (int map = 0; map < 2; ++map) {
       Arena symmetric(seed, map);
       symmetricLayouts[int(symmetric.layout)] = true;
       for (int y = 0; y < Height; y++)
@@ -373,8 +380,20 @@ int main() {
       symmetric.resetRound();
     }
   }
-  check(symmetricLayouts[0] && symmetricLayouts[1] && symmetricLayouts[2],
-        "All map types checked for symmetry");
+  check(symmetricLayouts[0] && symmetricLayouts[1], "All map types checked for symmetry");
+  {
+    // Pillars are fixed; crates are placed afresh (and mirrored) every round.
+    Arena crates(5);
+    const auto before = crates.grid;
+    crates.resetRound();
+    bool moved = false;
+    for (int y = 0; y < Height; ++y)
+      for (int x = 0; x < Width; ++x) {
+        moved = moved || (before[y][x] == Fragile) != (crates.grid[y][x] == Fragile);
+        check((before[y][x] == Solid) == (crates.grid[y][x] == Solid), "Pillars never move");
+      }
+    check(moved, "Crates are placed randomly each round");
+  }
   Arena randomA(7), randomB(8);
   bool different = false;
   for (std::size_t i = 0; i < randomA.hazardCells.size(); ++i)
@@ -573,13 +592,14 @@ int main() {
   check(wall.players[0].x >= .75, "Body does not overlap solid terrain");
   for (double x : {1.26, 1.49, 1.5, 1.51}) {
     Arena edge;
+    empty(edge);
     edge.grid[1][2] = Void;
     edge.players[0].x = x;
     edge.tick(SimulationStep, false);
     check(edge.players[0].alive == (x <= 1.5), "Lava requires majority tile occupancy");
   }
   Arena dimensions;
-  check(Width - 2 == 13 && Height - 2 == 11, "Playable map is 13 columns by 11 rows");
+  check(Width - 2 == 13 && Height - 2 == 11, "The grid is 15 by 13 tiles with an outer ring");
   Arena island;
   check(island.tile(0, 1) == Void && island.tile(14, 9) == Void,
         "Arena is surrounded by lava holes");
@@ -633,7 +653,7 @@ int main() {
   teamArena.tick(.01, false);
   check(teamArena.result.winner == -1, "Last team dying inside confirmation window draws");
   for (int theme = 0; theme < ThemeCount; ++theme)
-    for (int layout = 0; layout < 3; ++layout) {
+    for (int layout = 0; layout < 2; ++layout) {
       Arena themed(42, layout, 1);
       check(themed.configureMatch(theme, 15, 14, -1),
             "Every arena and layout accepts a valid room");
@@ -642,7 +662,7 @@ int main() {
           check(themed.grid[y][x] == themed.grid[y][Width - 1 - x] &&
                     themed.grid[y][x] == themed.grid[Height - 1 - y][x],
                 "All themed layouts are symmetric");
-      const int inset = layout == 1 ? 2 : 0;
+      const int inset = layout == 1 ? 2 : 1;
       check(themed.tile(inset, inset) == (theme == 0 ? Void : Solid),
             "Only Volcano starts with an open rim");
       themed.finish(0);
@@ -659,7 +679,7 @@ int main() {
                                                                 : tile == Void || tile == Hazard;
                           });
                         }),
-            "Every hazard consumes all safe ground by 160 seconds");
+            "Every hazard consumes all safe ground by the round limit");
     }
   Arena thorns;
   thorns.configureMatch(1, 3, 2, -1);
@@ -679,12 +699,12 @@ int main() {
     auto priority = [&](int c) {
       int x = c % Width - Width / 2, y = c / Width - Height / 2;
       return theme == 1   ? std::abs(x) + std::abs(y)
-             : theme == 2 ? (x * (front.windDirection == 1   ? 1
-                                  : front.windDirection == 3 ? -1
-                                                             : 0) +
-                             y * (front.windDirection == 2   ? 1
-                                  : front.windDirection == 0 ? -1
-                                                             : 0))
+             : theme == 2 ? (x * (front.avalancheDirection == 1   ? 1
+                                  : front.avalancheDirection == 3 ? -1
+                                                                  : 0) +
+                             y * (front.avalancheDirection == 2   ? 1
+                                  : front.avalancheDirection == 0 ? -1
+                                                                  : 0))
                           : x * x + y * y;
     };
     for (std::size_t i = 1; i < front.hazardCells.size(); ++i)
@@ -693,29 +713,17 @@ int main() {
                              priority(front.hazardCells[i].cell) + (theme == 3 ? 24 : 0),
             "Theme fronts spread in their specified pattern (Lab sweeps within a band)");
   }
-  Arena windy;
-  isolated(windy);
-  windy.theme = Theme::Ice;
-  windy.windDirection = 1;
-  windy.players[0].x = 5;
-  windy.players[0].y = 1;
-  windy.time = 99;
-  check(windy.windStrength() == 0, "Wind waits for hazard start");
-  windy.time = 110;
-  const double gentle = windy.windStrength();
-  windy.time = 145;
-  check(windy.windStrength() > gentle * 3,
-        "Wind becomes substantially stronger through the hazard phase");
-  const double beforeWind = windy.players[0].x;
-  windy.tick(.1, false);
-  check(windy.players[0].x > beforeWind, "Wind pushes an idle player in the chosen direction");
-  windy.players[0].x = 5;
-  windy.players[0].y = 2;
-  windy.grid[2][6] = Solid;
-  windy.tick(.1, false);
-  check(windy.players[0].x < 5.75, "Solid blocks shelter players from wind");
-  check(windy.json().find("\"wind\":[1,0,") != std::string::npos,
-        "Wind direction and strength reach the UI and LAN snapshots");
+  Arena calm;
+  isolated(calm);
+  calm.theme = Theme::Ice;
+  calm.avalancheDirection = 1;
+  calm.players[0].x = 5;
+  calm.players[0].y = 1;
+  calm.time = RoundLimit - 15;
+  calm.tick(.1, false);
+  check(calm.players[0].x == 5, "Frostfall has no wind: an idle player stays put");
+  check(calm.json().find("\"avalanche\":[1,0]") != std::string::npos,
+        "The avalanche direction reaches the UI and LAN snapshots");
   Arena frozen;
   isolated(frozen);
   frozen.theme = Theme::Ice;
@@ -763,9 +771,10 @@ int main() {
   check(!protectedIce.players[1].alive, "Ice shells do not protect against avalanche burial");
   Arena avalanche;
   avalanche.configureMatch(2, 15, 14, -1);
-  check(avalanche.hazardCells.front().at == 100 && avalanche.hazardCells.back().at == 160,
+  check(avalanche.hazardCells.front().at == HazardStart &&
+            avalanche.hazardCells.back().at == RoundLimit,
         "Avalanche sweeps the full iceberg over one minute");
-  avalanche.time = 160 - SimulationStep;
+  avalanche.time = RoundLimit - SimulationStep;
   avalanche.tick(SimulationStep, false);
   check(avalanche.tile(7, 6) == Hazard,
         "Avalanche covers ground with snow instead of destroying it");
@@ -773,7 +782,7 @@ int main() {
   isolated(gem);
   gem.theme = Theme::Jungle;
   gem.gemTrial = true;
-  gem.time = 100;
+  gem.time = HazardStart;
   gem.gemCell = Width + 5;
   gem.tick(.01, false);
   check(gem.ended && gem.result.winner == 1, "Opt-in gem collection wins a round");
@@ -781,14 +790,14 @@ int main() {
   isolated(noGem);
   noGem.theme = Theme::Jungle;
   noGem.gemCell = Width + 5;
-  noGem.time = 100;
+  noGem.time = HazardStart;
   noGem.tick(.01, false);
   check(!noGem.ended, "Gem victory is disabled in ordinary matches");
   Arena gemTie;
   isolated(gemTie);
   gemTie.theme = Theme::Jungle;
   gemTie.gemTrial = true;
-  gemTie.time = 100;
+  gemTie.time = HazardStart;
   gemTie.gemCell = Width + 5;
   gemTie.players[2].x = 5;
   gemTie.players[2].y = 1;
@@ -851,7 +860,7 @@ int main() {
     }
     check(sides.size() == 2, "Gates open from either side across rounds");
   }
-  for (int map = 0; map < 3; ++map) {
+  for (int map = 0; map < 2; ++map) {
     Arena maze(42, map);
     maze.configureMatch(1, 3, 0, -1);
     check(maze.doors.size() == 8, "Every Wildgrove layout has eight one-way gates");
@@ -912,22 +921,22 @@ int main() {
   bool staggered = false;
   for (const auto &a : uneven.hazardCells)
     for (const auto &b : uneven.hazardCells)
-      if ((uneven.windDirection % 2 ? a.cell % Width == b.cell % Width
-                                    : a.cell / Width == b.cell / Width) &&
+      if ((uneven.avalancheDirection % 2 ? a.cell % Width == b.cell % Width
+                                         : a.cell / Width == b.cell / Width) &&
           std::abs(a.at - b.at) > .1)
         staggered = true;
   check(staggered, "Avalanche has staggered lanes rather than a straight front");
   {
     Arena flood;
     flood.configureMatch(1, 3, 0, -1);
-    check(flood.floodFront(7, 6) == false, "No flood warning long before 1:40");
-    flood.time = 99;
+    check(flood.floodFront(7, 6) == false, "No flood warning long before the hazard");
+    flood.time = HazardStart - 1;
     check(flood.floodFront(7, 6) && flood.json().find("\"warnings\":[[") != std::string::npos,
           "The temple warns before it floods");
     flood.bombs = {{77, 1, 7, 6, 3, 1000}};
     flood.tick(1.1, false);
     check(flood.tile(7, 6) == Hazard && flood.bombs.empty(),
-          "Poison water fills the temple at 1:40 and defuses bombs in it");
+          "Poison water fills the temple when the hazard starts and defuses bombs in it");
     flood.tick(14, false);
     check(flood.tile(7, 4) == Hazard, "Poison water pours out of the temple entrances");
     for (const auto &d : flood.doors)
@@ -938,14 +947,15 @@ int main() {
   }
   Arena beltArena;
   beltArena.configureMatch(3, 3, 2, -1);
+  const int beltRow = beltArena.portals.front()[0] / Width;
   beltArena.players[0].x = 3;
-  beltArena.players[0].y = 3;
+  beltArena.players[0].y = beltRow;
   beltArena.place(0);
-  beltArena.players[0].x = 1;
-  beltArena.players[0].y = 1;
+  beltArena.players[0].x = 2;
+  beltArena.players[0].y = 2;
   beltArena.tick(.66, false);
   check(beltArena.bombs[0].x == 4, "Lab belts carry bombs");
-  for (int map = 0; map < 3; ++map) {
+  for (int map = 0; map < 2; ++map) {
     Arena lab(41, map);
     lab.configureMatch(3, 3, 0, -1);
     check(lab.theme == Theme::Lab && lab.tile(Width / 2, Height / 2) == Solid,
@@ -977,15 +987,15 @@ int main() {
     lab.tick(SimulationStep, false);
     for (const auto &row : lab.grid)
       for (auto tile : row)
-        check(tile == Void, "Black hole leaves no safe terrain by 160 seconds");
+        check(tile == Void, "Black hole leaves no safe terrain by the round limit");
     check(lab.conveyors == std::array<int, Width * Height>{},
           "Swallowed conveyors no longer transport objects");
   }
-  for (int layout = 0; layout < 3; ++layout) {
+  for (int layout = 0; layout < 2; ++layout) {
     Arena portals(42, layout);
     portals.configureMatch(3, 3, 0, -1);
     check(portals.portals.size() == 2, "Lab has two pairs of edge portals");
-    const int border = layout == 1 ? 2 : 0;
+    const int border = layout == 1 ? 2 : 1;
     for (const auto &pair : portals.portals)
       check(pair[0] % Width == border && pair[1] % Width == Width - 1 - border,
             "Lab portals replace the border blocks at each belt end");
@@ -1029,7 +1039,7 @@ int main() {
     portals.grid[exit / Width][exit % Width] = Void;
     check(portals.portalDestination(entry) == -1, "Collapsed portal endpoint disables the pair");
   }
-  for (int layout = 0; layout < 3; ++layout)
+  for (int layout = 0; layout < 2; ++layout)
     for (int belt = 0; belt < 2; ++belt) {
       Arena loop(51, layout);
       loop.configureMatch(3, 3, 0, -1);
@@ -1054,12 +1064,12 @@ int main() {
   {
     Arena line(52, 0);
     line.configureMatch(3, 3, 0, -1);
-    line.bombs = {{900, 0, 3, 3, 3, 1000}, {901, 1, 4, 3, 3, 1000}, {902, 0, 5, 3, 3, 1000}};
+    line.bombs = {{900, 0, 3, 4, 3, 1000}, {901, 1, 4, 4, 3, 1000}, {902, 0, 5, 4, 3, 1000}};
     line.tick(.65, false);
     check(line.bombs[0].x == 4 && line.bombs[1].x == 5 && line.bombs[2].x == 6,
           "Conveyor queues move together regardless of bomb identity");
     line.players[0].x = 7;
-    line.players[0].y = 3;
+    line.players[0].y = 4;
     line.nextConveyorAt = line.time + .01;
     line.tick(.01, false);
     check(line.bombs[2].x == 7 && line.players[0].x > 7.5 && !line.bombs[2].passable[0],
@@ -1071,35 +1081,36 @@ int main() {
           "Players cannot walk through or push a conveyor bomb");
     line.move(0, 0, 0);
     line.players[0].x = 9;
-    line.players[0].y = 3;
-    line.grid[3][10] = Solid;
-    line.bombs = {{903, 0, 8, 3, 3, 1000}};
+    line.players[0].y = 4;
+    line.grid[4][10] = Solid;
+    line.bombs = {{903, 0, 8, 4, 3, 1000}};
     line.tick(.65, false);
     check(line.bombs[0].x == 8 && line.players[0].x < 9.5,
           "A flask cannot push a player through a wall");
     Arena arrival(55, 0);
     arrival.configureMatch(3, 3, 0, -1);
     arrival.players[0].x = 3;
-    arrival.players[0].y = 2.9;
+    arrival.players[0].y = 3.9;
     arrival.tick(.1, false);
-    check(arrival.players[0].y == 3 && arrival.players[0].x > 3.1,
+    check(arrival.players[0].y == 4 && arrival.players[0].x > 3.1,
           "Released vertical arrival is aligned and carried without horizontal input");
     Arena off(54, 0);
     off.configureMatch(3, 3, 0, -1);
     off.players[0].x = 7;
-    off.players[0].y = 2.6;
-    off.grid[2][7] = Floor;
-    off.bombs = {{904, 1, 6, 3, 3, 1000}};
+    off.players[0].y = 3.6;
+    off.grid[3][7] = Floor;
+    off.bombs = {{904, 1, 6, 4, 3, 1000}};
     off.tick(.65, false);
-    check(off.players[0].x == 7 && off.players[0].y == 2.6,
+    check(off.players[0].x == 7 && off.players[0].y == 3.6,
           "A conveyor bomb cannot carry or push a player outside its lane");
     Arena full(53, 0);
     full.configureMatch(3, 3, 0, -1);
-    for (int x = 0; x < Width; ++x)
-      full.bombs.push_back({1000 + x, 0, x, 3, 3, 1000});
+    const int first = full.portals.front()[0] % Width, last = full.portals.front()[1] % Width;
+    for (int x = first; x <= last; ++x)
+      full.bombs.push_back({1000 + x, 0, x, 4, 3, 1000});
     full.tick(.65, false);
     for (const auto &b : full.bombs)
-      check(b.x == (b.id - 1000 + 1) % Width,
+      check(b.x == (b.id - 1000 == last ? first : b.id - 1000 + 1),
             "Fully occupied conveyor loops rotate without deadlock");
   }
   // Classic: walls drop in a spiral from a corner and crush anyone beneath.
@@ -1159,7 +1170,7 @@ int main() {
     box.tick(Fuse + .1, false);
     check(!box.players[0].alive && !box.ended, "Sandbox rounds do not end");
     box.tick(SandboxRespawn + .1, false);
-    check(box.players[0].alive && box.players[0].x == 1 && box.players[0].range == 2,
+    check(box.players[0].alive && box.players[0].x == 2 && box.players[0].range == 2,
           "The eliminated respawn in their corner with their upgrades");
   }
   // Lab: a rider between centres can still leave the belt at the next opening.
@@ -1167,8 +1178,8 @@ int main() {
     Arena lab(5, 0);
     lab.configureMatch(int(Theme::Lab), 15, 0, -1);
     lab.botControlled.fill(false);
-    const int row = 3;
-    check(lab.conveyors[row * Width + 4] != 0, "Lab layout has a belt on row 3");
+    const int row = 4;
+    check(lab.conveyors[row * Width + 4] != 0, "Lab layout has a belt on row 4");
     for (int x = 1; x < Width - 1; ++x)
       lab.grid[row - 1][x] = x == 5 ? Floor : Solid;
     lab.players[0].x = 4.385;
@@ -1235,6 +1246,31 @@ int main() {
     check(dunes.tile(last % Width, last / Width) == Floor, "The worm bursts a jar on its path");
     dunes.tick(WormStep, false);
     check(dunes.worms.empty(), "The worm dives after three tiles");
+  }
+  {
+    // A portal set inside the map (Small layout) has empty space behind it:
+    // pushing outward goes through the portal and never into the void.
+    Arena edge(42, 1);
+    edge.configureMatch(3, 3, 0, -1);
+    edge.botControlled.fill(false);
+    const auto pair = edge.portals.front();
+    edge.players[0].x = pair[1] % Width;
+    edge.players[0].y = pair[1] / Width;
+    edge.playerPortalExit[0] = pair[1]; // as if it had just come out here
+    edge.move(0, 1, 0);
+    edge.tick(.2, false);
+    check(edge.players[0].alive && edge.players[0].x < Width / 2,
+          "Walking outward on a portal goes through it instead of into the void");
+    for (int i = 0; i < 4; ++i) {
+      edge.players[0].x = pair[0] % Width;
+      edge.players[0].y = pair[0] / Width;
+      edge.bombs.push_back({900 + i, 1, pair[1] % Width, pair[1] / Width, 1, edge.time + 10});
+      edge.move(0, -1, 0); // destination blocked by a flask: stay at the edge
+      edge.tick(.2, false);
+      check(edge.players[0].alive && edge.players[0].x >= pair[0] % Width,
+            "A blocked portal holds the player at its edge");
+      edge.bombs.clear();
+    }
   }
   std::cout << "C++ engine checks passed\n";
 }

@@ -1812,27 +1812,62 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
 .opening[hidden] {
   display: none;
 }
+.opening {
+  background: radial-gradient(circle at 50% 42%, #2a4b55, #101820 70%);
+}
 .opening svg {
-  width: 90px;
-  filter: drop-shadow(0 0 25px #67dbba55);
+  width: 132px;
+  overflow: visible;
 }
 .opening strong {
-  font-size: clamp(26px, 7vw, 46px);
+  font-size: clamp(30px, 7vw, 50px);
+  font-weight: 900;
   letter-spacing: 4px;
-  text-shadow: 0 0 25px #7fe8cf55;
+  color: #fff4d6;
+  -webkit-text-stroke: 3px #1b2733;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #1b2733;
 }
 .opening.leaving {
   opacity: 0;
   transition: opacity 0.25s ease-out;
 }
-.opening svg,
-.opening strong {
-  animation: opening-glow 0.6s ease-out both;
+.opening-burst {
+  transform-origin: 54px 56px;
+  animation: opening-burst 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both;
 }
-@keyframes opening-glow {
+.opening-bomb {
+  transform-origin: 52px 60px;
+  animation: opening-bomb 0.45s 0.12s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.opening-spark {
+  transform-origin: 77px 30px;
+  animation: opening-spark 0.18s 0.4s ease-in-out infinite alternate both;
+}
+.opening strong {
+  animation: opening-title 0.45s 0.3s ease-out both;
+}
+@keyframes opening-burst {
   from {
+    transform: scale(0.2) rotate(-25deg);
     opacity: 0;
-    transform: scale(0.92);
+  }
+}
+@keyframes opening-bomb {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@keyframes opening-spark {
+  to {
+    transform: scale(1.35) rotate(15deg);
+  }
+}
+@keyframes opening-title {
+  from {
+    transform: translateY(14px);
+    opacity: 0;
   }
 }
 .menu-backdrop {
@@ -2338,9 +2373,12 @@ body.full-screen-play {
   --edge-left: max(10px, env(safe-area-inset-left, 0px));
   --edge-right: max(10px, env(safe-area-inset-right, 0px));
   --edge-bottom: max(10px, env(safe-area-inset-bottom, 0px));
-  /* Both side columns share one width, so the clock matches the attribute
-     cards and each thumb control is centred under its column. */
-  --hud: min(calc(var(--side) - max(var(--edge-left), var(--edge-right)) - 12px), 168px);
+  /* Both columns share one width and sit the same gap away from the arena
+     (the arena is centred, so --side is the space on either side of it). */
+  --gap: 14px;
+  --hud: min(calc(var(--side) - var(--gap) - max(var(--edge-left), var(--edge-right))), 168px);
+  --col-left: calc(var(--side) - var(--gap) - var(--hud));
+  --col-right: calc(var(--side) - var(--gap) - var(--hud));
   --thumb: min(var(--hud), 132px);
 }
 body.full-screen-play .game-shell {
@@ -2371,12 +2409,12 @@ body.full-screen-play .hazard-alert {
 }
 body.full-screen-play #pause {
   top: 10px;
-  left: var(--edge-left);
+  left: var(--col-left);
   height: 40px;
 }
 body.full-screen-play .scoreboard {
   top: 60px;
-  left: var(--edge-left);
+  left: var(--col-left);
   width: var(--hud);
   flex-direction: column;
   align-items: stretch;
@@ -2393,7 +2431,7 @@ body.full-screen-play .score-count {
 }
 body.full-screen-play .round-info {
   top: 8px;
-  right: var(--edge-right);
+  right: var(--col-right);
   width: var(--hud);
 }
 body.full-screen-play .clock {
@@ -2402,7 +2440,7 @@ body.full-screen-play .clock {
 }
 body.full-screen-play .attributes {
   top: 66px;
-  right: var(--edge-right);
+  right: var(--col-right);
   width: var(--hud);
   flex-direction: column;
   align-items: stretch;
@@ -2427,7 +2465,7 @@ body.full-screen-play .hazard-alert {
   top: auto;
   bottom: calc(var(--edge-bottom) + var(--thumb) + 16px);
   left: auto;
-  right: var(--edge-right);
+  right: var(--col-right);
   width: var(--hud);
   max-width: none;
   transform: none;
@@ -2437,7 +2475,7 @@ body.full-screen-play.sandbox .attributes {
 }
 body.full-screen-play .sandbox-panel {
   top: 66px;
-  right: var(--edge-right);
+  right: var(--col-right);
   bottom: auto;
   left: auto;
   width: var(--hud);
@@ -2462,7 +2500,7 @@ body.full-screen-play .sandbox-panel button:not(.sandbox-title) {
 }
 body.full-screen-play .controls {
   position: absolute;
-  inset: auto var(--edge-right) var(--edge-bottom) var(--edge-left);
+  inset: auto var(--col-right) var(--edge-bottom) var(--col-left);
   z-index: 4;
   display: flex;
   justify-content: space-between;
@@ -2749,4 +2787,138 @@ textarea {
   box-shadow:
     0 4px 0 #171c30,
     inset 5px 0 #f4b565;
+}
+
+/* Power-up levels: a row of cells beside each stat name, MAX when full. */
+.level-cells {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+.level-cells i {
+  display: block;
+  width: 7px;
+  height: 9px;
+  border: 1px solid #8a92b4;
+  border-radius: 2px;
+  background: #1a2036;
+}
+.level-cells i.filled {
+  border-color: #fff0c4;
+  background: linear-gradient(#ffe39a, #f2b24c);
+}
+.attribute small.max-chip {
+  margin-left: 4px;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: linear-gradient(#ffe39a, #e9a440);
+  color: #4a2c12;
+  font-size: 8px;
+  font-weight: 900;
+  letter-spacing: 0.5px;
+}
+.attribute small.max-chip[hidden] {
+  display: none;
+}
+
+/* Guest nickname: the field plus a dice button for a random suggestion. */
+.nickname-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.nickname-row input {
+  flex: 1;
+  min-width: 0;
+}
+.flow-card .nickname-row button {
+  flex: none;
+  width: 52px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
+.nickname-row svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.nickname-row svg circle {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Drag-to-move pad (optional, replaces the arrow pad). */
+.drag-pad {
+  position: relative;
+  display: none;
+  width: 170px;
+  height: 150px;
+  border: 2px dashed #8a92b466;
+  border-radius: 24px;
+  background: #ffffff08;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+body.drag-controls .drag-pad {
+  display: block;
+}
+body.drag-controls .dpad {
+  display: none;
+}
+body.full-screen-play .drag-pad {
+  width: var(--hud);
+  height: min(54dvh, 230px);
+}
+.drag-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #a3abd0aa;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+  text-align: center;
+  pointer-events: none;
+}
+.drag-pad.active .drag-hint {
+  opacity: 0;
+}
+.drag-origin {
+  position: absolute;
+  top: -32px;
+  left: -32px;
+  width: 64px;
+  height: 64px;
+  border: 3px solid #a3abd0;
+  border-radius: 50%;
+  background: #2b3350aa;
+  opacity: 0;
+  pointer-events: none;
+}
+.drag-pad.active .drag-origin {
+  opacity: 1;
+}
+.drag-knob {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(#a2f2db, #58c6b0);
+  box-shadow: 0 2px 0 #276969;
+}
+@media (prefers-reduced-motion: reduce) {
+  .opening * {
+    animation: none !important;
+  }
+}
+.gentle-motion .opening * {
+  animation: none !important;
 }

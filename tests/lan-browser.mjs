@@ -74,8 +74,8 @@ try {
   await b.js(
     "document.querySelector('#peer').contentWindow.dispatchEvent(new KeyboardEvent('keyup',{key:'a',code:'KeyA'}))",
   );
-  await b.wait('window.lanState.players[1].x<13');
-  await b.assert('window.lanState.players[0].x===1', 'Guest movement controls its own C++ player');
+  await b.wait('window.lanState.players[1].x<12');
+  await b.assert('window.lanState.players[0].x===2', 'Guest movement controls its own C++ player');
   await b.js(
     "document.querySelector('#peer').contentWindow.dispatchEvent(new KeyboardEvent('keydown',{key:' ',code:'Space'}));document.querySelector('#peer').contentWindow.dispatchEvent(new KeyboardEvent('keyup',{key:' ',code:'Space'}))",
   );

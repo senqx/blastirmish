@@ -454,7 +454,7 @@ class Handler(SimpleHTTPRequestHandler):
                     skill = int(data.get("skill", ROOM.skill))
                     if (
                         theme not in range(6)
-                        or layout not in range(3)
+                        or layout not in range(2)
                         or skill not in range(111)
                     ):
                         raise ValueError("Invalid arena settings.")

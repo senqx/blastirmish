@@ -38,7 +38,7 @@ std::string Arena::json() const {
     }
     o << ']';
   }
-  const char *layouts[] = {"big", "small", "open"};
+  const char *layouts[] = {"big", "small"};
   const char *themes[] = {"volcano", "jungle", "ice", "lab", "classic", "desert"};
   o << "],\"arena\":\"" << themes[int(theme)] << "\",\"teamMode\":" << boolstr(teamMode)
     << ",\"layout\":\"" << layouts[int(layout)] << "\",\"warnings\":[";
@@ -69,9 +69,8 @@ std::string Arena::json() const {
       o << ',';
     o << '[' << portals[i][0] << ',' << portals[i][1] << ']';
   }
-  o << "],\"gemTrial\":" << boolstr(gemTrial) << ",\"gemCell\":" << gemCell << ",\"wind\":["
-    << dx[windDirection] << ',' << dy[windDirection] << ',' << windStrength()
-    << "],\"iceDamage\":[";
+  o << "],\"gemTrial\":" << boolstr(gemTrial) << ",\"gemCell\":" << gemCell << ",\"avalanche\":["
+    << dx[avalancheDirection] << ',' << dy[avalancheDirection] << "],\"iceDamage\":[";
   bool firstIce = true;
   for (int c = 0; c < Width * Height; ++c)
     if (iceHits[c]) {
@@ -101,13 +100,17 @@ std::string Arena::json() const {
       << ",\"blastY\":" << p.blastY << ",\"deathX\":" << p.deathX << ",\"deathY\":" << p.deathY
       << '}';
   }
-  o << "],\"bombs\":[";
+  // Lab belts move flasks a whole tile per step; beltTo and beltPhase let the
+  // view draw them gliding with the belt instead of trailing behind it.
+  const auto belt = theme == Theme::Lab ? beltTargets() : std::vector<int>(bombs.size(), -1);
+  o << "],\"beltPhase\":" << std::clamp(1 - (nextConveyorAt - time) / .65, 0., 1.);
+  o << ",\"bombs\":[";
   for (std::size_t i = 0; i < bombs.size(); ++i) {
     auto b = bombs[i];
     if (i)
       o << ',';
     o << "{\"id\":" << b.id << ",\"owner\":" << b.owner << ",\"x\":" << b.x << ",\"y\":" << b.y
-      << ",\"at\":" << b.at << '}';
+      << ",\"at\":" << b.at << ",\"beltTo\":" << belt[i] << '}';
   }
   o << "],\"worms\":[";
   for (std::size_t i = 0; i < worms.size(); ++i) {

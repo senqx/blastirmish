@@ -1,8 +1,8 @@
 // Sandbox tools: upgrades, hazard timing, map editing and bots for one human
 // player. The C++ engine applies every change; this module only drives it.
+import { RULES } from './engine/bridge.mjs';
 const el = id => document.getElementById(id);
 const SAVE_KEY = 'blastirmish.sandbox';
-const HAZARD_START = 100;
 
 export function installSandbox({ getGame, humanId, tileAt }) {
   let editing = false,
@@ -66,11 +66,11 @@ export function installSandbox({ getGame, humanId, tileAt }) {
     );
   el('invincible').onchange = () => getGame().setInvincible(humanId(), el('invincible').checked);
   el('hazardSoon').onclick = () => {
-    getGame().jumpTo(HAZARD_START - 10);
+    getGame().jumpTo(RULES.hazardStart - 10);
     note('The hazard starts in 10 seconds.');
   };
   el('hazardNow').onclick = () => {
-    getGame().jumpTo(HAZARD_START);
+    getGame().jumpTo(RULES.hazardStart);
     note('The hazard has started.');
   };
   el('sandboxRestart').onclick = () => {

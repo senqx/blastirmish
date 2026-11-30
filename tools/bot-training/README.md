@@ -34,7 +34,7 @@ Safety is handled by rules; strategy is learned.
 `train` runs a mirrored-sampling evolution strategy with centred-rank fitness
 and Adam updates, starting from the hand-tuned `StarterBrain`. Every
 generation, 24 mirrored pairs of perturbed brains play the same 36 four-player
-free-for-all rounds (all six arenas, all three layouts, every seat). Opponents
+free-for-all rounds (all six arenas, both layouts, every seat). Opponents
 are drawn from the current brain, the starter, and a hall of fame of earlier
 brains, so a candidate must beat several styles.
 

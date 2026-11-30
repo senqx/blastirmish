@@ -180,7 +180,7 @@ public:
   }
   // Where each final hazard ends, as any player learns from the map: the
   // centre for edge-first collapses, the rim for the black hole and the
-  // temple flood, the downwind edge for the avalanche.
+  // temple flood, the far edge from where the avalanche enters.
   int refugeDistance(int x, int y) const {
     const int centre = std::abs(x - Width / 2) + std::abs(y - Height / 2);
     switch (a.theme) {
@@ -188,10 +188,10 @@ public:
     case Theme::Jungle:
       return Width / 2 + Height / 2 - centre;
     case Theme::Ice:
-      return dx[a.windDirection] > 0   ? Width - 1 - x
-             : dx[a.windDirection] < 0 ? x
-             : dy[a.windDirection] > 0 ? Height - 1 - y
-                                       : y;
+      return dx[a.avalancheDirection] > 0   ? Width - 1 - x
+             : dx[a.avalancheDirection] < 0 ? x
+             : dy[a.avalancheDirection] > 0 ? Height - 1 - y
+                                            : y;
     default:
       return centre;
     }

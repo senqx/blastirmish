@@ -558,10 +558,14 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
     }
   } else if (classic) {
     // A round bomber helmet in the player's colour with a white face plate.
+    // A bomber's helmet in the player's colour with a dark visor rim.
     box(c, -16, -17, 32, 33, 13, '#202d34');
     box(c, -15, -17, 30, 31, 12, color);
-    if (facingY >= -0.5 || dead) box(c, -12, -6, 24, 19, 8, '#f6f1e7');
-    box(c, -10, -13, 5, 4, 2, '#ffffff55');
+    if (facingY >= -0.5 || dead) {
+      box(c, -13, -5, 26, 18, 8, '#2a3640');
+      box(c, -11, -3, 22, 14, 6, '#c69a77');
+    }
+    box(c, -10, -13, 5, 4, 2, '#ffffff44');
   } else if (desert) {
     // A desert nomad: a hood in the player's colour, goggles and a sand scarf.
     box(c, -16, -17, 32, 33, 13, '#202d34');
@@ -576,39 +580,54 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
         box(c, gx - 3, -13, 6, 5, 2, '#9fd6e0');
       }
   } else {
-    // Just a face, hard hat, and lamp; direction and bounce provide the motion.
+    // A miner: hard hat with brim and lamp, face, and a work-jacket collar.
     box(c, -16, -17, 32, 33, 13, '#202d34');
     box(c, -15, -17, 30, 31, 12, color);
-    box(c, -12, 8, 24, 6, 5, '#26364033');
-    box(c, -11, -2, 22, 14, 7, facingY < -0.5 && !dead ? '#455762' : '#c69a77');
+    box(c, -14, 9, 28, 7, 5, '#3a4650');
+    box(c, -14, 10, 28, 2, 1, '#e8c35a');
+    box(c, -11, -2, 22, 13, 6, facingY < -0.5 && !dead ? '#455762' : '#c69a77');
+    box(c, -15, -5, 30, 3, 1.5, '#26364099');
     box(c, -10, -12, 4, 7, 2, '#ffffff44');
     box(c, -5, -14, 9, 2, 1, '#ffffff22');
     box(c, 7, -11, 3, 5, 1.5, '#26364033');
-    box(c, -12, -5, 24, 3, 1.5, '#26364055');
   }
   if (!lab && (facingY >= -0.5 || dead)) {
+    // One face for every map: focused eyes under short brows and a small,
+    // neutral mouth (a grin only when celebrating).
     const offset = facingX * 3;
-    c.fillStyle = '#202d36';
     for (const eye of [-5, 5]) {
+      const ex = eye + offset;
       if (dead) {
         c.strokeStyle = '#202d36';
         c.lineWidth = 2;
         c.beginPath();
-        c.moveTo(eye + offset - 2, 3);
-        c.lineTo(eye + offset + 2, 7);
-        c.moveTo(eye + offset + 2, 3);
-        c.lineTo(eye + offset - 2, 7);
+        c.moveTo(ex - 2, 2);
+        c.lineTo(ex + 2, 6);
+        c.moveTo(ex + 2, 2);
+        c.lineTo(ex - 2, 6);
         c.stroke();
-      } else if (motion?.happy) {
+        continue;
+      }
+      if (motion?.happy) {
         c.strokeStyle = '#202d36';
         c.lineWidth = 1.8;
         c.beginPath();
-        c.moveTo(eye + offset - 2, 5);
-        c.quadraticCurveTo(eye + offset, 1, eye + offset + 2, 5);
+        c.moveTo(ex - 2, 5);
+        c.quadraticCurveTo(ex, 1.5, ex + 2, 5);
         c.stroke();
-      } else box(c, eye + offset - 1, 3 + (id % 2), 3, 4, 1, '#202d36');
+      } else {
+        box(c, ex - 1.2, 2, 2.6, 4, 1.2, '#1d2830');
+        box(c, ex - 0.4, 2.4, 1, 1.2, 0.5, '#ffffffcc');
+      }
+      // Level brows: a calm, neutral look.
+      c.strokeStyle = '#3b2a22';
+      c.lineWidth = 1.3;
+      c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(ex - 2.2, -0.4);
+      c.lineTo(ex + 2.2, -0.6);
+      c.stroke();
     }
-
     if (theme === 'volcano') {
       box(c, -6 + offset, -16, 13, 10, 4, '#70563b');
       box(c, -4 + offset, -15, 9, 8, 3, '#ddb879');
@@ -616,14 +635,18 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
       box(c, -2 + offset, -14, 3, 2, 1, '#fffce6');
     }
     if (!desert) {
-      // Cheeks and a small smile; the nomad's scarf covers them.
-      box(c, -8 + offset, 7, 3, 2, 1, '#e4ad8b');
-      box(c, 7 + offset, 7, 3, 2, 1, '#e4ad8b');
-      c.strokeStyle = '#654b3e';
-      c.lineWidth = 1.5;
+      box(c, offset - 0.2, 5.4, 2.2, 2.6, 1, '#a9785c'); // nose shadow
+      c.strokeStyle = '#5a4136';
+      c.lineWidth = 1.4;
+      c.lineCap = 'round';
       c.beginPath();
-      c.moveTo(1 + offset, 9);
-      c.quadraticCurveTo(3 + offset, 11, 5 + offset, 9);
+      if (motion?.happy && !dead) {
+        c.moveTo(-2 + offset, 8.5);
+        c.quadraticCurveTo(1 + offset, 11.5, 4 + offset, 8.5);
+      } else {
+        c.moveTo(-1 + offset, 9.5);
+        c.lineTo(3 + offset, 9.2);
+      }
       c.stroke();
     }
   } else if (!lab) {
@@ -831,10 +854,11 @@ export function lavaSplash(c, x, y, age, strength = 1) {
 }
 // Seconds an explosion trail stays visible.
 export const TRAIL_SECONDS = 1.6;
-// Fire leaves a cooling line in the stone; Dunes plasma leaves fused blue glass.
+// Fire splits the stone: a jagged fissure with molten rock inside that cools
+// and darkens. Dunes plasma instead leaves a smooth line of fused blue glass.
 export function coolingStone(c, px, py, age, links = 10, glass = false) {
-  const p = Math.min(1, age / TRAIL_SECONDS),
-    heat = Math.pow(1 - p, 2);
+  if (!glass) return fireFissure(c, px, py, age, links);
+  const p = Math.min(1, age / TRAIL_SECONDS);
   c.save();
   // Neighboring strokes meet without overlapping translucent end caps.
   c.beginPath();
@@ -879,19 +903,144 @@ export function coolingStone(c, px, py, age, links = 10, glass = false) {
     }
   }
   c.globalAlpha = (1 - p) * 0.35;
-  c.strokeStyle = glass ? '#2a5f80' : '#3a2823';
+  c.strokeStyle = '#2a5f80';
   c.lineWidth = 7;
   c.stroke();
-  c.globalAlpha = (glass ? 1 - p : heat) * 0.45;
-  c.strokeStyle = glass ? '#57b8e8' : '#d46c2e';
+  c.globalAlpha = (1 - p) * 0.45;
+  c.strokeStyle = '#57b8e8';
   c.lineWidth = 5;
   c.stroke();
-  c.globalAlpha = heat * 0.8;
-  c.strokeStyle = glass
-    ? '#e4fbff'
-    : `rgb(${Math.round(255 - 27 * p)},${Math.round(209 - 70 * p)},${Math.round(122 - 55 * p)})`;
+  c.globalAlpha = Math.pow(1 - p, 2) * 0.8;
+  c.strokeStyle = '#e4fbff';
   c.lineWidth = 2.8;
   c.stroke();
+  c.restore();
+}
+
+// Jagged fissure from the tile centre to each linked edge midpoint, so trails
+// in neighbouring tiles meet. Offsets are fixed per tile, so it never flickers.
+function fireFissure(c, px, py, age, links) {
+  const p = Math.min(1, age / TRAIL_SECONDS),
+    heat = Math.pow(1 - p, 1.6);
+  const seed = (px * 7 + py * 13) % 97;
+  const jitter = i => ((Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453) % 1) * 7;
+  const ends = [
+    [30, 0],
+    [60, 30],
+    [30, 60],
+    [0, 30],
+  ];
+  c.save();
+  c.beginPath();
+  c.rect(px, py, 60, 60);
+  c.clip();
+  c.lineCap = 'round';
+  c.lineJoin = 'miter';
+  const path = new Path2D(),
+    branches = new Path2D();
+  let any = false;
+  for (let d = 0; d < 4; d++) {
+    if (!(links & (1 << d))) continue;
+    any = true;
+    const [ex, ey] = ends[d],
+      nx = ey === 30 ? 0 : 1, // perpendicular to the segment
+      ny = ey === 30 ? 1 : 0;
+    path.moveTo(px + 30, py + 30);
+    for (let k = 1; k <= 3; k++) {
+      const t = k / 4,
+        off = jitter(d * 5 + k) * (k === 2 ? 1 : 0.7);
+      path.lineTo(px + 30 + (ex - 30) * t + nx * off, py + 30 + (ey - 30) * t + ny * off);
+      if (k === 2) {
+        // A short hairline branch off the middle of each arm.
+        const bx = px + 30 + (ex - 30) * t + nx * off,
+          by = py + 30 + (ey - 30) * t + ny * off,
+          side = jitter(d * 5 + 9) > 0 ? 1 : -1;
+        branches.moveTo(bx, by);
+        branches.lineTo(
+          bx + nx * side * 9 + (ex - 30) * 0.12,
+          by + ny * side * 9 + (ey - 30) * 0.12,
+        );
+      }
+    }
+    path.lineTo(px + ex, py + ey);
+  }
+  if (!any) {
+    path.moveTo(px + 24, py + 28);
+    path.lineTo(px + 30, py + 32);
+    path.lineTo(px + 36, py + 29);
+  }
+  // Dark split in the rock, a warm glow around hot magma, and the magma itself.
+  c.globalAlpha = 0.75 * (1 - p * p);
+  c.strokeStyle = '#140c0a';
+  c.lineWidth = 5;
+  c.stroke(path);
+  c.lineWidth = 2;
+  c.stroke(branches);
+  c.globalAlpha = heat * 0.35;
+  c.strokeStyle = '#ff8a3a';
+  c.lineWidth = 7;
+  c.stroke(path);
+  c.globalAlpha = heat;
+  c.strokeStyle = `rgb(255,${Math.round(196 - 110 * p)},${Math.round(92 - 60 * p)})`;
+  c.lineWidth = 1.8;
+  c.stroke(path);
+  c.lineWidth = 0.9;
+  c.stroke(branches);
+  c.restore();
+}
+// Ice that has taken a second and third hit: a spiderweb fracture from the
+// impact point, with radiating splits, then rings joining them and loose flakes.
+export function iceFracture(c, px, py, level) {
+  const cx = px + 31,
+    cy = py + 25,
+    rays = level >= 3 ? 6 : 5,
+    reach = level >= 3 ? 27 : 20;
+  const ray = (i, r) => {
+    const a = (i / rays) * Math.PI * 2 + 0.35,
+      wobble = Math.sin(i * 2.7) * 0.12;
+    return [cx + Math.cos(a + wobble) * r, cy + Math.sin(a + wobble) * r * 0.78];
+  };
+  c.save();
+  c.beginPath();
+  c.roundRect(px + 3, py + 2, 54, 46, 8);
+  c.clip();
+  const splits = new Path2D();
+  for (let i = 0; i < rays; i++) {
+    splits.moveTo(cx, cy);
+    for (const f of [0.35, 0.7, 1]) splits.lineTo(...ray(i + (f === 0.7 ? 0.06 : 0), reach * f));
+  }
+  if (level >= 3)
+    for (const r of [13]) {
+      splits.moveTo(...ray(0, r));
+      for (let i = 1; i <= rays; i++) splits.lineTo(...ray(i % rays, r + (i % 2) * 2));
+    }
+  if (level >= 3) {
+    c.fillStyle = 'rgba(30, 70, 92, 0.22)';
+    c.beginPath();
+    c.ellipse(cx, cy, 11, 8, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.strokeStyle = '#2b5870';
+  c.lineWidth = level >= 3 ? 2.4 : 1.8;
+  c.stroke(splits);
+  c.translate(0.8, -0.8);
+  c.strokeStyle = '#f2fcffcc';
+  c.lineWidth = 0.8;
+  c.stroke(splits);
+  if (level >= 3) {
+    c.fillStyle = '#ffffff';
+    for (let i = 0; i < 3; i++) {
+      const [fx, fy] = ray(i * 2 + 0.5, 8);
+      c.beginPath();
+      c.moveTo(fx, fy - 2);
+      c.lineTo(fx + 2.5, fy);
+      c.lineTo(fx, fy + 1.5);
+      c.closePath();
+      c.fill();
+    }
+  }
   c.restore();
 }
 export function floorCrack(c, px, py, progress, theme = 'volcano') {

@@ -12,7 +12,7 @@ namespace skirmish {
 // Round setup, map layouts and final-hazard schedules.
 // Each player starts in their own corner of the layout.
 void Arena::spawn(Player &p) {
-  const int inset = layout == Layout::Small ? 2 : 0;
+  const int inset = this->inset();
   const int left = 1 + inset, right = Width - 2 - inset;
   const int top = 1 + inset, bottom = Height - 2 - inset;
   p.x = p.previousX = p.id == 0 || p.id == 3 ? left : right;
@@ -44,7 +44,7 @@ void Arena::resetRound() {
   spikes.clear();
   nextFloodAt = HazardStart;
   nextConveyorAt = .65;
-  const int inset = layout == Layout::Small ? 2 : 0;
+  const int inset = this->inset();
   const int left = 1 + inset, right = Width - 2 - inset;
   const int top = 1 + inset, bottom = Height - 2 - inset;
   for (int i = 0; i < 4; ++i) {
@@ -67,16 +67,11 @@ void Arena::resetRound() {
       if (sx != x || sy != y) {
         grid[y][x] = grid[sy][sx];
       } else {
-        grid[y][x] = x < left || y < top || x > right || y > bottom ? Void
-                     : (layout == Layout::Big     ? sx % 2 == 0 && sy % 2 == 0
-                        : layout == Layout::Small ? (sx - inset) % 2 == 0 && (sy - inset) % 2 == 0
-                                                  : sx % 4 == 0 && sy % 2 == 0)
-                         ? Solid
-                         : (!protect && random() < (layout == Layout::Big     ? .58
-                                                    : layout == Layout::Small ? .5
-                                                                              : .30)
-                                ? Fragile
-                                : Floor);
+        grid[y][x] =
+            x < left || y < top || x > right || y > bottom ? Void
+            : (sx - inset) % 2 == 0 && (sy - inset) % 2 == 0 // fixed pillars
+                ? Solid
+                : (!protect && random() < (layout == Layout::Big ? .58 : .5) ? Fragile : Floor);
       }
       if (grid[y][x] != Void)
         hazardCells.push_back({cell(x, y), 0});
@@ -105,7 +100,7 @@ void Arena::resetRound() {
       }
     }
   }
-  windDirection = int(rng() % 4);
+  avalancheDirection = int(rng() % 4);
   // Prefer exposed edges while retaining occasional interior fractures.
   // Precompute the weighted order once; simulation ticks only consume it.
   std::vector<int> remaining, order;
@@ -204,8 +199,8 @@ void Arena::resetRound() {
       if (theme == Theme::Jungle)
         return double(std::abs(x) + std::abs(y));
       if (theme == Theme::Ice)
-        return double(x * dx[windDirection] +
-                      y * dy[windDirection]); // Avalanche enters from the upwind edge.
+        return double(x * dx[avalancheDirection] +
+                      y * dy[avalancheDirection]); // Avalanche enters from the opposite edge.
       const double turn = std::atan2(double(y), double(x)) / (2 * M_PI) + .5 + sweep;
       return x * x + y * y + 24 * (turn - std::floor(turn)); // Nearest tiles first.
     };
@@ -218,8 +213,8 @@ void Arena::resetRound() {
     for (auto &offset : snowOffset)
       offset = (random() - .5) * 1.6;
   const auto snowPosition = [&](int c) {
-    return double((c % Width) * dx[windDirection] + (c / Width) * dy[windDirection]) +
-           snowOffset[dx[windDirection] ? c / Width : c % Width];
+    return double((c % Width) * dx[avalancheDirection] + (c / Width) * dy[avalancheDirection]) +
+           snowOffset[dx[avalancheDirection] ? c / Width : c % Width];
   };
   double snowFirst = 1e9, snowLast = -1e9;
   if (theme == Theme::Ice)
@@ -253,11 +248,5 @@ void Arena::resetRound() {
 
 double Arena::warningDuration() const {
   return 2.;
-}
-double Arena::windStrength() const {
-  if (theme != Theme::Ice || time < HazardStart)
-    return 0.;
-  const double phase = std::clamp((time - HazardStart) / (RoundLimit - HazardStart), 0., 1.);
-  return (.4 + 3.5 * phase * phase) * (.92 + .08 * std::sin(time * 2.1));
 }
 } // namespace skirmish

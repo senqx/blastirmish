@@ -33,8 +33,8 @@ try:
         g,
         400,
     )
-    call("start", {"theme": 2, "layout": 2, "skill": 60}, g, 400)
-    reply = call("start", {"theme": 2, "layout": 2, "skill": 60}, h)["room"]
+    call("start", {"theme": 2, "layout": 0, "skill": 60}, g, 400)
+    reply = call("start", {"theme": 2, "layout": 0, "skill": 60}, h)["room"]
     state = reply["state"]
     assert state["arena"] == "ice" and sum(p["active"] for p in state["players"]) == 2
     assert state["players"][0]["alive"] and not state["players"][2]["alive"]
@@ -46,7 +46,7 @@ try:
     time.sleep(0.15)
     state = call("input", {"x": 0, "y": 0}, g)["room"]["state"]
     assert (
-        state["players"][1]["x"] < 13 and state["players"][0]["x"] == 1
+        state["players"][1]["x"] < 12 and state["players"][0]["x"] == 2
     ), "Client controls only its own seat"
     call("input", {"bomb": True}, h)
     state = call("pause", {"paused": True}, h)["room"]["state"]

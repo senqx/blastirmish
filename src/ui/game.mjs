@@ -1,7 +1,7 @@
 import { paintScene } from './depth.mjs';
 import { RemoteArena } from './network.mjs';
 import { doorDirection, templeDoor } from './temple.mjs';
-import { fallingWall } from './classic.mjs';
+import { fallingWall, wallImpact, WALL_IMPACT_SECONDS } from './classic.mjs';
 import { blastWorm, giantWormBite, plasmaBomb, wormGone } from './dunes.mjs';
 import { poisonPool } from './temple.mjs';
 import { ARENAS, installLobby } from './lobby.mjs';
@@ -12,7 +12,6 @@ import {
   drawMechanisms,
   themedHazard,
   themedBlock,
-  drawWind,
   drawAvalanche,
   drawIceberg,
   sacredTree,
@@ -38,6 +37,7 @@ import {
   flame,
   floatingPickaxe,
   floorCrack,
+  iceFracture,
   floorTile,
   lavaHoles,
   lavaSplash,
@@ -54,7 +54,6 @@ const canvas = document.querySelector('#board'),
 const layoutNames = {
   big: 'Big',
   small: 'Small',
-  open: 'Open',
 };
 let game = null,
   running = false,
@@ -74,10 +73,10 @@ const bites = [],
   blastWorms = new Map();
 const eliminations = new Map(),
   crateBreaks = new Map(),
+  wallImpacts = new Map(),
   fireBirths = new Map(),
   floorFalls = new Map(),
   floodBirths = new Map();
-const bombMotion = new Map();
 const poses = new Map(),
   bombBirths = new Map(),
   cooling = new Map(),
@@ -152,10 +151,9 @@ function fitArena() {
     left: `${stage.width / 2 - centreX}px`,
     top: `${stage.height / 2 - centreY}px`,
   });
-  document.body.style.setProperty(
-    '--side',
-    `${Math.max(MIN_SIDE_COLUMN, (stage.width - arenaBox.width * tile) / 2)}px`,
-  );
+  // The HUD columns are placed relative to the arena's left and right edges.
+  const side = Math.max(MIN_SIDE_COLUMN, (stage.width - arenaBox.width * tile) / 2);
+  document.body.style.setProperty('--side', `${side}px`);
 }
 window.addEventListener('resize', fitArena);
 fullScreenPlay.addEventListener('change', fitArena);
@@ -317,6 +315,9 @@ preference('.reduce-motion', 'blastirmish.reduceMotion', false, value =>
 let haptics = true,
   lastTick = -Infinity;
 preference('.haptics', 'blastirmish.haptics', true, value => (haptics = value));
+preference('.drag-controls', 'blastirmish.dragControls', false, value =>
+  document.body.classList.toggle('drag-controls', value),
+);
 function tick(pattern) {
   if (!haptics || !navigator.vibrate || visualTime - lastTick < 0.08) return;
   lastTick = visualTime;
@@ -336,11 +337,11 @@ function start() {
   for (const effects of [
     poses,
     bombBirths,
-    bombMotion,
     cooling,
     floatingTools,
     eliminations,
     crateBreaks,
+    wallImpacts,
     fireBirths,
     floorFalls,
     floodBirths,
@@ -521,6 +522,7 @@ function pressArrow(arrow) {
 function releaseDpad() {
   dpadPointer = null;
   pressArrow(null);
+  releaseDrag();
 }
 function steerDpad(e) {
   const r = dpad.getBoundingClientRect(),
@@ -547,6 +549,58 @@ dpad.onpointerup =
     e => {
       if (e.pointerId === dpadPointer) releaseDpad();
     };
+// Drag to move: the thumb's landing point is the centre; sliding away from it
+// picks the direction. A far slide drags the centre along, so reversing stays quick.
+const dragPad = el('dragPad'),
+  dragOrigin = dragPad.querySelector('.drag-origin'),
+  dragKnob = dragPad.querySelector('.drag-knob');
+const DRAG_DEAD_ZONE = 10,
+  DRAG_REACH = 48;
+let dragPointer = null,
+  dragCentre = null;
+function releaseDrag() {
+  dragPointer = dragCentre = null;
+  dragPad.classList.remove('active');
+  if (dpadPointer === null) touchDirection = null;
+}
+function steerDrag(e) {
+  let dx = e.clientX - dragCentre.x,
+    dy = e.clientY - dragCentre.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance > DRAG_REACH) {
+    dragCentre.x += (dx / distance) * (distance - DRAG_REACH);
+    dragCentre.y += (dy / distance) * (distance - DRAG_REACH);
+    dx = e.clientX - dragCentre.x;
+    dy = e.clientY - dragCentre.y;
+  }
+  const r = dragPad.getBoundingClientRect();
+  dragOrigin.style.transform = `translate(${dragCentre.x - r.left}px,${dragCentre.y - r.top}px)`;
+  dragKnob.style.transform = `translate(${dx}px,${dy}px)`;
+  touchDirection =
+    Math.hypot(dx, dy) < DRAG_DEAD_ZONE
+      ? null
+      : Math.abs(dx) > Math.abs(dy)
+        ? [Math.sign(dx), 0]
+        : [0, Math.sign(dy)];
+}
+dragPad.onpointerdown = e => {
+  if (dragPointer !== null || !running || paused) return;
+  dragPointer = e.pointerId;
+  dragPad.setPointerCapture(e.pointerId);
+  dragCentre = { x: e.clientX, y: e.clientY };
+  dragPad.classList.add('active');
+  steerDrag(e);
+  e.preventDefault();
+};
+dragPad.onpointermove = e => {
+  if (e.pointerId === dragPointer) steerDrag(e);
+};
+dragPad.onpointerup =
+  dragPad.onpointercancel =
+  dragPad.onlostpointercapture =
+    e => {
+      if (e.pointerId === dragPointer) releaseDrag();
+    };
 function update(dt) {
   const axis = (positive, negative) =>
     Number(positive.some(k => held.has(k))) - Number(negative.some(k => held.has(k)));
@@ -570,6 +624,8 @@ function update(dt) {
         const before = oldGrid[y][x],
           after = game.tile(x, y);
         if (before === 'fragile' && after === 'floor') crateBreaks.set(key(x, y), visualTime);
+        if (game.arena === 'classic' && before !== 'solid' && after === 'solid')
+          wallImpacts.set(key(x, y), visualTime);
         if (before !== 'hazard' && after === 'hazard') floodBirths.set(key(x, y), visualTime);
         if (before !== 'void' && after === 'void')
           floorFalls.set(key(x, y), { at: visualTime, material: before });
@@ -729,7 +785,8 @@ function drawFloorCell(x, y, shaken, damagedIce) {
   floorTile(floorContext, px, py, x + y, game.arena);
   if (game.arena === 'ice' && damagedIce.has(key(x, y))) {
     const hits = damagedIce.get(key(x, y));
-    floorCrack(floorContext, px, py, hits === 1 ? 0.2 : hits === 2 ? 0.45 : 0.75, 'ice');
+    if (hits === 1) floorCrack(floorContext, px, py, 0.2, 'ice');
+    else iceFracture(floorContext, px, py, hits);
   }
   if (game.tile(x, y) === 'hazard' && game.arena !== 'ice' && game.arena !== 'jungle')
     themedHazard(floorContext, px, py, game.arena, 0);
@@ -811,11 +868,14 @@ function repaintTerrainCells(cells, holesChanged) {
 function terrainSignature() {
   const shaken = terrainShaken();
   const ice = new Map(game.iceDamage ?? []);
+  const doors = new Map((game.doors ?? []).map(([cell, trigger]) => [cell, trigger]));
   const cells = [];
   for (let y = 0; y < HEIGHT; y++)
     for (let x = 0; x < WIDTH; x++) {
       const c = key(x, y);
-      cells.push(`${game.tile(x, y)}:${ice.get(c) ?? 0}:${shaken.has(c) ? 1 : 0}`);
+      cells.push(
+        `${game.tile(x, y)}:${ice.get(c) ?? 0}:${shaken.has(c) ? 1 : 0}:${doors.get(c) ?? ''}`,
+      );
     }
   return cells;
 }
@@ -917,10 +977,10 @@ function draw() {
         progress,
       );
     else floorCrack(ctx, (c % WIDTH) * 60, Math.floor(c / WIDTH) * 60, progress, game.arena);
-    // Classic: in the last moments of its warning the wall drops into place.
-    if (game.arena === 'classic' && progress > 0.8)
+    // Classic: in the last quarter second of its warning the wall drops.
+    if (game.arena === 'classic' && progress > 0.875)
       at(Math.floor(c / WIDTH) * TILE + 30, () =>
-        fallingWall(ctx, (c % WIDTH) * 60, Math.floor(c / WIDTH) * 60, (progress - 0.8) / 0.2),
+        fallingWall(ctx, (c % WIDTH) * 60, Math.floor(c / WIDTH) * 60, (progress - 0.875) / 0.125),
       );
   }
   for (let y = 0; y < HEIGHT; y++)
@@ -1020,6 +1080,16 @@ function draw() {
           game.arena === 'desert',
         );
     });
+  for (const [cell, landed] of wallImpacts) {
+    const age = visualTime - landed;
+    if (age >= WALL_IMPACT_SECONDS) {
+      wallImpacts.delete(cell);
+      continue;
+    }
+    at(Math.floor(cell / WIDTH) * TILE + 31, () =>
+      wallImpact(ctx, (cell % WIDTH) * 60, Math.floor(cell / WIDTH) * 60, age, cell * 0.37),
+    );
+  }
   for (const [cell, born] of crateBreaks) {
     const age = visualTime - born;
     if (age >= 0.55) {
@@ -1038,38 +1108,26 @@ function draw() {
     );
   }
   const liveBombs = new Set(game.bombs.map(b => b.id));
-  for (const id of bombBirths.keys())
-    if (!liveBombs.has(id)) {
-      bombBirths.delete(id);
-      bombMotion.delete(id);
-    }
+  for (const id of bombBirths.keys()) if (!liveBombs.has(id)) bombBirths.delete(id);
   for (const b of game.bombs) {
     if (!bombBirths.has(b.id)) bombBirths.set(b.id, visualTime);
     let bx = b.x,
       by = b.y;
     if (game.arena === 'lab') {
-      let pose = bombMotion.get(b.id);
-      if (!pose) {
-        pose = { x: b.x, y: b.y, fromX: b.x, fromY: b.y, at: visualTime };
-        bombMotion.set(b.id, pose);
-      }
-      if (pose.x !== b.x || pose.y !== b.y) {
-        const travel = Math.abs(pose.x - b.x) + Math.abs(pose.y - b.y);
-        pose.wrap = travel > 2 ? { from: pose.x, to: b.x, direction: b.x < pose.x ? 1 : -1 } : null;
-        pose.fromX = travel === 1 ? pose.x : b.x;
-        pose.fromY = travel === 1 ? pose.y : b.y;
-        pose.x = b.x;
-        pose.y = b.y;
-        pose.at = visualTime;
-      }
-      const age = visualTime - pose.at,
-        duration = Math.min(0.65, age + Math.max(0, b.at - game.time));
-      const t = duration > 0 ? Math.min(1, age / duration) : 1;
-      bx = pose.fromX + (pose.x - pose.fromX) * t;
-      by = pose.fromY + (pose.y - pose.fromY) * t;
-      if (pose.wrap && t < 1) {
-        const w = pose.wrap;
-        bx = t < 0.5 ? w.from + w.direction * 1.2 * t : w.to - w.direction * 1.2 * (1 - t);
+      // Belts move a flask a whole tile per step; the engine says where it
+      // goes next and how far the step is, so it glides with the belt.
+      if (b.beltTo >= 0) {
+        const tx = b.beltTo % WIDTH,
+          ty = Math.floor(b.beltTo / WIDTH),
+          phase = game.beltPhase ?? 0;
+        if (Math.abs(tx - b.x) + Math.abs(ty - b.y) <= 1) {
+          bx = b.x + (tx - b.x) * phase;
+          by = b.y + (ty - b.y) * phase;
+        } else {
+          // Through a portal: out of one side, in from the other.
+          const outward = tx < b.x ? 1 : -1;
+          bx = phase < 0.5 ? b.x + outward * 1.2 * phase : tx - outward * 1.2 * (1 - phase);
+        }
       }
       at(by * TILE + 30, () =>
         chemicalBomb(
@@ -1370,7 +1428,6 @@ function draw() {
   }
   paintScene(scene);
   for (const paint of airborne) paint();
-  drawWind(ctx, game, visualTime); // Weather sits above the whole scene.
   ctx.restore();
 }
 function updateHud() {
@@ -1382,11 +1439,11 @@ function updateHud() {
   setText('round', `${arenaInfo.name} · ${layoutNames[game.layout]} · ${game.round} / 7`);
   el('hazardAlert').querySelector('strong').textContent = arenaInfo.hazard;
   const from =
-    game.wind?.[0] > 0
+    game.avalanche?.[0] > 0
       ? 'WEST'
-      : game.wind?.[0] < 0
+      : game.avalanche?.[0] < 0
         ? 'EAST'
-        : game.wind?.[1] > 0
+        : game.avalanche?.[1] > 0
           ? 'NORTH'
           : 'SOUTH';
   el('hazardAlert').querySelector('span').textContent =
@@ -1420,10 +1477,23 @@ function updateHud() {
   el('clock').style.setProperty('--remaining', `${(remaining / duration) * 100}%`);
   const hazardAge = visualTime - hazardAt;
   el('hazardAlert').hidden =
-    !((game.arena === 'ice' && game.time >= 95 && game.time < 100) || hazardAge < 3) ||
-    !!game.result;
+    !(
+      (game.arena === 'ice' &&
+        game.time >= RULES.hazardStart - 5 &&
+        game.time < RULES.hazardStart) ||
+      hazardAge < 3
+    ) || !!game.result;
+  // Volcano's earthquake at the hazard start; Classic walls thump as they land.
+  const lastImpact = Math.min(
+    ...[...wallImpacts.values()].map(landed => visualTime - landed),
+    Infinity,
+  );
   const quake =
-    game.arena === 'volcano' && hazardAge < 0.85 && !game.result ? 1 - hazardAge / 0.85 : 0;
+    game.arena === 'volcano' && hazardAge < 0.85 && !game.result
+      ? 1 - hazardAge / 0.85
+      : lastImpact < 0.15
+        ? 0.6 * (1 - lastImpact / 0.15)
+        : 0;
   const reducedMotion = reduceMotion();
   canvas.style.transform = '';
   canvas.parentElement.style.transform =
@@ -1458,13 +1528,21 @@ function updateHud() {
   }
   const you = game.players[humanId];
   const active = game.bombs.filter(b => b.owner === humanId).length;
-  setText('speedLevel', 'LV ' + (1 + Math.ceil(Math.max(0, you.speed - 6.25) - 1e-9)));
+  showLevel('speed', 1 + Math.ceil(Math.max(0, you.speed - 6.25) - 1e-9));
   setText('speedValue', Math.round((you.speed / 6.25) * 100) + '%');
-  setText('blastLevel', 'LV ' + (you.range - 1));
+  showLevel('blast', you.range - 1);
   setText('blastValue', you.range + ' tiles');
-  setText('bombLevel', 'LV ' + you.capacity);
+  showLevel('bomb', you.capacity);
   setText('bombValue', you.capacity - active + ' / ' + you.capacity);
   el('touchBomb').disabled = !running || paused || !you.alive || active >= you.capacity;
+}
+// Power-up level: one cell per level (filled as power-ups are collected) and a
+// MAX badge once the stat cannot grow further.
+function showLevel(stat, level) {
+  const cells = el(`${stat}Cells`).children;
+  for (let i = 0; i < cells.length; i++) cells[i].classList.toggle('filled', i < level);
+  el(`${stat}Cells`).setAttribute('aria-label', `Level ${level} of ${cells.length}`);
+  el(`${stat}Max`).hidden = level < cells.length;
 }
 export function renderFrame(now) {
   const delta = Math.max(0, Math.min(0.1, (now - last) / 1000 || 0));
