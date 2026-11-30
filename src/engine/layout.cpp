@@ -17,6 +17,8 @@ void Arena::spawn(Player &p) {
   const int top = 1 + inset, bottom = Height - 2 - inset;
   p.x = p.previousX = p.id == 0 || p.id == 3 ? left : right;
   p.y = p.previousY = p.id < 2 ? top : bottom;
+  p.anchorX = p.x;
+  p.anchorY = p.y;
 }
 void Arena::resetRound() {
   ++round;

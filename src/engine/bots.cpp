@@ -343,6 +343,13 @@ void Arena::setBotSkill(int percent) {
   botSkill.fill(std::clamp(percent, 0, MaxBotSkill));
 }
 
+// Aggression on top of the brain's destination scores (bombing stays with the
+// brain: pushing it made bots blow themselves up more, not win more). The
+// features carry the bot's attention to opponents, so weaker bots attack less.
+float Arena::attackMove(const std::array<float, MoveFeatures> &f) const {
+  return float(botAggression) * (1.5f * f[MoveEnemiesInLine] + 2.5f * f[MoveTraps] +
+                                 2.f * f[MoveSqueeze] - .8f * f[MoveEnemyDistance]);
+}
 void Arena::bots() {
   for (int id = 0; id < 4; ++id) {
     auto &p = players[id];
@@ -367,7 +374,11 @@ void Arena::bots() {
         }
       }
       const double mx = p.botTargetX - p.x, my = p.botTargetY - p.y;
-      if (std::hypot(mx, my) > .001) {
+      // A belt drifts a rider a little every step, so close enough counts there;
+      // otherwise a bot holding a belt tile would never arrive (and never think).
+      const bool belt =
+          theme == Theme::Lab && conveyors[cell(tileCoordinate(p.x), tileCoordinate(p.y))];
+      if (std::hypot(mx, my) > (belt ? .05 : .001)) {
         move(id, std::clamp(mx / (p.speed * SimulationStep), -1., 1.),
              std::clamp(my / (p.speed * SimulationStep), -1., 1.));
         if (canOccupy(id, p.x + p.inputX * p.speed * SimulationStep,
@@ -543,10 +554,12 @@ void Arena::bots() {
                 std::cos(6.283185307179586 * random());
       if (c == origin && theme == Theme::Ice && p.stillFor > 2.5)
         noise -= 100; // Keep moving before the cold freezes you.
-      // No camping before the hazard: after standing still a while, go somewhere.
-      if (steps < 2 && p.idleFor > IdleLimit - 1 && time < HazardStart)
+      // No camping before the hazard: after loitering around one spot for a
+      // while, go somewhere at least two tiles away from it.
+      if (std::abs(x - p.anchorX) + std::abs(y - p.anchorY) < 2 && p.idleFor > botPatience &&
+          time < HazardStart)
         noise -= 100;
-      options.push_back({c, f, noise, brain.move(f) + noise});
+      options.push_back({c, f, noise, brain.move(f) + attackMove(f) + noise});
     }
     // Defence is costly to evaluate, so only the leading options are checked
     // for opponents who could bomb the bot in.
@@ -556,7 +569,7 @@ void Arena::bots() {
     for (std::size_t i = 0; i < shortlist; ++i) {
       auto &o = options[i];
       o.f[MoveExposure] = float(skill.enemyWeight * plan.exposure(threat, o.cell, p.speed) / 3);
-      o.score = brain.move(o.f) + o.noise;
+      o.score = brain.move(o.f) + attackMove(o.f) + o.noise;
     }
     for (const auto &o : options)
       if (o.score > bestScore) {

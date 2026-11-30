@@ -28,6 +28,12 @@ constexpr int MaxBotSkill = 110, DefaultBotSkill = 60;
 constexpr double SandboxRespawn = 1.5;
 // Standing still longer than this before the hazard counts as idling.
 constexpr double IdleLimit = 5;
+// Bots: how strongly the rules steer toward attacking positions (lining up
+// blasts on opponents, trapping them, squeezing their escape routes, closing
+// in), on top of the learned brain; and how long a bot may loiter around one
+// spot before the hazard before it has to move on. Tuned on 1008 rounds: more
+// eliminations and half the idling for a few points of win rate.
+constexpr double DefaultBotAggression = 1, BotPatience = 4;
 enum Power { Speed, Range, Capacity };
 struct Player {
   int id;
@@ -46,7 +52,8 @@ struct Player {
   double eliminatedAt = -1;
   bool alive = true, frozen = false;
   double stillFor = 0, breakIce = 0, blastShieldUntil = 0;
-  double idleFor = 0, idleOverLimit = 0; // seconds still; seconds idled past IdleLimit
+  // Seconds around the current spot (anchor) and seconds idled past IdleLimit.
+  double idleFor = 0, idleOverLimit = 0, anchorX = 0, anchorY = 0;
   double nextThink = 0, speed = 6.25;
   int range = 2, capacity = 1;
 };
@@ -124,6 +131,7 @@ public:
   std::array<const BotBrain *, 4> brains{
       {&TrainedBrain, &TrainedBrain, &TrainedBrain, &TrainedBrain}};
   std::array<int, 4> botSkill{{DefaultBotSkill, DefaultBotSkill, DefaultBotSkill, DefaultBotSkill}};
+  double botAggression = DefaultBotAggression, botPatience = BotPatience;
   void setBotSkill(int percent);
   std::vector<Bomb> bombs;
   std::vector<Worm> worms;
@@ -199,6 +207,7 @@ public:
   // Seconds from now until a trap's spikes are next raised and lowered again.
   std::array<double, 2> spikeWindow(const SpikeTrap &trap) const;
   void bots();
+  float attackMove(const std::array<float, MoveFeatures> &f) const;
   void tick(double dt, bool enableBots = true);
   void finish(int winner);
   std::string json() const;

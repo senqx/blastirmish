@@ -160,8 +160,12 @@ struct Seat {
   const BotBrain *brain;
   int skill;
 };
+// Rule-level aggression used in every simulated round (bench --aggression).
+double aggression = DefaultBotAggression, patience = BotPatience;
 std::array<Stats, 4> play(unsigned seed, int theme, int layout, const std::array<Seat, 4> &seats) {
   Arena arena(seed, layout);
+  arena.botAggression = aggression;
+  arena.botPatience = patience;
   arena.configureMatch(theme, 15, 14, -1);
   arena.botControlled.fill(true);
   for (int i = 0; i < 4; ++i) {
@@ -284,6 +288,10 @@ Options parse(int argc, char **argv) {
       o.sigma = std::stod(value());
     else if (arg == "--rate")
       o.rate = std::stod(value());
+    else if (arg == "--patience")
+      patience = std::stod(value());
+    else if (arg == "--aggression")
+      aggression = std::stod(value());
     else if (arg == "--validate")
       o.validateGames = std::stoi(value());
     else if (arg == "--margin")

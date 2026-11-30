@@ -253,7 +253,14 @@ void Arena::step(double dt, bool enableBots) {
       carryOnConveyor(p, dt);
     if (theme == Theme::Ice)
       updateFreezing(p, startX, startY, dt);
-    p.idleFor = std::hypot(p.x - startX, p.y - startY) > 1e-4 ? 0 : p.idleFor + dt;
+    // Idling is staying around one spot: moving more than a tile and a half
+    // away from it starts a new spot.
+    if (std::hypot(p.x - p.anchorX, p.y - p.anchorY) > 1.5) {
+      p.anchorX = p.x;
+      p.anchorY = p.y;
+      p.idleFor = 0;
+    } else
+      p.idleFor += dt;
     if (p.idleFor > IdleLimit && time < HazardStart)
       p.idleOverLimit += dt;
   }

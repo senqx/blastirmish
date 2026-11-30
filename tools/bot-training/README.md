@@ -29,6 +29,30 @@ Safety is handled by rules; strategy is learned.
    total. A bomb is placed only when its score is positive and an escape route
    has been verified.
 
+## Aggression and patience
+
+Two rule settings sit on top of the learned brain (`src/engine/arena.hpp`):
+
+- `DefaultBotAggression` steers destinations toward attacking positions: tiles
+  that line up a blast on opponents, trap them, squeeze their escape routes or
+  close the distance. Bombing itself stays with the brain; pushing it made bots
+  eliminate themselves more without eliminating others more.
+- `BotPatience`: a bot that has stayed around one spot (within a tile and a
+  half) for this many seconds before the hazard must move at least two tiles
+  away. Bots can still wait when there is nowhere safe to go.
+
+Tuned on 1008 rounds, one 110% bot against three 60% bots (`bench
+--aggression A --patience P`):
+
+| Setting                            |   Win | Suicides | Eliminations / round | Idle s / round | Bombs / round |
+| ---------------------------------- | ----: | -------: | -------------------: | -------------: | ------------: |
+| Before (no aggression, 4 s still)  | 58.2% |     4.6% |                 0.79 |            4.1 |           4.8 |
+| Aggression 1, patience 4 (default) | 53.9% |     5.5% |                 0.94 |            2.1 |           6.2 |
+
+Idle seconds are time spent around one spot beyond five seconds before the
+hazard; most of what remains is on Frostfall, where bots get boxed in by
+broken ice.
+
 ## Training
 
 `train` runs a mirrored-sampling evolution strategy with centred-rank fitness
