@@ -133,7 +133,7 @@ function portrait(seat) {
     const c = art.getContext('2d');
     c.scale(2.6, 2.6);
     // The default character: the arena (and its gear) is chosen later.
-    explorer(c, 18.5, 18, seat, SLOT_COLORS[seat], 0, { faceX: 0, faceY: 1 }, false, 'classic');
+    explorer(c, 18.5, 18, seat, SLOT_COLORS[seat], 0, { faceX: 0, faceY: 1 }, false, 'default');
     portraits.set(seat, art);
   }
   canvas.getContext('2d').drawImage(portraits.get(seat), 0, 0);

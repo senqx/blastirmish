@@ -425,6 +425,8 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
     jungle = theme === 'jungle',
     lab = theme === 'lab',
     classic = theme === 'classic',
+    // The default character (lobby, character base); Classic dresses it in a helmet.
+    base = classic || theme === 'default',
     desert = theme === 'desert';
   const facingX = motion?.faceX ?? 0,
     facingY = motion?.faceY ?? 1;
@@ -438,7 +440,7 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
   c.translate((motion?.leanX ?? 0) * 3, -bounce - (motion?.jump ?? 0));
   c.rotate((motion?.leanX ?? 0) * 0.1);
   // A tucked-away pickaxe peeks out when viewed from the front or side.
-  if (!cold && !lab && !classic && (facingY >= -0.5 || dead)) {
+  if (!cold && !lab && !base && (facingY >= -0.5 || dead)) {
     c.save();
     if (jungle && (Math.abs(facingX) > 0.5 || facingY > 0.5)) {
       c.translate(7, 2);
@@ -556,10 +558,9 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
       box(c, -7, -3, 14, 13, 4, '#668181');
       box(c, -5, 0, 10, 3, 1, '#ccddd3');
     }
-  } else if (classic) {
-    // A round bomber helmet in the player's colour with a white face plate.
-    // The default character, without map gear: short hair and a top in the
-    // player's colour that frames the face (also drawn in the lobby).
+  } else if (base) {
+    // The default character: short hair, tactical sunglasses (drawn with the
+    // face) and a top in the player's colour that frames the face.
     const front = facingY >= -0.5 || dead,
       turn = facingX * 2;
     box(c, -16, -17, 32, 33, 13, '#202d34');
@@ -582,8 +583,28 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
     } else {
       box(c, -11, -15, 22, 19, 9, '#3b2a22');
       box(c, -7, -12, 9, 2, 1, '#5a4336');
+      box(c, -11, 1, 22, 1.6, 0.8, '#141b22'); // the sunglasses' strap
     }
     box(c, -6, 11, 12, 3, 1.5, '#ffffff33'); // collar
+    if (classic) {
+      // Classic outfit: an olive combat helmet with a band in the player's
+      // colour and a chin strap.
+      const shift = front ? turn : 0;
+      box(c, -15 + shift, -19, 30, 14, 9, '#4f5b38');
+      box(c, -12 + shift, -17, 10, 3, 1.5, '#6e7d4e');
+      box(c, -15 + shift, -11, 30, 3, 1.5, color);
+      box(c, -16 + shift, -7, 32, 4, 2, '#3a4429');
+      if (front) {
+        c.strokeStyle = '#2b3120';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        for (const side of [-1, 1]) {
+          c.moveTo(side * 11.5 + shift, -4);
+          c.lineTo(side * 11 + shift, 10);
+        }
+        c.stroke();
+      }
+    }
   } else if (desert) {
     // A desert nomad: a hood in the player's colour, goggles and a sand scarf.
     box(c, -16, -17, 32, 33, 13, '#202d34');
@@ -613,7 +634,20 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
     // One face for every map: focused eyes under short brows and a small,
     // neutral mouth (a grin only when celebrating).
     const offset = facingX * 3;
-    for (const eye of [-5, 5]) {
+    if (base && !dead) {
+      // Tactical sunglasses: a dark wraparound pair with a glint.
+      box(c, -10.5 + offset, 0.6, 21, 2, 1, '#0c1116');
+      for (const lens of [-9.5, 1]) {
+        box(c, lens + offset, 1, 8.5, 5.2, 2.2, '#141b22');
+        c.strokeStyle = '#9fd8ff66';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(lens + offset + 1.5, 4.8);
+        c.lineTo(lens + offset + 4, 1.8);
+        c.stroke();
+      }
+    }
+    for (const eye of base && !dead ? [] : [-5, 5]) {
       const ex = eye + offset;
       if (dead) {
         c.strokeStyle = '#202d36';
@@ -668,7 +702,7 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
       c.stroke();
     }
   } else if (!lab) {
-    if (!cold && !classic) outdoorTool(c, 0, 2, theme);
+    if (!cold && !base) outdoorTool(c, 0, 2, theme);
     box(c, -4, 2, 8, 3, 1, '#26364077');
   }
   c.restore();
