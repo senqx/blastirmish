@@ -131,15 +131,17 @@ struct Stats {
     return *this;
   }
   // Outcome scoring: a win is the goal, a draw is acceptable, a loss is a strong
-  // penalty and a suicide (almost always avoidable) is the most severe. Time
-  // alive is only a small tie-break between otherwise equal outcomes.
+  // penalty and a suicide (almost always avoidable) is the most severe. Each
+  // opponent eliminated earns EliminationReward (--elimination-reward), so
+  // attacking pays off even in a lost round. Time alive is only a tie-break.
   static constexpr double Win = 1, Draw = .25, Loss = -1, Suicide = -3, Survival = .1,
                           IdlePerSecond = -.02;
+  static inline double EliminationReward = 0;
   double fitness() const {
     if (!rounds)
       return 0;
     return (Win * wins + Draw * draws + Loss * (losses - suicides) + Suicide * suicides +
-            Survival * alive / RoundLimit + IdlePerSecond * idle) /
+            EliminationReward * kills + Survival * alive / RoundLimit + IdlePerSecond * idle) /
            rounds;
   }
   std::string json() const {
@@ -288,6 +290,8 @@ Options parse(int argc, char **argv) {
       o.sigma = std::stod(value());
     else if (arg == "--rate")
       o.rate = std::stod(value());
+    else if (arg == "--elimination-reward")
+      Stats::EliminationReward = std::stod(value());
     else if (arg == "--patience")
       patience = std::stod(value());
     else if (arg == "--aggression")
@@ -633,17 +637,16 @@ void evolve(const Options &o) {
 // Validated (1+lambda) evolution: mutants of the current brain play fresh
 // rounds alongside it; the best one must beat it again on a larger fresh set
 // before it replaces the current brain, so the brain never gets worse by luck.
-// Rounds mix starter bots at 60% and 100% with self-play against the current
-// brain, all scored by outcome (win, draw, loss, suicide).
-Stats mixedScore(const BotBrain &brain, const BotBrain &current, int skill,
-                 const std::vector<Game> &games, int threads) {
+// Rounds against starter bots at 60% and 100%, scored by outcome. (Self-play
+// against the current brain rewarded caution that does not beat other bots.)
+Stats mixedScore(const BotBrain &brain, int skill, const std::vector<Game> &games, int threads) {
   const BotBrain starter = StarterBrain;
   std::vector<Stats> results(games.size());
   parallel(int(games.size()), threads, [&](int i) {
     const auto &g = games[i];
     std::array<Seat, 4> seats;
-    const int kind = (i / 36) % 3; // whole balanced blocks per opponent kind
-    seats.fill(kind == 2 ? Seat{&current, skill} : Seat{&starter, kind == 0 ? 60 : 100});
+    const bool strong = (i / 36) % 2; // whole balanced blocks per opponent skill
+    seats.fill({&starter, strong ? 100 : 60});
     seats[g.seat] = {&brain, skill};
     results[i] = play(g.seed, g.theme, g.layout, seats)[g.seat];
   });
@@ -692,12 +695,11 @@ void climb(const Options &o) {
         else if (uniform(rng) < .1)
           w += 3 * o.sigma * normal(rng);
     }
-    const double baseScore = mixedScore(base, base, o.skill, screen, o.threads).fitness();
+    const double baseScore = mixedScore(base, o.skill, screen, o.threads).fitness();
     int bestMutant = -1;
     double bestScore = baseScore;
     for (std::size_t m = 0; m < mutants.size(); ++m) {
-      const double score =
-          mixedScore(brainOf(mutants[m]), base, o.skill, screen, o.threads).fitness();
+      const double score = mixedScore(brainOf(mutants[m]), o.skill, screen, o.threads).fitness();
       if (score > bestScore)
         bestScore = score, bestMutant = int(m);
     }
@@ -707,9 +709,8 @@ void climb(const Options &o) {
       continue;
     const auto validate = schedule(validateGames, 0x30000000u + 104729u * unsigned(generation));
     const BotBrain candidate = brainOf(mutants[bestMutant]);
-    const double candidateScore =
-                     mixedScore(candidate, base, o.skill, validate, o.threads).fitness(),
-                 currentScore = mixedScore(base, base, o.skill, validate, o.threads).fitness();
+    const double candidateScore = mixedScore(candidate, o.skill, validate, o.threads).fitness(),
+                 currentScore = mixedScore(base, o.skill, validate, o.threads).fitness();
     std::cout << "gen " << generation << " validate current " << currentScore << " candidate "
               << candidateScore << std::endl;
     if (candidateScore < currentScore + o.margin)
