@@ -92,10 +92,8 @@ try {
     'Creating a host lobby does not start a native game engine',
   );
   await b.js("document.querySelector('#botPlus').click()");
-  await b.wait("!document.querySelector('#chooseMap').disabled");
-  await b.js(
-    "document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click()",
-  );
+  await b.wait("!document.querySelector('#launchMatch').disabled");
+  await b.js("document.querySelector('#launchMatch').click()");
   await b.wait(
     "readState()?.players.filter(p=>p.active).length===2 && !document.body.classList.contains('in-menu')",
   );
@@ -112,7 +110,7 @@ try {
     'Play vs bots creates an offline lineup automatically',
   );
   await b.js(
-    "document.querySelector('[data-mode=teams]').click();document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click()",
+    "document.querySelector('[data-mode=teams]').click();document.querySelector('#launchMatch').click()",
   );
   await b.wait("readState()?.teamMode===true && !document.body.classList.contains('in-menu')");
   await b.assert(
@@ -139,7 +137,7 @@ try {
   await b.js("document.querySelector('#serverList button').click()");
   await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
   await b.assert(
-    "document.querySelector('#chooseMap').disabled",
+    "document.querySelector('#launchMatch').disabled",
     'Connecting joins as a guest and waits for the leader',
   );
   await b.js(

@@ -420,17 +420,33 @@ function skis(c, color, facingX, facingY, stride, dead) {
   }
   c.restore();
 }
+// The character: one round figure on every map, with spiky hair (they like
+// blowing things up), tactical sunglasses and a sly smile. Small hands swing
+// and feet step while walking; each map dresses it in its own outfit:
+//   default  hoodie in the player's colour (lobby, base for future characters)
+//   classic  the default plus a camouflage combat helmet on top
+//   volcano  miner's hard hat with a lamp, overalls and a pickaxe
+//   jungle   expedition shirt, cowboy hat and a machete
+//   ice      parka with a fur hood and skis        lab  sealed suit and visor
+//   desert   hooded desert cloak with a face wrap
+const SKIN = '#c69a77',
+  SKIN_SHADE = '#b48863',
+  HAIR = '#33241d',
+  INK = '#1b262d';
 export function explorer(c, x, y, id, color, time, motion, dead = false, theme = 'volcano') {
   const cold = theme === 'ice',
     jungle = theme === 'jungle',
     lab = theme === 'lab',
     classic = theme === 'classic',
-    // The default character (lobby, character base); Classic dresses it in a helmet.
-    base = classic || theme === 'default',
-    desert = theme === 'desert';
+    desert = theme === 'desert',
+    volcano = theme === 'volcano';
   const facingX = motion?.faceX ?? 0,
-    facingY = motion?.faceY ?? 1;
-  const bounce = Math.abs(Math.sin(motion?.phase ?? 0)) * (motion?.pace ?? 0) * 2;
+    facingY = motion?.faceY ?? 1,
+    front = facingY >= -0.5 || dead,
+    turn = front ? facingX * 2 : 0,
+    pace = motion?.pace ?? 0,
+    step = Math.sin(motion?.phase ?? 0) * pace;
+  const bounce = Math.abs(Math.sin(motion?.phase ?? 0)) * pace * 2;
   c.save();
   c.translate(x, y);
   c.fillStyle = '#07121a77';
@@ -439,8 +455,8 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
   c.fill();
   c.translate((motion?.leanX ?? 0) * 3, -bounce - (motion?.jump ?? 0));
   c.rotate((motion?.leanX ?? 0) * 0.1);
-  // A tucked-away pickaxe peeks out when viewed from the front or side.
-  if (!cold && !lab && !base && (facingY >= -0.5 || dead)) {
+  // A tool on the back peeks out when seen from the front or side.
+  if ((volcano || jungle || desert) && front) {
     c.save();
     if (jungle && (Math.abs(facingX) > 0.5 || facingY > 0.5)) {
       c.translate(7, 2);
@@ -505,33 +521,6 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
       c.stroke();
       box(c, -2, -1, 8, 3, 1, '#405668');
     }
-  } else if (jungle) {
-    box(c, -16, -17, 32, 33, 13, '#242a2c');
-    box(c, -14, -12, 28, 26, 11, facingY < -0.5 && !dead ? '#41312a' : '#c69a77');
-    box(c, -15, -18, 30, 15, 8, '#403028');
-    c.fillStyle = '#322a23';
-    c.beginPath();
-    c.moveTo(-15, -6);
-    c.lineTo(-16, -15);
-    c.quadraticCurveTo(-7, -23, 3, -19);
-    c.lineTo(13, -21);
-    c.lineTo(12, -14);
-    c.lineTo(16, -11);
-    c.lineTo(9, -8);
-    c.lineTo(5, -14);
-    c.lineTo(-2, -9);
-    c.lineTo(-4, -14);
-    c.lineTo(-11, -9);
-    c.closePath();
-    c.fill();
-    c.strokeStyle = '#77604a';
-    c.lineWidth = 1.5;
-    c.beginPath();
-    c.moveTo(-10, -16);
-    c.quadraticCurveTo(-2, -20, 8, -17);
-    c.stroke();
-    box(c, -15, -8, 30, 4, 2, color);
-    box(c, 12, -7, 5, 12, 2, color);
   } else if (lab) {
     // A sealed, padded suit: the hood, cuffs and back panel identify the player.
     box(c, -16, -17, 32, 33, 14, '#263b49');
@@ -558,154 +547,225 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
       box(c, -7, -3, 14, 13, 4, '#668181');
       box(c, -5, 0, 10, 3, 1, '#ccddd3');
     }
-  } else if (base) {
-    // The default character: short hair, tactical sunglasses (drawn with the
-    // face) and a top in the player's colour that frames the face.
-    const front = facingY >= -0.5 || dead,
-      turn = facingX * 2;
-    box(c, -16, -17, 32, 33, 13, '#202d34');
-    box(c, -15, -17, 30, 31, 12, color);
-    box(c, -15, 9, 30, 7, 5, '#00000022');
-    if (front) {
-      box(c, -10 + turn, -9, 20, 19, 8, '#c69a77');
-      box(c, -10 + turn, 4, 20, 6, 4, '#b98c6a');
-      // Hair: a full top with a short side-swept fringe.
-      box(c, -11 + turn, -15, 22, 9, 6, '#3b2a22');
-      c.fillStyle = '#3b2a22';
-      c.beginPath();
-      c.moveTo(-10 + turn, -7);
-      c.quadraticCurveTo(-3 + turn, -3, 5 + turn, -7);
-      c.lineTo(8 + turn, -9);
-      c.lineTo(-10 + turn, -9);
-      c.closePath();
-      c.fill();
-      box(c, -6 + turn, -13, 8, 2, 1, '#5a4336');
-    } else {
-      box(c, -11, -15, 22, 19, 9, '#3b2a22');
-      box(c, -7, -12, 9, 2, 1, '#5a4336');
-      box(c, -11, 1, 22, 1.6, 0.8, '#141b22'); // the sunglasses' strap
-    }
-    box(c, -6, 11, 12, 3, 1.5, '#ffffff33'); // collar
-    if (classic) {
-      // Classic outfit: an olive combat helmet with a band in the player's
-      // colour and a chin strap.
-      const shift = front ? turn : 0;
-      box(c, -15 + shift, -19, 30, 14, 9, '#4f5b38');
-      box(c, -12 + shift, -17, 10, 3, 1.5, '#6e7d4e');
-      box(c, -15 + shift, -11, 30, 3, 1.5, color);
-      box(c, -16 + shift, -7, 32, 4, 2, '#3a4429');
-      if (front) {
-        c.strokeStyle = '#2b3120';
-        c.lineWidth = 1.5;
-        c.beginPath();
-        for (const side of [-1, 1]) {
-          c.moveTo(side * 11.5 + shift, -4);
-          c.lineTo(side * 11 + shift, 10);
-        }
-        c.stroke();
-      }
-    }
-  } else if (desert) {
-    // A desert nomad: a hood in the player's colour, goggles and a sand scarf.
-    box(c, -16, -17, 32, 33, 13, '#202d34');
-    box(c, -15, -17, 30, 31, 12, color);
-    if (facingY >= -0.5 || dead) box(c, -11, -4, 22, 12, 6, '#c69a77');
-    box(c, -13, 6, 26, 10, 5, '#e6d3a8');
-    box(c, -13, 6, 26, 3, 2, '#cbb688');
-    box(c, -13, -12, 26, 4, 2, '#5a4632');
-    if (facingY >= -0.5 || dead)
-      for (const gx of [-6, 6]) {
-        box(c, gx - 4, -14, 8, 7, 3, '#5a4632');
-        box(c, gx - 3, -13, 6, 5, 2, '#9fd6e0');
-      }
   } else {
-    // A miner: hard hat with brim and lamp, face, and a work-jacket collar.
-    box(c, -16, -17, 32, 33, 13, '#202d34');
-    box(c, -15, -17, 30, 31, 12, color);
-    box(c, -14, 9, 28, 7, 5, '#3a4650');
-    box(c, -14, 10, 28, 2, 1, '#e8c35a');
-    box(c, -11, -2, 22, 13, 6, facingY < -0.5 && !dead ? '#455762' : '#c69a77');
-    box(c, -15, -5, 30, 3, 1.5, '#26364099');
-    box(c, -10, -12, 4, 7, 2, '#ffffff44');
-    box(c, -5, -14, 9, 2, 1, '#ffffff22');
-    box(c, 7, -11, 3, 5, 1.5, '#26364033');
+    // Boots step under the body, then the body in the outfit's main colour.
+    const body = jungle ? '#b39a68' : desert ? '#8b6f4c' : color;
+    box(c, -16, -17, 32, 33, 13, INK);
+    box(c, -15, -17, 30, 31, 12, body);
+    box(c, -15, 8, 30, 8, 5, '#00000026'); // lower body in shade
+    outfitBody(c, theme, color, front, turn);
+    // Boots step at the bottom of the body.
+    const boots = desert ? '#4d3c2b' : jungle ? '#5a4330' : volcano ? '#3a3027' : '#252e35';
+    for (const side of [-1, 1]) box(c, side * 6 - 4, 12.5 - side * step * 1.6, 8, 5, 2.5, boots);
+    if (front) {
+      box(c, -11 + turn, -9, 22, 19, 8, SKIN);
+      box(c, -11 + turn, 5, 22, 5, 4, SKIN_SHADE);
+    } else if (!desert) box(c, -12, -12, 24, 18, 9, HAIR); // back of the head
+    // Under a hat or helmet only the fringe and sides of the hair show.
+    if (!desert) spikyHair(c, turn, front, theme === 'default');
+    outfitTop(c, theme, color, front, turn);
+    // Hands swing opposite to the feet.
+    const glove = jungle || classic ? color : desert ? '#5c4a36' : volcano ? '#7a5a3a' : SKIN;
+    for (const side of [-1, 1]) {
+      box(c, side * 16 - 3.5, 3 + side * step * 1.8, 7, 7, 3.5, INK);
+      box(c, side * 16 - 2.5, 4 + side * step * 1.8, 5, 5, 2.5, glove);
+    }
   }
-  if (!lab && (facingY >= -0.5 || dead)) {
-    // One face for every map: focused eyes under short brows and a small,
-    // neutral mouth (a grin only when celebrating).
-    const offset = facingX * 3;
-    if (base && !dead) {
-      // Tactical sunglasses: a dark wraparound pair with a glint.
-      box(c, -10.5 + offset, 0.6, 21, 2, 1, '#0c1116');
-      for (const lens of [-9.5, 1]) {
-        box(c, lens + offset, 1, 8.5, 5.2, 2.2, '#141b22');
-        c.strokeStyle = '#9fd8ff66';
-        c.lineWidth = 1;
-        c.beginPath();
-        c.moveTo(lens + offset + 1.5, 4.8);
-        c.lineTo(lens + offset + 4, 1.8);
-        c.stroke();
-      }
-    }
-    for (const eye of base && !dead ? [] : [-5, 5]) {
-      const ex = eye + offset;
-      if (dead) {
-        c.strokeStyle = '#202d36';
-        c.lineWidth = 2;
-        c.beginPath();
-        c.moveTo(ex - 2, 2);
-        c.lineTo(ex + 2, 6);
-        c.moveTo(ex + 2, 2);
-        c.lineTo(ex - 2, 6);
-        c.stroke();
-        continue;
-      }
-      if (motion?.happy) {
-        c.strokeStyle = '#202d36';
-        c.lineWidth = 1.8;
-        c.beginPath();
-        c.moveTo(ex - 2, 5);
-        c.quadraticCurveTo(ex, 1.5, ex + 2, 5);
-        c.stroke();
-      } else {
-        box(c, ex - 1.2, 2, 2.6, 4, 1.2, '#1d2830');
-        box(c, ex - 0.4, 2.4, 1, 1.2, 0.5, '#ffffffcc');
-      }
-      // Level brows: a calm, neutral look.
-      c.strokeStyle = '#3b2a22';
-      c.lineWidth = 1.3;
-      c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(ex - 2.2, -0.4);
-      c.lineTo(ex + 2.2, -0.6);
-      c.stroke();
-    }
-    if (theme === 'volcano') {
-      box(c, -6 + offset, -16, 13, 10, 4, '#70563b');
-      box(c, -4 + offset, -15, 9, 8, 3, '#ddb879');
-      box(c, -3 + offset, -14, 7, 6, 2.5, '#fff0b6');
-      box(c, -2 + offset, -14, 3, 2, 1, '#fffce6');
-    }
-    if (!desert) {
-      box(c, offset - 0.2, 5.4, 2.2, 2.6, 1, '#a9785c'); // nose shadow
-      c.strokeStyle = '#5a4136';
-      c.lineWidth = 1.4;
-      c.lineCap = 'round';
-      c.beginPath();
-      if (motion?.happy && !dead) {
-        c.moveTo(-2 + offset, 8.5);
-        c.quadraticCurveTo(1 + offset, 11.5, 4 + offset, 8.5);
-      } else {
-        c.moveTo(-1 + offset, 9.5);
-        c.lineTo(3 + offset, 9.2);
-      }
-      c.stroke();
-    }
-  } else if (!lab) {
-    if (!cold && !base) outdoorTool(c, 0, 2, theme);
-    box(c, -4, 2, 8, 3, 1, '#26364077');
-  }
+  if (!lab && front) face(c, facingX * 3, theme, motion, dead);
+  else if (!lab && !cold && !classic && theme !== 'default') outdoorTool(c, 0, 2, theme);
   c.restore();
+}
+// Spiky hair: a dark cap with a crown of tufts; the helmet and hats hide most.
+function spikyHair(c, turn, front, crown) {
+  c.fillStyle = HAIR;
+  c.beginPath();
+  c.moveTo(-13 + turn, -8);
+  if (crown) {
+    const tips = [-12, -8, -4, 0, 4, 8, 12];
+    tips.forEach((tx, i) => {
+      c.lineTo(tx - 2 + turn, -14);
+      c.lineTo(tx + turn + (i % 2 ? 1 : -1), i % 2 ? -21 : -23);
+    });
+  } else c.lineTo(-13 + turn, -14);
+  c.lineTo(13 + turn, -14);
+  c.lineTo(13 + turn, -8);
+  if (front) {
+    // A jagged fringe over the forehead.
+    c.lineTo(8 + turn, -6);
+    c.lineTo(5 + turn, -9);
+    c.lineTo(1 + turn, -6);
+    c.lineTo(-3 + turn, -9);
+    c.lineTo(-7 + turn, -6);
+    c.lineTo(-10 + turn, -9);
+  }
+  c.closePath();
+  c.fill();
+  if (!crown) return;
+  c.strokeStyle = '#5a4336';
+  c.lineWidth = 1.2;
+  c.beginPath();
+  c.moveTo(-6 + turn, -17);
+  c.lineTo(-4 + turn, -21);
+  c.moveTo(3 + turn, -17);
+  c.lineTo(5 + turn, -20);
+  c.stroke();
+}
+// Outfit details on the body (under the face and head).
+function outfitBody(c, theme, color, front, turn) {
+  if (theme === 'volcano') {
+    // Overalls with straps and brass buckles.
+    box(c, -13, 5, 26, 11, 5, '#3d4a56');
+    if (front)
+      for (const side of [-1, 1]) {
+        box(c, side * 8 - 2 + turn, -2, 4, 9, 1.5, '#3d4a56');
+        box(c, side * 8 - 1.5 + turn, 5, 3, 3, 1, '#e8c35a');
+      }
+  } else if (theme === 'jungle') {
+    // Expedition shirt: chest pockets and a neckerchief in the player's colour.
+    if (front)
+      for (const side of [-1, 1]) {
+        box(c, side * 8 - 3.5 + turn, 9, 7, 5, 1.5, '#9c8455');
+        box(c, side * 8 - 3.5 + turn, 9, 7, 1.5, 0.8, '#7f6a42');
+      }
+    box(c, -9 + turn, 8, 18, 4, 2, color);
+  } else if (theme === 'desert') {
+    // A long hooded cloak: folds, a sash in the player's colour.
+    c.strokeStyle = '#6c5539';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    for (const fx of [-8, 0, 8]) {
+      c.moveTo(fx, 6);
+      c.lineTo(fx + 1, 15);
+    }
+    c.stroke();
+    box(c, -15, 6, 30, 4, 2, color);
+  } else box(c, -7 + turn, 10, 14, 3, 1.5, '#ffffff33'); // hoodie collar
+}
+// Headwear and face coverings, over the hair.
+function outfitTop(c, theme, color, front, turn) {
+  if (theme === 'classic') {
+    // Combat helmet on top only: camouflage blotches, a band in the player's
+    // colour and a short brim; the face and smile stay visible.
+    c.save();
+    c.beginPath();
+    c.roundRect(-14 + turn, -21, 28, 12, [10, 10, 3, 3]);
+    c.fillStyle = '#56633d';
+    c.fill();
+    c.clip();
+    for (const [bx, by, bw, bh, tone] of [
+      [-12, -20, 9, 5, '#3e4a2b'],
+      [-1, -19, 8, 4, '#7d8a55'],
+      [6, -16, 8, 5, '#3e4a2b'],
+      [-8, -15, 7, 4, '#7d8a55'],
+      [2, -13, 6, 3, '#2f3922'],
+    ]) {
+      c.fillStyle = tone;
+      c.beginPath();
+      c.ellipse(bx + bw / 2 + turn, by + bh / 2, bw / 2, bh / 2, 0.3, 0, Math.PI * 2);
+      c.fill();
+    }
+    c.restore();
+    box(c, -14 + turn, -12, 28, 3, 1.5, color);
+    box(c, -15 + turn, -9.5, 30, 2.5, 1.2, '#2f3922');
+  } else if (theme === 'volcano') {
+    // Miner's hard hat in the player's colour, with a brim and a lamp.
+    c.save();
+    c.beginPath();
+    c.roundRect(-14 + turn, -22, 28, 13, [11, 11, 3, 3]);
+    c.fillStyle = color;
+    c.fill();
+    c.restore();
+    box(c, -9 + turn, -21, 6, 2, 1, '#ffffff55');
+    box(c, -16 + turn, -10, 32, 3, 1.5, '#26364099');
+    if (front) {
+      box(c, -6 + turn, -19, 12, 9, 4, '#70563b');
+      box(c, -4 + turn, -18, 8, 7, 3, '#ddb879');
+      box(c, -3 + turn, -17, 6, 5, 2.5, '#fff0b6');
+    }
+  } else if (theme === 'jungle') {
+    // Cowboy hat: a wide brim, a dented crown and a band in the player's colour.
+    c.fillStyle = '#5e3f26';
+    c.beginPath();
+    c.ellipse(turn, -11, 20, 5, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#7a5232';
+    c.beginPath();
+    c.moveTo(-10 + turn, -11);
+    c.quadraticCurveTo(-10 + turn, -24, -3 + turn, -22);
+    c.quadraticCurveTo(turn, -19, 3 + turn, -22);
+    c.quadraticCurveTo(10 + turn, -24, 10 + turn, -11);
+    c.closePath();
+    c.fill();
+    box(c, -10 + turn, -15, 20, 3.5, 1.5, color);
+    c.strokeStyle = '#8f6741';
+    c.lineWidth = 1.2;
+    c.beginPath();
+    c.ellipse(turn, -11, 19, 4.2, 0, Math.PI * 1.05, Math.PI * 1.95);
+    c.stroke();
+  } else if (theme === 'desert') {
+    // The hood frames the face; a wrap covers the mouth and nose.
+    if (front) {
+      c.save();
+      c.beginPath();
+      c.roundRect(-15, -18, 30, 26, 12);
+      c.roundRect(-11 + turn, -9, 22, 15, 7);
+      c.fillStyle = '#a3865c';
+      c.fill('evenodd');
+      c.restore();
+      box(c, -11 + turn, 3, 22, 8, 4, '#6e5a3f');
+      box(c, -11 + turn, 3, 22, 2, 1, '#57472f');
+      box(c, -15, -18, 30, 3, 1.5, color);
+    } else {
+      box(c, -14, -18, 28, 24, 11, '#a3865c');
+      box(c, -14, -18, 28, 3, 1.5, color);
+    }
+  }
+}
+// One face for every map: tactical sunglasses and a sly, lopsided smile (a
+// wide grin when celebrating; crossed-out eyes when eliminated).
+function face(c, offset, theme, motion, dead) {
+  if (dead)
+    for (const eye of [-5, 5]) {
+      const ex = eye + offset;
+      c.strokeStyle = '#202d36';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(ex - 2, 1);
+      c.lineTo(ex + 2, 5);
+      c.moveTo(ex + 2, 1);
+      c.lineTo(ex - 2, 5);
+      c.stroke();
+    }
+  else {
+    box(c, -10.5 + offset, 0, 21, 2, 1, '#0c1116');
+    for (const lens of [-9.5, 1]) {
+      box(c, lens + offset, 0.4, 8.5, 5.2, 2.2, '#141b22');
+      c.strokeStyle = '#9fd8ff66';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(lens + offset + 1.5, 4.2);
+      c.lineTo(lens + offset + 4, 1.2);
+      c.stroke();
+    }
+  }
+  if (theme === 'desert') return; // the wrap covers mouth and nose
+  box(c, offset - 0.2, 5.6, 2.2, 2.4, 1, '#a9785c'); // nose shadow
+  c.strokeStyle = '#4e3429';
+  c.lineWidth = 1.5;
+  c.lineCap = 'round';
+  c.beginPath();
+  if (motion?.happy && !dead) {
+    c.moveTo(-3 + offset, 8.4);
+    c.quadraticCurveTo(1 + offset, 12.6, 5 + offset, 8);
+    c.stroke();
+    box(c, -1 + offset, 8.8, 4, 1.6, 0.8, '#ffffffcc');
+  } else {
+    // The sly smile: flat on one side, curling up on the other.
+    c.moveTo(-3 + offset, 9.6);
+    c.quadraticCurveTo(1.5 + offset, 10.6, 4.2 + offset, 8);
+    c.stroke();
+    box(c, 4.4 + offset, 7.2, 1.4, 1.4, 0.7, '#a9785c');
+  }
 }
 // Trace the actual union boundary, including concave corners and floor islands.
 // Geometry is built only when terrain changes, never during animation.

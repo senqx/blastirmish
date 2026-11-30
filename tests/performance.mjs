@@ -16,8 +16,8 @@ async function launch(theme) {
     click('#playMenu');click('#hostPlay');
     await until(()=>!document.querySelector('#lobbyPanel').hidden);
     for(let i=0;i<3;i++)click('#botPlus');
-    await until(()=>!document.querySelector('#chooseMap').disabled);
-    click('#chooseMap');document.querySelector('[data-arena="${theme}"]').click();click('#launchMatch');
+    await until(()=>!document.querySelector('#launchMatch').disabled);
+    document.querySelector('[data-arena="${theme}"]').click();click('#launchMatch');
     await until(()=>!document.body.classList.contains('in-menu') && Bridge.readState().time>0);
   })()`);
 }

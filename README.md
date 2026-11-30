@@ -28,9 +28,28 @@ The game opens with a short logo animation and a main menu with **Play** and
   device. Eliminated players respawn in their corner after 1.5 seconds, and
   rounds never end.
 
-There are no accounts; the last nickname is remembered on the device. A match
-needs at least two participants; 2v2 needs exactly two on each side. The lobby
-leader chooses the arena and layout, which stay fixed for the whole match.
+There are no accounts; the last nickname is remembered on the device. The lobby
+is one fixed screen: the four seats, bot count and skill, and the mode on one
+side; a swipeable arena carousel (Classic first and selected by default), the
+Big/Small layout choice and **Start match** on the other. A match needs at least
+two participants; 2v2 needs exactly two on each side. The lobby leader chooses
+the arena and layout, which stay fixed for the whole match.
+
+Every character shares one figure: a round body, spiky hair, tactical
+sunglasses and a sly grin. Each arena dresses it differently: a camo combat
+helmet (Classic), a miner's lamp helmet and pickaxe (Volcano), an expedition
+shirt, cowboy hat and machete (Wildgrove), warm clothes and skis (Frostfall),
+a sealed hazard suit (Lab) and a desert cloak (Dunes). The lobby shows the
+plain figure in a hoodie.
+
+Sound is synthesised in the browser with the Web Audio API, so the game ships
+no audio files. Each arena has its own short music loop (key, tempo, lead
+voice and hook) that gets busier when the final hazard starts, plus an arena
+hazard stinger and ambience. Effects cover menus, the countdown, bomb
+placement, explosions (chains are thinned and panned to where they happen),
+crates, power-ups, eliminations and round results. Settings has Music and
+Sound sliders; pausing muffles the music, and audio stops while the app is in
+the background.
 
 Every round starts with a 3-2-1 countdown. After a round, the result shows
 with a "Next round in 5" countdown, and the next round starts on its own. A
@@ -169,6 +188,7 @@ node tests/browser.mjs        # gameplay, HUD, phone layouts, pause, results
 node tests/maps-browser.mjs   # map mechanics, visuals, terrain cache
 node tests/menu-browser.mjs   # main menu, offline play, LAN discovery
 node tests/lobby-browser.mjs  # lobby rules and arena selection
+node tests/audio-browser.mjs  # music, effects, volume sliders and levels
 node tests/lan-browser.mjs    # two browsers in one LAN match
 python3 tests/lan.py          # LAN host protocol
 python3 tests/discovery.py    # UDP lobby discovery

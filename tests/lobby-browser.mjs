@@ -45,15 +45,18 @@ try {
     'The skill slider has no inset (the thumb reaches the end at 110%) and moves in 1% steps',
   );
   await b.assert(
-    "document.querySelector('#chooseMap').disabled && document.querySelector('#lobbyCount').textContent==='1 / 4 players'",
+    "document.querySelector('#launchMatch').disabled && document.querySelector('#lobbyCount').textContent==='1 / 4 players'",
     'Solo lobby cannot start',
+  );
+  await b.assert(
+    "document.querySelector('.arena-slide.selected').dataset.arena==='4' && document.querySelector('#arenaPrev').disabled",
+    'Classic is the default arena',
   );
   await b.js("document.querySelector('#botPlus').click()");
   await b.assert(
-    "!document.querySelector('#chooseMap').disabled && document.querySelector('#lobbyCount').textContent==='2 / 4 players'",
+    "!document.querySelector('#launchMatch').disabled && document.querySelector('#lobbyCount').textContent==='2 / 4 players'",
     'Adding one bot enables a 1v1 match',
   );
-  await b.click('#chooseMap');
   await b.click('[data-arena="2"]');
   await b.click('#launchMatch');
   await b.wait('readState().time>.1');
@@ -79,13 +82,15 @@ try {
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
   await b.js("document.querySelector('[data-mode=teams]').click()");
   await b.assert(
-    "!document.querySelector('#chooseMap').disabled",
+    "!document.querySelector('#launchMatch').disabled",
     'One human and three bots form balanced 2v2',
   );
   await b.js('(()=>{document.querySelector(\'[data-team="3"]\').click();})()');
-  await b.assert("document.querySelector('#chooseMap').disabled", 'Unbalanced teams cannot start');
+  await b.assert(
+    "document.querySelector('#launchMatch').disabled",
+    'Unbalanced teams cannot start',
+  );
   await b.js('(()=>{document.querySelector(\'[data-team="3"]\').click();})()');
-  await b.click('#chooseMap');
   await b.click('[data-arena="3"]');
   await b.click('#launchMatch');
   await b.wait('readState().time>.1');
@@ -101,7 +106,6 @@ try {
   await b.click('#hostPlay');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
-  await b.click('#chooseMap');
   await b.click('[data-arena="1"]');
   await b.click('#launchMatch');
   await b.wait('readState().time>.1');
@@ -125,23 +129,28 @@ try {
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
   await b.screenshot('lobby-phone.png');
-  await b.click('#chooseMap');
-  await b.screenshot('arenas-phone.png');
   await b.assert(
-    "(()=>{const card=document.querySelector('#mapPanel'),heights=[...document.querySelectorAll('[data-arena]')].map(a=>{a.click();return card.getBoundingClientRect().height;});document.querySelector('[data-arena=\"0\"]').click();return new Set(heights).size===1;})()",
-    'Switching arenas keeps the map card height unchanged',
+    "document.querySelector('.arena-slide').dataset.arena==='4'",
+    'Classic is first in the arena carousel',
+  );
+  await b.assert(
+    "(()=>{const card=document.querySelector('#lobbyPanel'),track=document.querySelector('#arenaTrack'),heights=[...document.querySelectorAll('[data-arena]')].map(a=>{a.click();return card.getBoundingClientRect().height;});document.querySelector('[data-arena=\"4\"]').click();return new Set(heights).size===1 && track.scrollWidth>track.clientWidth;})()",
+    'Switching arenas keeps the lobby height unchanged',
+  );
+  await b.js("document.querySelector('#arenaNext').click()");
+  await b.wait("document.querySelector('.arena-slide.selected').dataset.arena==='0'");
+  await b.assert(
+    "(()=>{const card=document.querySelector('.flow-card');return card.scrollHeight<=card.clientHeight+1 && [...document.querySelectorAll('.lobby-slot,#launchMatch,#botPlus')].every(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;});})()",
+    'The whole phone lobby fits one screen without scrolling',
   );
   await b.js(
-    "document.querySelector('.flow-card').scrollTop=600;document.querySelector('#flowBack').click();document.querySelector('#chooseMap').click();",
+    "document.querySelector('.flow-card').scrollTop=600;document.querySelector('#flowBack').click();",
   );
   await b.assert(
     "document.querySelector('.flow-card').scrollTop===0",
     'A newly opened menu page starts at its top',
   );
-  await b.assert(
-    "document.documentElement.scrollWidth<=390 && document.querySelector('.flow-card').scrollHeight>=document.querySelector('.flow-card').clientHeight",
-    'Phone lobby and arena selection fit and scroll',
-  );
+  await b.assert('document.documentElement.scrollWidth<=390', 'Phone lobby fits the width');
   if (b.errors.length) throw new Error(b.errors.join('\n'));
   console.log('Lobby/browser checks passed');
 } finally {

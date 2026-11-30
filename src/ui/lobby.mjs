@@ -1,55 +1,63 @@
 import { LanClient } from './network.mjs';
 import { explorer } from './visuals.mjs';
 
+// Arenas, by engine theme index. `order` is the carousel order (Classic first).
 export const ARENAS = [
   {
     id: 'volcano',
     name: 'Volcano',
-    description: 'Stay clear of lava. At 1:20, fractures begin swallowing the island.',
+    tagline: 'Lava & collapsing rock',
+    description: 'An island over a lava lake. At 1:20 the ground starts cracking and falling in.',
     hazard: 'GROUND UNSTABLE',
     message: 'The volcano is breaking apart!',
   },
   {
     id: 'jungle',
     name: 'Wildgrove',
+    tagline: 'One-way gates & poison flood',
     description:
-      'A temple maze with four open entrances. One-way gates in the outer corridors open only from one side, which changes every round, so read the arrows. Spikes rise from the floor after a warning rumble. At 1:20, poison water pours out of the temple and spreads through open corridors; closed gates hold it back.',
+      'A temple maze with spike traps and one-way gates. At 1:20 poison water floods out of the temple.',
     hazard: 'TEMPLE FLOOD',
     message: 'Poison water is pouring out of the temple!',
   },
   {
     id: 'ice',
     name: 'Frostfall',
+    tagline: 'Slippery & breakable ice',
     description:
-      'Release movement early: ice keeps you sliding. Fire weakens ice three times; the fourth separate exposure breaks it. Stay moving: five seconds of stillness freezes you. Keep moving to break free; stopping heals the shell; ice shields one explosion. At 1:20 an avalanche sweeps the iceberg from an announced side.',
+      'You slide on ice, fire cracks it, and standing still freezes you. At 1:20 an avalanche sweeps in.',
     hazard: 'AVALANCHE',
     message: 'An avalanche is coming—watch its direction!',
   },
   {
     id: 'lab',
     name: 'Lab',
+    tagline: 'Conveyors & black hole',
     description:
-      'Full-width conveyors carry scientists and chemical bombs. Paired edge portals lead to the opposite side. At 1:20, the containment core becomes a black hole. Nearby tiles spiral into it first; the entire lab is swallowed by 2:20.',
+      'Conveyor belts and edge portals move players and bombs. At 1:20 the core becomes a black hole.',
     hazard: 'CONTAINMENT LOST',
     message: 'The core has become a black hole!',
   },
   {
     id: 'classic',
     name: 'Classic',
+    tagline: 'Blocks & closing walls',
     description:
-      'Just stone pillars and brick blocks. At 1:20, walls drop one by one in a spiral from the edge toward the centre and crush anyone beneath them.',
+      'Pillars and brick blocks, nothing else. At 1:20 walls start dropping in a spiral.',
     hazard: 'WALLS CLOSING IN',
     message: 'The arena is closing in!',
   },
   {
     id: 'desert',
     name: 'Dunes',
+    tagline: 'Blast worms & giant worm',
     description:
-      'Sandstone pillars and clay jars under a hot sun. Every blast wakes a sandworm that bursts across three tiles a moment later. At 1:20, the giant worm starts eating the arena chunk by chunk. Rippling sand warns of both.',
+      'Blasts can wake a sandworm that bursts out across the sand. At 1:20 a giant worm eats the arena.',
     hazard: 'GIANT WORM',
     message: 'The giant worm is feeding!',
   },
 ];
+const ARENA_ORDER = [4, 0, 1, 2, 3, 5];
 
 const occupied = slot => slot.kind === 'host' || slot.kind === 'bot' || slot.connected;
 
@@ -97,8 +105,8 @@ const PAGES = {
   },
   map: {
     panel: 'mapPanel',
-    title: 'Choose your arena',
-    text: 'Same arena. Every round. Make it count.',
+    title: 'Sandbox',
+    text: 'Any arena, on your own. Add bots and tools once inside.',
   },
 };
 const SLOT_COLORS = ['#5dd9c0', '#f4b565', '#b497f5', '#ee879f'];
@@ -193,7 +201,7 @@ const defaultTeam = seat => (seat === 0 || seat === 3 ? 0 : 1);
 // Menu pages, guest lobby and LAN room setup. The game module owns matches.
 export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect, onWaiting }) {
   const el = id => document.getElementById(id);
-  const setup = { mode: 'ffa', skill: 60, arena: 0, layout: 0 };
+  const setup = { mode: 'ffa', skill: 60, arena: 4, layout: 0 };
   let page = 'home',
     route = 'host',
     client = null,
@@ -204,20 +212,81 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     searchTicket = 0,
     joinTicket = 0,
     nickname = '';
-  // Every description shares one grid cell, so the card keeps the height of the
-  // longest one and switching arenas never resizes it.
-  const descriptions = ARENAS.map(arena => {
-    const entry = document.createElement('div');
-    entry.append(Object.assign(document.createElement('p'), { textContent: arena.description }));
-    return entry;
+  // Arena carousel: a swipeable strip of cards (CSS scroll snapping) with
+  // arrows and dots. The card centred in the strip is the selected arena.
+  const slides = ARENA_ORDER.map(index => {
+    const arena = ARENAS[index],
+      card = document.createElement('button');
+    card.className = 'arena-slide';
+    card.dataset.arena = index;
+    card.setAttribute('role', 'option');
+    card.innerHTML = '<span class="arena-preview"></span><strong></strong><small></small><p></p>';
+    card.querySelector('strong').textContent = arena.name;
+    card.querySelector('small').textContent = arena.tagline;
+    card.querySelector('p').textContent = arena.description;
+    card.onclick = () => selectArena(index, true);
+    return card;
   });
-  descriptions[1].append(el('gemTrialOption'));
-  el('arenaDescription').replaceChildren(...descriptions);
-  const showDescription = () => {
-    descriptions.forEach((entry, i) => entry.classList.toggle('shown', i === setup.arena));
+  el('arenaTrack').replaceChildren(...slides);
+  el('arenaDots').replaceChildren(...slides.map(() => document.createElement('i')));
+  function selectArena(index, scroll) {
+    setup.arena = index;
+    const at = ARENA_ORDER.indexOf(index);
+    slides.forEach((card, i) => {
+      card.classList.toggle('selected', i === at);
+      card.setAttribute('aria-selected', String(i === at));
+    });
+    [...el('arenaDots').children].forEach((dot, i) => dot.classList.toggle('on', i === at));
+    el('arenaPrev').disabled = at === 0;
+    el('arenaNext').disabled = at === slides.length - 1;
+    el('gemTrialOption').hidden = index !== 1;
     el('mapError').hidden = true;
+    if (scroll) {
+      const track = el('arenaTrack'),
+        card = slides[at];
+      track.scrollTo({
+        left: card.offsetLeft - (track.clientWidth - card.offsetWidth) / 2,
+        behavior: 'smooth',
+      });
+    }
+  }
+  const stepArena = by => {
+    const at = ARENA_ORDER.indexOf(setup.arena) + by;
+    if (at >= 0 && at < slides.length) selectArena(ARENA_ORDER[at], true);
   };
-  showDescription();
+  el('arenaPrev').onclick = () => stepArena(-1);
+  el('arenaNext').onclick = () => stepArena(1);
+  el('arenaTrack').onkeydown = e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      stepArena(e.key === 'ArrowLeft' ? -1 : 1);
+    }
+  };
+  // After a swipe settles, the card nearest the centre is selected.
+  let settle = 0;
+  el('arenaTrack').onscroll = () => {
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      const track = el('arenaTrack'),
+        middle = track.scrollLeft + track.clientWidth / 2;
+      let nearest = 0;
+      slides.forEach((card, i) => {
+        const distance = Math.abs(card.offsetLeft + card.offsetWidth / 2 - middle);
+        if (
+          distance < Math.abs(slides[nearest].offsetLeft + slides[nearest].offsetWidth / 2 - middle)
+        )
+          nearest = i;
+      });
+      if (ARENA_ORDER[nearest] !== setup.arena) selectArena(ARENA_ORDER[nearest], false);
+    }, 90);
+  };
+  selectArena(setup.arena, false);
+  // The arena picker and Start button live in the lobby; Sandbox borrows them.
+  function mountPicker(lobbyView) {
+    el(lobbyView ? 'lobbyArenaSlot' : 'sandboxArenaSlot').append(el('arenaPicker'));
+    el(lobbyView ? 'lobbyLaunchSlot' : 'mapPanel').append(el('launchMatch'));
+    requestAnimationFrame(() => selectArena(setup.arena, true));
+  }
   try {
     nickname = localStorage.getItem(NICKNAME_KEY) ?? '';
   } catch {}
@@ -240,6 +309,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     el('resultTitle').textContent = info.title;
     el('resultText').textContent = info.text;
     if (next === 'nickname') setTimeout(() => el('nickname').focus(), 0);
+    if (next === 'lobby' || next === 'map') mountPicker(next === 'lobby');
   }
   function disconnect() {
     client?.leave();
@@ -342,7 +412,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       b.setAttribute('aria-pressed', String(b.dataset.mode === setup.mode));
     });
     const config = lobbyConfig(slots, setup.mode, setup.arena);
-    el('chooseMap').disabled = !!config.error || !editable;
+    el('launchMatch').disabled = !!config.error || !editable;
+    // Only the leader picks the arena and layout.
+    el('arenaPicker').classList.toggle('locked', !isLeader());
+    el('arenaLocked').hidden = isLeader();
     el('lobbyHint').textContent = !isLeader()
       ? 'Waiting for the lobby leader to start.'
       : config.error ||
@@ -382,7 +455,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     if (next.phase === 'closed') return onDisconnect('The host left the room.');
     if (next.phase === 'game') return onRemote(next, client);
     onWaiting();
-    if (page !== 'map' || !isLeader()) show('lobby');
+    if (page !== 'lobby') show('lobby');
     render();
   }
 
@@ -419,17 +492,6 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         document
           .querySelectorAll('[data-layout]')
           .forEach(b => b.setAttribute('aria-checked', String(b === button)));
-      }),
-  );
-  document.querySelectorAll('[data-arena]').forEach(
-    button =>
-      (button.onclick = () => {
-        setup.arena = Number(button.dataset.arena);
-        document.querySelectorAll('[data-arena]').forEach(b => {
-          b.classList.toggle('selected', b === button);
-          b.setAttribute('aria-pressed', String(b === button));
-        });
-        showDescription();
       }),
   );
 
@@ -588,10 +650,6 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     }
   }
 
-  el('chooseMap').onclick = () => {
-    render();
-    if (!el('chooseMap').disabled) show('map');
-  };
   el('launchMatch').onclick = async () => {
     if (route === 'sandbox')
       return onLaunch({
@@ -602,10 +660,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         names: [nickname || 'You', 'Bot 1', 'Bot 2', 'Bot 3'],
       });
     const config = lobbyConfig(slots, setup.mode, setup.arena);
-    if (config.error) {
-      render();
-      return show('lobby');
-    }
+    if (config.error) return render();
     const match = {
       ...config,
       layout: setup.layout,
@@ -638,11 +693,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     if (page === 'home') return false;
     joinTicket++;
     el('enterLobby').disabled = false;
-    if (page === 'map' && route === 'sandbox') show('play');
-    else if (page === 'map') {
-      show('lobby');
-      render();
-    } else if (page === 'nickname' && namePurpose !== 'enter') {
+    if (page === 'map')
+      show('play'); // the Sandbox arena page
+    else if (page === 'nickname' && namePurpose !== 'enter') {
       if (namePurpose === 'rename') show('settings');
       else return false; // the first-launch name has no page behind it
     } else if (['lobby', 'nickname', 'discovery'].includes(page)) {

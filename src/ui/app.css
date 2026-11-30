@@ -981,24 +981,7 @@ button:focus-visible {
   width: 23px;
   flex-shrink: 0;
 }
-#mapPicker {
-  text-align: left;
-  margin: 18px 0;
-}
-#mapPicker label {
-  display: block;
-  font-size: 10px;
-  letter-spacing: 1px;
-  color: #ffd49a;
-  margin-bottom: 8px;
-}
-#mapPicker small {
-  display: block;
-  margin-top: 7px;
-  font-size: 10px;
-  line-height: 1.4;
-  color: #a9b8bf;
-}
+
 .screen-overlay {
   overflow: auto;
   backdrop-filter: none;
@@ -1051,9 +1034,7 @@ button:focus-visible {
   .menu-card p {
     margin: 7px 0;
   }
-  #mapPicker {
-    margin: 10px 0;
-  }
+
   .menu-card > small {
     margin-top: 10px;
   }
@@ -1080,10 +1061,6 @@ button:focus-visible {
     width: 28px;
     height: 28px;
   }
-}
-
-#mapPicker label:not(:first-child) {
-  margin-top: 12px;
 }
 
 .screen-overlay {
@@ -1125,6 +1102,25 @@ button:focus-visible {
   width: 22px;
   height: 22px;
   accent-color: #edb36c;
+}
+.volume-settings {
+  display: grid;
+  gap: 10px;
+  padding: 10px 0 4px;
+}
+.volume-setting {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  font-weight: 800;
+  text-align: left;
+}
+.volume-setting input {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: #6fe0bf;
 }
 
 /* Shared arcade HUD: a consistent palette and icon language across maps. */
@@ -1488,8 +1484,7 @@ button:focus-visible {
   outline: 2px solid #67dfc1;
   outline-offset: 2px;
 }
-#nicknameForm > small,
-#mapPicker > small {
+#nicknameForm > small {
   display: block;
   color: #a6bbc6;
   font-size: 12px;
@@ -1578,31 +1573,7 @@ button:disabled {
   margin: 14px 0 18px;
   min-height: 36px;
 }
-.arena-cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-}
-.arena-card {
-  background: #223541;
-  border: 2px solid transparent;
-  border-radius: 14px;
-  padding: 9px;
-  text-align: left;
-}
-.arena-card.selected {
-  border-color: #6fe0bf;
-  background: #2c494c;
-}
-.arena-card strong {
-  display: block;
-  font-size: 14px;
-  margin: 7px 0 4px;
-}
-.arena-card small {
-  font-size: 10px;
-  color: #b6c7cd;
-}
+
 .arena-preview {
   display: block;
   height: 55px;
@@ -2337,20 +2308,7 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
 }
 
 /* Arena descriptions overlap in one cell: the card is as tall as the longest. */
-.arena-descriptions {
-  display: grid;
-  margin: 12px 0 0;
-}
-.arena-descriptions > div {
-  grid-area: 1 / 1;
-  visibility: hidden;
-}
-.arena-descriptions > .shown {
-  visibility: visible;
-}
-.arena-descriptions p {
-  margin: 0 0 6px;
-}
+
 .map-error {
   color: #ffb4a0;
 }
@@ -2609,25 +2567,14 @@ body.full-screen-play .action-control button {
   .in-menu[data-menu-page='map'] .flow-card {
     width: min(820px, 100%);
   }
-  .arena-cards {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+
   .arena-preview {
     height: 52px;
-  }
-  .arena-card strong {
-    margin: 4px 0 2px;
   }
 }
 
 /* Lobby: a lineup of seats. Players and bots show the in-game character in the
    seat colour; open seats are dashed outlines. Seats are not buttons. */
-.lobby-view #lobbySlots {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  margin: 14px 0;
-}
 .lobby-slot {
   display: flex;
   flex-direction: column;
@@ -2731,11 +2678,6 @@ body.full-screen-play .action-control button {
 }
 .leader-transfer {
   color: #ffe2a0 !important;
-}
-@media (max-width: 600px) {
-  .lobby-view #lobbySlots {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @media (orientation: landscape) and (max-height: 600px) {
   .lobby-slot {
@@ -2946,4 +2888,318 @@ body.full-screen-play .drag-pad {
   min-height: 44px;
   margin: 0;
   padding: 0 18px;
+}
+
+/* Lobby: one static screen. The lineup (seats, bots, skill, mode) and the
+   arena carousel are always visible, with Start in a fixed corner. */
+.in-menu .flow-card.lobby-view {
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, 100%);
+  height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow: hidden;
+  padding: 12px 18px 14px;
+}
+.lobby-view #flowEyebrow,
+.lobby-view #resultText,
+.lobby-view > small {
+  display: none;
+}
+.in-menu .lobby-view h1 {
+  margin: 2px 0 8px;
+  font-size: 24px;
+}
+.lobby-view #flowBack {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  font-size: 13px;
+}
+.lobby-screen:not([hidden]) {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: 'lineup' auto 'arena' minmax(0, 1fr) 'footer' auto / minmax(0, 1fr);
+  gap: 10px;
+  text-align: left;
+}
+.lobby-lineup {
+  grid-area: lineup;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+.lobby-arena-slot {
+  grid-area: arena;
+  display: flex;
+  min-height: 0;
+}
+.lobby-footer {
+  grid-area: footer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.lobby-footer #lobbyHint {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #a6bbc6;
+}
+.lobby-footer #launchMatch {
+  width: auto;
+  min-width: 170px;
+  min-height: 50px;
+  margin: 0;
+  font-size: 18px;
+}
+.lobby-screen #lobbySlots {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.lobby-screen .lobby-slot {
+  display: grid;
+  grid-template: 'figure name' auto 'figure role' auto 'action action' auto / 40px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+  padding: 5px 6px;
+  text-align: left;
+}
+.lobby-screen .slot-figure,
+.lobby-screen .slot-portrait {
+  grid-area: figure;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
+.lobby-screen .lobby-slot strong {
+  grid-area: name;
+  font-size: 13px;
+}
+.lobby-screen .slot-role {
+  grid-area: role;
+  font-size: 9px;
+}
+.lobby-screen .lobby-slot button {
+  grid-column: 1 / -1;
+  min-height: 28px;
+  margin-top: 4px;
+  font-size: 11px;
+}
+.lobby-screen .leader-crown {
+  top: -8px;
+  width: 20px;
+  height: 15px;
+}
+.lobby-screen .bot-mark {
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+}
+.lobby-screen .bot-counter {
+  padding: 4px 10px;
+}
+.lobby-screen .bot-counter button {
+  width: 38px;
+  height: 38px;
+  font-size: 22px;
+}
+.lobby-screen .skill-control {
+  margin: 0;
+}
+.flow-card .lobby-screen .skill-control input {
+  height: 30px;
+}
+.lobby-screen .choice-buttons button,
+.arena-picker .choice-buttons button {
+  min-height: 38px;
+  padding: 6px;
+}
+.lobby-screen .host-address {
+  margin: 0;
+}
+
+/* Arena carousel: swipe the strip (it snaps to a card) or use the arrows. */
+.arena-picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.arena-carousel {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+}
+.arena-track {
+  align-self: stretch;
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-width: 0;
+  padding: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  outline: none;
+}
+.arena-track::-webkit-scrollbar {
+  display: none;
+}
+.arena-slide {
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 10px 14px;
+  border: 2px solid #ffffff1a;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #2a4250, #1b2b37);
+  color: #e9f2f4;
+  text-align: center;
+  scroll-snap-align: center;
+  transition: border-color 0.2s;
+}
+.arena-slide.selected {
+  border-color: #6fe0bf;
+}
+.arena-slide > :not(.arena-preview) {
+  flex-shrink: 0;
+}
+.arena-slide .arena-preview {
+  display: block;
+  width: min(100%, 220px);
+  height: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 120px;
+  aspect-ratio: 160 / 110;
+}
+.arena-slide strong {
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff2d7;
+}
+.arena-slide small {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #ffd49a;
+  text-transform: uppercase;
+}
+.arena-slide p {
+  display: -webkit-box;
+  margin: 2px 0 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #b8c9d4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.carousel-arrow {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid #8fa7b4;
+  border-radius: 50%;
+  background: #24384a;
+  color: #fff2d7;
+}
+.flow-card .carousel-arrow {
+  width: 40px;
+  min-height: 40px;
+  margin: 0;
+}
+.carousel-arrow svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.carousel-arrow:disabled {
+  opacity: 0.25;
+}
+.arena-dots {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.arena-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffffff33;
+}
+.arena-dots i.on {
+  background: #6fe0bf;
+}
+.arena-picker .gem-trial,
+.arena-picker .map-error,
+.arena-picker .arena-locked {
+  margin: 0;
+  font-size: 11px;
+  text-align: center;
+}
+.arena-picker.locked .arena-carousel,
+.arena-picker.locked #layoutChoice {
+  pointer-events: none;
+  opacity: 0.6;
+}
+/* Sandbox: the same picker in the ordinary card. */
+#mapPanel .arena-picker {
+  height: min(330px, 52dvh);
+  margin: 6px 0 12px;
+}
+
+/* Landscape: lineup on the left; arena and Start on the right. */
+@media (orientation: landscape) {
+  .lobby-screen:not([hidden]) {
+    grid-template:
+      'lineup arena' minmax(0, 1fr)
+      'lineup footer' auto / minmax(0, 0.95fr) minmax(0, 1.05fr);
+    column-gap: 16px;
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  .in-menu .lobby-view h1 {
+    font-size: 20px;
+    margin-bottom: 6px;
+  }
+  .lobby-lineup {
+    gap: 5px;
+  }
+  .lobby-screen .lobby-heading {
+    font-size: 12px;
+  }
+  .arena-slide strong {
+    font-size: 17px;
+  }
+  .arena-slide p {
+    -webkit-line-clamp: 2;
+  }
 }

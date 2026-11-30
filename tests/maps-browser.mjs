@@ -30,7 +30,7 @@ try {
   );
   async function launch(theme) {
     await b.js(
-      `(async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));document.querySelector('#botPlus').click();document.querySelector('#chooseMap').click();document.querySelector('[data-arena="${theme}"]').click();document.querySelector('#launchMatch').click();})()`,
+      `(async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));document.querySelector('#botPlus').click();document.querySelector('[data-arena="${theme}"]').click();document.querySelector('#launchMatch').click();})()`,
     );
     await b.wait(
       `readState().arena==='${theme === 2 ? 'ice' : theme === 3 ? 'lab' : 'jungle'}' && readState().time>.01`,
@@ -173,9 +173,9 @@ try {
     'Southern solid and fragile sprites cover northern sprites on every map',
   );
   await b.js(
-    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click();document.querySelector('#chooseMap').click()",
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click()",
   );
-  await b.wait("!document.querySelector('#mapPanel').hidden");
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.screenshot('detailed-arena-icons.png');
   if (b.errors.length) throw new Error(b.errors.join('\n'));
   console.log('Map mechanic browser checks passed');

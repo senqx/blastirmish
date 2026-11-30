@@ -5,6 +5,7 @@ import { fallingWall, wallImpact, WALL_IMPACT_SECONDS } from './classic.mjs';
 import { blastWorm, giantWormBite, plasmaBomb, wormGone } from './dunes.mjs';
 import { poisonPool } from './temple.mjs';
 import { ARENAS, installLobby } from './lobby.mjs';
+import { createAudio } from './audio.mjs';
 import { installSandbox } from './sandbox.mjs';
 import {
   arenaSurface,
@@ -218,6 +219,7 @@ async function keepAwake(on) {
   }
 }
 function leaveMatch() {
+  audio.music('menu');
   sandbox.show(false);
   running = false;
   game = null;
@@ -334,6 +336,52 @@ preference('.haptics', 'blastirmish.haptics', true, value => (haptics = value));
 preference('.drag-controls', 'blastirmish.dragControls', false, value =>
   document.body.classList.toggle('drag-controls', value),
 );
+// Sound: two volume sliders (music, effects), each shown in both settings pages.
+const audio = createAudio();
+const volumes = { music: 50, sound: 80 };
+for (const kind of ['music', 'sound']) {
+  const sliders = document.querySelectorAll(`.${kind}-volume`),
+    storageKey = `blastirmish.${kind}Volume`;
+  const set = value => {
+    volumes[kind] = value;
+    sliders.forEach(slider => (slider.value = value));
+    audio.setVolumes(volumes.sound, volumes.music);
+  };
+  let stored = null;
+  try {
+    stored = localStorage.getItem(storageKey);
+  } catch {}
+  set(stored === null || isNaN(stored) ? volumes[kind] : Number(stored));
+  sliders.forEach(slider => {
+    slider.oninput = () => set(Number(slider.value));
+    slider.onchange = () => {
+      try {
+        localStorage.setItem(storageKey, slider.value);
+      } catch {}
+      if (kind === 'sound') audio.ui();
+    };
+  });
+}
+// Menu buttons click; game controls have their own sounds.
+document.addEventListener(
+  'click',
+  e => {
+    const button = e.target.closest('button, input[type=checkbox]');
+    if (!button || button.disabled || button.closest('.controls')) return;
+    audio.ui(
+      button.id.endsWith('Back') || button.id === 'flowBack'
+        ? 'back'
+        : button.classList.contains('primary')
+          ? 'confirm'
+          : 'click',
+    );
+  },
+  true,
+);
+const panOf = x => Math.max(-1, Math.min(1, (x / (WIDTH - 1)) * 2 - 1)) * 0.7;
+let lastCount = null,
+  ducked = false;
+
 function tick(pattern) {
   if (!haptics || !navigator.vibrate || visualTime - lastTick < 0.08) return;
   lastTick = visualTime;
@@ -368,6 +416,8 @@ function start() {
   revealAt = advanceAt = 0;
   hazardAt = celebrationAt = -Infinity;
   startsAt = visualTime + (game.sandbox ? -1 : ROUND_INTRO);
+  lastCount = null;
+  audio.music(game.arena);
   sandbox.show(!!game.sandbox);
   running = true;
   paused = localPause = shownResult = false;
@@ -385,6 +435,10 @@ const inPlay = () => running && !paused && visualTime >= startsAt;
 
 function showResult(result) {
   shownResult = true;
+  const champion = result.matchOver ? result.matchWinner : result.winner,
+    ours = id =>
+      game.teamMode ? game.players[id].team === game.players[humanId].team : id === humanId;
+  audio.result(champion === null ? 'draw' : ours(champion) ? 'win' : 'lose', result.matchOver);
   running = false;
   lobby.showResult();
   const you = id => id === humanId && !game.teamMode;
@@ -626,6 +680,9 @@ function update(dt) {
   ];
   game.move(humanId, ...(paused ? [0, 0] : input));
   const living = game.players.map(p => p.alive);
+  const stats = p => p.range + p.capacity + p.speed;
+  const bombsBefore = new Set(game.bombs.map(b => b.id)),
+    statsBefore = stats(game.players[humanId]);
   const oldGrid = game.grid,
     oldRevision = game.terrainRevision;
   const oldTime = game.time;
@@ -633,15 +690,21 @@ function update(dt) {
   if (oldTime < RULES.hazardStart && game.time >= RULES.hazardStart) {
     hazardAt = visualTime;
     tick([70, 60, 140]);
+    audio.hazard(game.arena);
   }
   if (oldRevision !== game.terrainRevision) {
     for (let y = game.arena === 'lab' ? 0 : 1; y < HEIGHT - (game.arena === 'lab' ? 0 : 1); y++)
       for (let x = game.arena === 'lab' ? 0 : 1; x < WIDTH - (game.arena === 'lab' ? 0 : 1); x++) {
         const before = oldGrid[y][x],
           after = game.tile(x, y);
-        if (before === 'fragile' && after === 'floor') crateBreaks.set(key(x, y), visualTime);
-        if (game.arena === 'classic' && before !== 'solid' && after === 'solid')
+        if (before === 'fragile' && after === 'floor') {
+          crateBreaks.set(key(x, y), visualTime);
+          audio.crate(panOf(x));
+        }
+        if (game.arena === 'classic' && before !== 'solid' && after === 'solid') {
           wallImpacts.set(key(x, y), visualTime);
+          audio.thud(panOf(x));
+        }
         if (before !== 'hazard' && after === 'hazard') floodBirths.set(key(x, y), visualTime);
         if (before !== 'void' && after === 'void')
           floorFalls.set(key(x, y), { at: visualTime, material: before });
@@ -665,10 +728,14 @@ function update(dt) {
     const id = `${worm.at}:${worm.cells}`;
     if (!blastWorms.has(id)) blastWorms.set(id, worm);
   }
+  let newFire = 0,
+    fireX = 0;
   for (const cell of game.fire.keys()) {
     if (!fireBirths.has(cell)) {
       fireBirths.set(cell, { at: visualTime, links: 0 });
       tick(20); // a chain reaction ticks once per 80 ms
+      newFire++;
+      fireX += cell % WIDTH;
     }
     const neighbors = [cell - WIDTH, cell + 1, cell + WIDTH, cell - 1];
     const trace = fireBirths.get(cell);
@@ -683,22 +750,27 @@ function update(dt) {
     cooling.set(cell, trail);
   }
   for (const cell of fireBirths.keys()) if (!game.fire.has(cell)) fireBirths.delete(cell);
-  for (const p of game.players)
-    if (living[p.id] && !p.alive)
-      eliminations.set(p.id, {
-        x: p.x,
-        y: p.y,
-        at: visualTime,
-        deathX: p.deathX,
-        deathY: p.deathY,
-        blastX: p.blastX,
-        blastY: p.blastY,
-        buried: game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard',
-        // Lava, space and the temple's poison water swallow a player.
-        fall:
-          game.tile(p.deathX, p.deathY) === 'void' ||
-          (game.arena === 'jungle' && game.tile(p.deathX, p.deathY) === 'hazard'),
-      });
+  if (newFire) audio.explosion(newFire / 5, panOf(fireX / newFire));
+  for (const b of game.bombs) if (!bombsBefore.has(b.id)) audio.place(panOf(b.x));
+  if (stats(game.players[humanId]) > statsBefore) audio.powerup();
+  for (const p of game.players) {
+    if (!living[p.id] || p.alive) continue;
+    eliminations.set(p.id, {
+      x: p.x,
+      y: p.y,
+      at: visualTime,
+      deathX: p.deathX,
+      deathY: p.deathY,
+      blastX: p.blastX,
+      blastY: p.blastY,
+      buried: game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard',
+      // Lava, space and the temple's poison water swallow a player.
+      fall:
+        game.tile(p.deathX, p.deathY) === 'void' ||
+        (game.arena === 'jungle' && game.tile(p.deathX, p.deathY) === 'hazard'),
+    });
+    audio.eliminated(p.id === humanId, eliminations.get(p.id).fall, panOf(p.x));
+  }
   if (game.result && !shownResult) showResult(game.result);
 }
 function paintRect(context, x, y, w, h, r, fill) {
@@ -1590,6 +1662,10 @@ export function renderFrame(now) {
   } else accumulator = 0;
   const intro = startsAt - visualTime;
   el('countdown').hidden = !running || intro <= -0.6;
+  const count = running && intro > -0.6 ? Math.max(0, Math.ceil(intro)) : null;
+  if (count !== lastCount && count !== null && !paused) audio.countdown(count);
+  lastCount = count;
+  if (ducked !== (running && paused)) audio.duck((ducked = running && paused));
   setText('countdown', intro > 0 ? String(Math.ceil(intro)) : 'GO!');
   if (game) {
     draw();

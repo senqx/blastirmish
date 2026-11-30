@@ -19,37 +19,37 @@ try {
   await b.click('#playMenu');
   await b.click('#hostPlay');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
-  await b.assert("document.querySelector('#chooseMap').disabled", 'LAN host alone cannot start');
+  await b.assert("document.querySelector('#launchMatch').disabled", 'LAN host alone cannot start');
   await b.js(
     "(()=>{const frame=document.createElement('iframe');frame.id='peer';frame.src='/?connect=1';frame.style='position:fixed;right:0;top:0;width:360px;height:800px;z-index:50';document.body.append(frame);})()",
   );
   await b.wait("document.querySelector('#peer')?.contentDocument.body?.dataset.ready==='true'");
   await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
   await b.js("document.querySelector('[data-mode=ffa]').click()");
-  await b.wait("!document.querySelector('#chooseMap').disabled");
+  await b.wait("!document.querySelector('#launchMatch').disabled");
   await b.assert(
-    "document.querySelector('#peer').contentDocument.querySelector('#chooseMap').disabled",
+    "document.querySelector('#peer').contentDocument.querySelector('#launchMatch').disabled",
     'Guest waits for host selection',
   );
   await b.js('document.querySelector(\'[data-leader="1"]\').click()');
   await b.wait(
-    "document.querySelector('[data-seat=\"1\"] .leader-crown') && !document.querySelector('#peer').contentDocument.querySelector('#chooseMap').disabled",
+    "document.querySelector('[data-seat=\"1\"] .leader-crown') && !document.querySelector('#peer').contentDocument.querySelector('#launchMatch').disabled",
   );
   await b.assert(
-    "document.querySelector('#chooseMap').disabled && document.querySelectorAll('[data-leader]').length===0",
+    "document.querySelector('#launchMatch').disabled && document.querySelectorAll('[data-leader]').length===0",
     'Crown transfer revokes the old leader’s controls',
   );
   await b.js(
     "document.querySelector('#peer').contentDocument.querySelector('[data-leader=\"0\"]').click()",
   );
   await b.wait(
-    "!document.querySelector('#chooseMap').disabled && document.querySelector('[data-seat=\"0\"] .leader-crown')",
+    "!document.querySelector('#launchMatch').disabled && document.querySelector('[data-seat=\"0\"] .leader-crown')",
   );
   await b.js(
     "(async()=>{const {RemoteArena}=await import('/network.mjs');const tick=RemoteArena.prototype.tick;RemoteArena.prototype.tick=function(...args){tick.apply(this,args);window.lanState=this;};await document.querySelector('#peer').contentWindow.eval(`(async()=>{const {RemoteArena}=await import('/network.mjs');const tick=RemoteArena.prototype.tick;RemoteArena.prototype.tick=function(...args){tick.apply(this,args);window.lanState=this;};})()`);})()",
   );
   await b.js(
-    "document.querySelector('#chooseMap').click();document.querySelector('[data-arena=\"3\"]').click();document.querySelector('#launchMatch').click()",
+    "document.querySelector('[data-arena=\"3\"]').click();document.querySelector('#launchMatch').click()",
   );
   await b.wait(
     "window.lanState?.time>.1 && document.querySelector('#peer').contentWindow.lanState?.time>.1",

@@ -32,7 +32,7 @@ try {
   );
   await b.wait("!document.querySelector('#homePanel').hidden");
   await b.js(
-    "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('#chooseMap').click();document.querySelector('#launchMatch').click();};})()",
+    "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('[data-arena=\"0\"]').click();document.querySelector('#launchMatch').click();};})()",
   );
   await b.assert(
     "!document.querySelector('#overlay').hidden && !document.querySelector('#homePanel').hidden && !document.querySelector('#playMenu').hidden && !document.querySelector('#menuSettings').hidden",
@@ -59,7 +59,7 @@ try {
   await b.js(
     "for(let i=0;i<3;i++)document.querySelector('#botPlus').click();const s=document.querySelector('#botSkill');s.value='110';s.dispatchEvent(new Event('input'));s.dispatchEvent(new Event('change'))",
   );
-  await b.click('#chooseMap');
+  await b.click('[data-arena="0"]');
   await b.click('#launchMatch');
   await b.assert(
     "document.querySelector('#countdown').textContent==='3' && !document.querySelector('#countdown').hidden && readState().time===0",
@@ -106,7 +106,7 @@ try {
   await b.click('#hostPlay');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click()");
-  await b.click('#chooseMap');
+  await b.click('[data-arena="0"]');
   await b.click('#launchMatch');
   await b.wait('readState().time > .1');
   await b.assert(
