@@ -106,26 +106,26 @@ try {
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.click('#botPlus');
-  await b.wait("!document.querySelector('#botsOnly').disabled");
-  await b.click('#botsOnly');
+  await b.wait("!document.querySelector('#lobbyBadge').disabled");
+  await b.click('#lobbyBadge');
   await b.wait(
-    "document.querySelector('#botsOnly').checked && !document.querySelector('#botsOnly').disabled",
+    "(document.querySelector('#lobbyBadge').getAttribute('aria-checked')==='false') && !document.querySelector('#lobbyBadge').disabled",
   );
   await b.assert(
     "(async()=>!(await fetch('/api/discover').then(r=>r.json())).servers.length)()",
     'Bots-only rooms are withdrawn from LAN discovery',
   );
-  await b.click('#botsOnly');
+  await b.click('#lobbyBadge');
   await b.wait(
-    "!document.querySelector('#botsOnly').checked && !document.querySelector('#botsOnly').disabled",
+    "!(document.querySelector('#lobbyBadge').getAttribute('aria-checked')==='false') && !document.querySelector('#lobbyBadge').disabled",
   );
   await b.assert(
     "document.querySelector('#botCount').textContent==='1'",
     'Reopening on LAN preserves the lineup',
   );
-  await b.click('#botsOnly');
+  await b.click('#lobbyBadge');
   await b.wait(
-    "document.querySelector('#botsOnly').checked && !document.querySelector('#botsOnly').disabled",
+    "(document.querySelector('#lobbyBadge').getAttribute('aria-checked')==='false') && !document.querySelector('#lobbyBadge').disabled",
   );
   await b.click('#botPlus');
   await b.click('#botPlus');
@@ -146,7 +146,7 @@ try {
     'LAN search handles no open lobbies',
   );
   await b.js(
-    "(async()=>{window.peer=await fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname:'Nearby host'})}).then(r=>r.json());document.querySelector('#refreshServers').click();})()",
+    "(async()=>{window.peer=await fetch('/api/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname:'Nearby host',version:(await import('/version.mjs')).VERSION})}).then(r=>r.json());document.querySelector('#refreshServers').click();})()",
   );
   await b.wait("document.querySelector('#serverList').children.length===1");
   await b.assert(
@@ -181,6 +181,12 @@ try {
   await b.assert(
     "document.querySelector('#sandboxPlay').getBoundingClientRect().bottom<844",
     'All three play routes fit on a phone',
+  );
+  await b.send('Page.navigate', { url: 'http://127.0.0.1:18810/?connect=1' });
+  await b.wait("document.querySelector('#discoveryStatus')?.textContent.includes('newer version')");
+  await b.assert(
+    "document.querySelector('#lobbyPanel').hidden",
+    'Unversioned handoff from a legacy app cannot reserve a seat',
   );
   if (b.errors.length) throw Error(b.errors.join('\n'));
   console.log('Main menu, offline play and LAN discovery checks passed');

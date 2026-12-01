@@ -30,6 +30,7 @@ public class NearbyLobby extends Plugin {
     private WifiManager.MulticastLock receiveLock;
     private volatile JSONObject advert;
     private String roomId;
+    private String version;
     private int port;
     private InetAddress address;
 
@@ -49,6 +50,7 @@ public class NearbyLobby extends Plugin {
     @PluginMethod public void start(PluginCall call) {
         try {
             shutdown();
+            version=getContext().getPackageManager().getPackageInfo(getContext().getPackageName(),0).versionName;
             address = lan().getAddress();
             server = new NanoHTTPD(address.getHostAddress(), 0) {
                 @Override public Response serve(IHTTPSession s) { return handle(s); }
@@ -73,7 +75,7 @@ public class NearbyLobby extends Plugin {
         } catch (Exception e) { shutdown(); call.reject("LAN unavailable: " + e.getMessage()); }
     }
     private JSONObject announcement(String name, int players, String mode) {
-        return new JSObject().put("id", roomId).put("name", name + "'s lobby").put("port", port)
+        return new JSObject().put("id", roomId).put("version",version).put("name", name + "'s lobby").put("port", port)
                 .put("players", players).put("mode", mode);
     }
     @PluginMethod public void advertise(PluginCall call) {
@@ -140,6 +142,12 @@ public class NearbyLobby extends Plugin {
             if (!authority.equals(s.getHeaders().get("host")))
                 return error(NanoHTTPD.Response.Status.FORBIDDEN,"Use the lobby address.");
             if (s.getMethod()==NanoHTTPD.Method.GET) {
+                if(path.equals("/api/version")){
+                    NanoHTTPD.Response r=json(NanoHTTPD.Response.Status.OK,new JSObject().put("version",version));
+                    r.addHeader("Access-Control-Allow-Origin","*");
+                    return r;
+                }
+                if(path.equals("/build.json")) return json(NanoHTTPD.Response.Status.OK,new JSObject().put("version",version));
                 if(path.equals("/api/info")) return json(NanoHTTPD.Response.Status.OK,new JSObject().put("lan",true));
                 if(path.equals("/")) path="/index.html";
                 if(!path.matches("/(?:engine/|icons/)?[a-zA-Z0-9_-]+\\.(?:html|mjs|wasm|css|svg|png|webmanifest)"))

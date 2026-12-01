@@ -9,6 +9,9 @@ def get(path):
 
 
 def post(path, data={}, token=None):
+    if path == "join" and "version" not in data:
+        from pathlib import Path
+        data = {**data, "version": json.loads((Path(__file__).resolve().parents[1]/"src/ui/build.json").read_text())["version"]}
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token

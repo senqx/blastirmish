@@ -1,3 +1,4 @@
+import { VERSION, mismatch } from './version.mjs';
 import { occupied, lobbyConfig } from './lineup.mjs';
 import { LanClient } from './network.mjs';
 import { explorer } from './visuals.mjs';
@@ -371,10 +372,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     const editable = isLeader() && !busy;
     el('lobbyCount').textContent = `${count} / 4 players`;
     el('lobbyBadge').textContent = client ? 'LAN' : 'OFFLINE';
-    el('botsOnly').checked = !client;
-    el('botsOnly').disabled =
+    el('lobbyBadge').setAttribute('aria-checked', String(!!client));
+    el('lobbyBadge').title = client ? 'LAN hosting on' : 'LAN hosting off';
+    el('lobbyBadge').disabled =
       !editable || !capability?.lan || slots.filter(s => s.connected).length > 1;
-    el('botsOnly').parentElement.hidden = !isLeader();
     el('hostAddress').hidden = !client || !isLeader();
     el('hostAddress').textContent = client
       ? `Invite friends: ${client.address || capability?.addresses?.[0] || location.origin}`
@@ -526,7 +527,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         const details = document.createElement('small');
         details.textContent = `${server.players} / 4 players · ${server.mode === 'teams' ? 'Team battle' : 'Free for all'}`;
         button.append(name, details);
-        button.onclick = () => joinAddress(server.url);
+        button.onclick = () => joinAddress(server.url, server.version ?? null);
         el('serverList').append(button);
       }
       el('discoveryStatus').textContent = servers.length
@@ -540,19 +541,42 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       if (ticket === searchTicket) el('refreshServers').disabled = false;
     }
   }
-  function joinAddress(address) {
+  async function joinAddress(address, advertised) {
     try {
       const url = new URL(address.includes('://') ? address : `http://${address}`);
       if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password)
         throw Error();
+      const ticket = searchTicket;
+      let hostVersion = advertised;
+      if (hostVersion === undefined) {
+        const endpoint = url.origin + '/api/version';
+        try {
+          const http = native && window.Capacitor.Plugins.CapacitorHttp;
+          const info = http
+            ? (await http.get({ url: endpoint, connectTimeout: 2500, readTimeout: 2500 })).data
+            : await (
+                await fetch(endpoint, { cache: 'no-store', signal: AbortSignal.timeout(3000) })
+              ).json();
+          hostVersion = info?.version;
+        } catch {
+          throw Error(
+            'Cannot verify this lobby. Check the address and make sure the host has updated.',
+          );
+        }
+      }
+      if (ticket !== searchTicket || page !== 'discovery') return;
+      const problem = mismatch(hostVersion);
+      if (problem) throw Error(problem);
       if (url.origin === location.origin) return ask('connect');
       // Another host serves its own copy of the game; continue there.
       url.pathname = '/';
-      url.search = 'connect=1';
+      url.search = 'joinVersion=' + encodeURIComponent(VERSION);
       location.assign(url.href);
-    } catch {
+    } catch (e) {
       el('discoveryStatus').textContent =
-        'Enter a valid lobby address, such as 192.168.1.20:18810.';
+        e.message && !(e instanceof TypeError)
+          ? e.message
+          : 'Enter a valid lobby address, such as 192.168.1.20:18810.';
     }
   }
 
@@ -626,7 +650,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     client = room = null;
     return true;
   }
-  el('botsOnly').onchange = async () => {
+  el('lobbyBadge').onclick = async () => {
     if (busy || !isLeader() || !capability?.lan) return render();
     const ticket = joinTicket;
     let pending;
@@ -771,7 +795,12 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   return {
     back,
     home: () => (nickname ? show('home') : askName('first')),
-    connectHere: () => ask('connect'),
+    connectHere: source => {
+      const problem = mismatch(VERSION, source ?? '0');
+      if (!problem) return ask('connect');
+      show('discovery');
+      el('discoveryStatus').textContent = problem;
+    },
     leave() {
       joinTicket++;
       searchTicket++;

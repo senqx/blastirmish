@@ -199,3 +199,13 @@ the same 1,008 seeded rounds across six arenas:
 
 Retained the shipped brain. The preparation objective increased resource
 collection but did not improve the escape or combat measurements on this set.
+
+The combat preparation experiment mixes self-play against the frozen parent
+(50% of selection rounds) with starter opponents at 60% and 100% (25% each).
+Both candidate and parent play the same seeds, seats and opponents. Before
+the hazard, each crate earns 0.025 points (up to six), each pickup 0.065
+(up to three). The trial uses `--elimination-reward 2.5 --suicide-penalty 5`.
+Before promoting a mutant, climb also checks fresh rounds against ordinary
+bots: eliminations must increase, win rate cannot fall more than 2.5 percentage
+points and suicides cannot rise more than 1.5 points. Use the separate bench
+schedule before choosing a brain for release.

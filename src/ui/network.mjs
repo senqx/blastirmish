@@ -1,3 +1,4 @@
+import { VERSION, mismatch } from './version.mjs';
 // LAN transport. The host's native C++ process owns simulation and round results.
 export class LanClient {
   constructor() {
@@ -31,7 +32,19 @@ export class LanClient {
     return reply;
   }
   async join(nickname, intent = 'join') {
-    const reply = await this.request('join', { nickname, intent });
+    // A legacy host would silently ignore the version in a join request.
+    // Require its public version first, before reserving a seat.
+    let host;
+    try {
+      host = (
+        await (
+          await fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(3000) })
+        ).json()
+      ).version;
+    } catch {}
+    const problem = mismatch(host);
+    if (problem) throw Error(problem);
+    const reply = await this.request('join', { nickname, intent, version: VERSION });
     this.token = reply.token;
     this.seat = reply.seat;
     this.leader = reply.room.leader;

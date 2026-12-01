@@ -603,9 +603,16 @@
             <section class="lobby-lineup" aria-label="Lineup">
               <div class="lobby-heading">
                 <span id="lobbyCount">1 / 4 players</span
-                ><label class="lobby-privacy"
-                  ><input type="checkbox" id="botsOnly" />Bots only</label
-                ><span id="lobbyBadge" class="guest-badge">LOCAL LOBBY</span>
+                ><button
+                  id="lobbyBadge"
+                  class="guest-badge"
+                  type="button"
+                  role="switch"
+                  aria-label="LAN hosting"
+                  aria-checked="false"
+                >
+                  OFFLINE
+                </button>
               </div>
               <p id="hostAddress" class="host-address" hidden></p>
               <div id="lobbySlots" aria-label="Players in this lobby"></div>

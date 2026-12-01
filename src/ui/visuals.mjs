@@ -482,7 +482,7 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
     c.stroke();
     // A compact parka hood preserves the toy silhouette and player color.
     box(c, -16, -17, 32, 33, 14, '#253541');
-    box(c, -15, -17, 30, 31, 13, color);
+    box(c, -15, -17, 30, 31, 13, '#597788');
     box(c, -12, 8, 24, 6, 5, '#20354144');
     if (facingY >= -0.5 || dead) {
       box(c, -13, -12, 26, 25, 12, '#bfa887');
@@ -540,6 +540,17 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
       c.moveTo(-8 + off, -3);
       c.quadraticCurveTo(-2 + off, -6, 6 + off, -3);
       c.stroke();
+      if (motion?.happy && !dead) {
+        // The sealed visor stays shut; two curved readouts express the win.
+        c.strokeStyle = '#a6ddd0';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        for (const eye of [-5, 4]) {
+          c.moveTo(eye - 2, 2);
+          c.quadraticCurveTo(eye, -2, eye + 2, 2);
+        }
+        c.stroke();
+      }
       box(c, -4, 10, 8, 5, 2, '#5d7375');
       box(c, -2, 11, 4, 2, 1, '#b9c9bb');
     } else {
@@ -549,7 +560,15 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
     }
   } else {
     // Boots step under the body, then the body in the outfit's main colour.
-    const body = jungle ? '#b39a68' : desert ? '#8b6f4c' : color;
+    const body = jungle
+      ? '#b39a68'
+      : desert
+        ? '#8b6f4c'
+        : classic
+          ? '#687154'
+          : volcano
+            ? '#806955'
+            : color;
     box(c, -16, -17, 32, 33, 13, INK);
     box(c, -15, -17, 30, 31, 12, body);
     box(c, -15, 8, 30, 8, 5, '#00000026'); // lower body in shade
@@ -565,7 +584,15 @@ export function explorer(c, x, y, id, color, time, motion, dead = false, theme =
     if (!desert) spikyHair(c, turn, front, theme === 'default');
     outfitTop(c, theme, color, front, turn);
     // Hands swing opposite to the feet.
-    const glove = jungle || classic ? color : desert ? '#5c4a36' : volcano ? '#7a5a3a' : SKIN;
+    const glove = classic
+      ? '#494d3e'
+      : jungle
+        ? color
+        : desert
+          ? '#5c4a36'
+          : volcano
+            ? '#7a5a3a'
+            : SKIN;
     for (const side of [-1, 1]) {
       box(c, side * 16 - 3.5, 3 + side * step * 1.8, 7, 7, 3.5, INK);
       box(c, side * 16 - 2.5, 4 + side * step * 1.8, 5, 5, 2.5, glove);
@@ -687,13 +714,14 @@ function outfitTop(c, theme, color, front, turn) {
     box(c, 6, -12, 6, 3, 1, color);
     c.restore();
   } else if (theme === 'volcano') {
-    // Miner's hard hat in the player's colour, with a brim and a lamp.
+    // Ochre hard hat with a team-colour safety band.
     c.save();
     c.beginPath();
     c.roundRect(-14 + turn, -22, 28, 13, [11, 11, 3, 3]);
-    c.fillStyle = color;
+    c.fillStyle = '#bd8e50';
     c.fill();
     c.restore();
+    box(c, -14 + turn, -12, 28, 3, 1, color);
     box(c, -9 + turn, -21, 6, 2, 1, '#ffffff55');
     box(c, -16 + turn, -10, 32, 3, 1.5, '#26364099');
     if (front) {
@@ -782,11 +810,21 @@ function face(c, offset, theme, motion, dead) {
     c.restore();
   }
   if (theme === 'desert') return;
+  if (!motion?.happy || dead) {
+    c.strokeStyle = '#704b42';
+    c.lineWidth = 1.35;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(offset - 2.8, 7);
+    c.quadraticCurveTo(offset + 0.8, 8.8, offset + 3.7, 6.4);
+    c.stroke();
+    return;
+  }
   c.fillStyle = '#603a32';
   c.beginPath();
   c.moveTo(offset - 4, 6.3);
   c.quadraticCurveTo(offset + 0.4, 8.5, offset + 6, 4.8);
-  c.quadraticCurveTo(offset + 3, motion?.happy && !dead ? 15 : 11.6, offset - 4, 6.3);
+  c.quadraticCurveTo(offset + 3, 15, offset - 4, 6.3);
   c.fill();
   if (!dead) {
     c.strokeStyle = '#fff0d6';

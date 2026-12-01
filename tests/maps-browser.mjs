@@ -63,6 +63,33 @@ try {
   await b.screenshot('avalanche-burial.png');
   await b.js("document.querySelector('#confirmLeave').click()");
   await launch(1);
+  // Substitute only the rendered positions after a real engine tick. Observe the
+  // roof composite in successive frames, including after the local player dies.
+  await b.js(`(()=>{
+    const tick=Arena.prototype.tick,draw=CanvasRenderingContext2D.prototype.drawImage;
+    window.roomPose='outside';window.roofOpacity=[];
+    CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+      if(image.width===320 && image.height===216)window.roofOpacity.push(this.globalAlpha);
+      return draw.call(this,image,...args);
+    };
+    Arena.prototype.tick=function(dt){tick.call(this,dt);const [local,guest]=this.players;
+      guest.x=6;guest.y=6;
+      if(roomPose!=='outside'){local.x=7;local.y=6;local.alive=roomPose==='inside';}
+    };
+    window.restoreRoof=()=>{Arena.prototype.tick=tick;CanvasRenderingContext2D.prototype.drawImage=draw;};
+  })()`);
+  await b.wait(
+    'roofOpacity.at(-1)===1',
+    'A guest inside does not uncover the roof for an outside player',
+  );
+  await b.js("roomPose='inside'");
+  await b.wait('Math.abs(roofOpacity.at(-1)-.2)<.01', 'The local occupant sees through the roof');
+  await b.wait("document.querySelector('#countdown').hidden");
+  await b.screenshot('temple-interior.png');
+  await b.js("roomPose='spectator'");
+  await b.wait('roofOpacity.at(-1)===1', 'A dead observer cannot reveal temple occupants');
+  await b.js('restoreRoof()');
+
   await b.js('fixture.tick(80.1)');
   await b.wait("readState().grid.flat().includes('hazard')");
   await b.assert(

@@ -1752,20 +1752,33 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   width: 100%;
   height: 100%;
 }
-.lobby-privacy {
+#lobbyBadge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 12px;
-  cursor: pointer;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  min-width: 78px;
+  padding: 4px 9px;
+  font-size: 11px;
+  color: #e7eceb;
+  background: #394653;
 }
-.flow-card .lobby-privacy input {
-  width: 18px;
-  height: 18px;
-  min-height: 0;
-  padding: 0;
-  margin: 0;
-  accent-color: #6fe0bf;
+#lobbyBadge::before {
+  content: '';
+  height: 8px;
+  width: 8px;
+  background: #abb3bb;
+  border-radius: 50%;
+}
+#lobbyBadge[aria-checked='true'] {
+  background: #254b46;
+}
+#lobbyBadge[aria-checked='true']::before {
+  background: #85efbf;
+}
+#lobbyBadge:disabled {
+  opacity: 0.8;
 }
 
 /* First impression: quiet scenery, clear controls, distinct menu scenes. */

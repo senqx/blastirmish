@@ -6,6 +6,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = json.loads((ROOT / "dist/app/build.json").read_text())["version"]
 LOCK = threading.RLock()
 ROUND_INTRO = 3.0  # Seconds of "3, 2, 1" before each round, matching offline play.
 # Seconds from a round result to the next round: celebration, then a countdown.
@@ -190,6 +191,7 @@ def announcement(port):
         leader = ROOM.slots[ROOM.leader]
         return {
             "id": ROOM.room_id,
+            "version": VERSION,
             "name": f"{leader['name']}'s lobby",
             "port": port,
             "players": sum(s is not None for s in ROOM.slots),
@@ -251,6 +253,7 @@ def discover_lobbies(port):
                 found[str(reply.get("id", url))[:80]] = {
                     "url": url,
                     "name": str(reply["name"])[:60],
+                    "version": reply.get("version"),
                     "players": players,
                     "mode": reply.get("mode", "ffa"),
                 }
@@ -294,6 +297,8 @@ class Handler(SimpleHTTPRequestHandler):
         data = json.dumps(body).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
+        if self.path == "/api/version":
+            self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
@@ -301,6 +306,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
+        if url.path == "/api/version":
+            self.response(200, {"version": VERSION})
+            return
         if url.path == "/api/info":
             self.response(
                 200,
@@ -363,6 +371,12 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError("Invalid request body.")
             with LOCK:
                 if path == "/api/join":
+                    if data.get("version") != VERSION:
+                        client = str(data.get("version") or "0").split(".")
+                        required = tuple(map(int, VERSION.split(".")))
+                        older = len(client) <= 3 and all(n.isascii() and n.isdigit() and len(n) <= 6 for n in client) and tuple(map(int, client)) < required
+                        self.response(409, {"error": "This lobby uses a newer version. Please update your game to connect." if older else f"This lobby requires Blastirmish {VERSION}. Update the host or use a matching build."})
+                        return
                     name = str(data.get("nickname", "")).strip()[:20]
                     if not name:
                         raise ValueError("Enter a nickname.")

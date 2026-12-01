@@ -1,3 +1,4 @@
+import { VERSION, mismatch } from './version.mjs';
 // A phone hosts its C++ arena through WASM. The native plugin serves the game
 // to browsers and forwards room commands; only the host advances simulation.
 import { Arena } from './engine/bridge.mjs';
@@ -78,6 +79,8 @@ export class PhoneHost {
           status = 200;
         try {
           if (e.path === 'join') {
+            const problem = mismatch(VERSION, e.data.version ?? '0');
+            if (problem) throw Error(problem);
             if (e.data.intent === 'create') throw Error('Use Connect to join this lobby.');
             body = this.add(e.data.nickname);
             this.publish();

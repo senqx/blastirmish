@@ -5,6 +5,9 @@ BASE = "http://127.0.0.1:18810"
 
 
 def call(path, data={}, token=None, expect=200):
+    if path == "join" and "version" not in data:
+        from pathlib import Path
+        data = {**data, "version": json.loads((Path(__file__).resolve().parents[1]/"src/ui/build.json").read_text())["version"]}
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -22,6 +25,8 @@ def call(path, data={}, token=None, expect=200):
     return body
 
 
+call("join", {"nickname":"Old", "version":"1.0.10"}, expect=409)
+call("join", {"nickname":"Missing", "version":None}, expect=409)
 host = call("join", {"nickname": "Host"})
 guest = call("join", {"nickname": "Guest"})
 assert (host["seat"], guest["seat"]) == (0, 1)

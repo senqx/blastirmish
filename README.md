@@ -15,7 +15,7 @@ Android: download the signed APK from the [latest release](https://github.com/se
 The game opens with a short logo animation and a main menu with **Play** and
 **Settings**. Play offers three routes:
 
-- **Create lobby:** add bots or wait for players. On Android or the LAN launcher the lobby is discoverable immediately. Select **Bots only** to withdraw it, or clear the checkbox to host the same lineup again.
+- **Create lobby:** add bots or wait for players. On Android or the LAN launcher the lobby is discoverable immediately. Tap **LAN** to go offline, or **OFFLINE** to host the same lineup again.
 - **Connect:** find LAN lobbies on the same network and join one as a guest.
 - **Sandbox:** play any arena and layout alone to test things. A tools panel
   raises or lowers your upgrades within the power-up limits, jumps the clock
@@ -118,7 +118,7 @@ no public matchmaking, client prediction, or reconnection into a running match.
 
 The Android app wraps the same `dist/app` build in a Capacitor shell
 (`senqx.blastirmish`, Android 7 / API 24 and later, WebView 109+). It runs fully
-offline with a bots-only lobby and Sandbox. On Wi-Fi, Create lobby opens a room on the phone. Friends can discover it from the Android app or desktop launcher, or open its address in a browser. Select Bots only to take the room offline. The app keeps the screen on and hides the system bars during play.
+offline with a bots-only lobby and Sandbox. On Wi-Fi, Create lobby opens a room on the phone. Friends can discover it from the Android app or desktop launcher, or open its address in a browser. Tap the LAN indicator to take the room offline. Only identical game versions can join. The app keeps the screen on and hides the system bars during play.
 
 Requirements: Node.js 22+, JDK 21, and the Android SDK (platform 36, build tools
 35). Set `ANDROID_HOME` or write `sdk.dir=...` into an untracked

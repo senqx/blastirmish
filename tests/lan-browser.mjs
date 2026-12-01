@@ -17,11 +17,12 @@ try {
   await b.wait("document.body?.dataset.ready==='true'");
   await b.signIn('Host');
   await b.click('#playMenu');
+  await b.js("import('/version.mjs').then(v=>window.buildVersion=v.VERSION)");
   await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert("document.querySelector('#launchMatch').disabled", 'LAN host alone cannot start');
   await b.js(
-    "(()=>{const frame=document.createElement('iframe');frame.id='peer';frame.src='/?connect=1';frame.style='position:fixed;right:0;top:0;width:360px;height:800px;z-index:50';document.body.append(frame);})()",
+    "(()=>{const frame=document.createElement('iframe');frame.id='peer';frame.src='/?joinVersion='+window.buildVersion;frame.style='position:fixed;right:0;top:0;width:360px;height:800px;z-index:50';document.body.append(frame);})()",
   );
   await b.wait("document.querySelector('#peer')?.contentDocument.body?.dataset.ready==='true'");
   await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
@@ -110,7 +111,7 @@ try {
     };
     window.Capacitor={isNativePlatform:()=>true,Plugins:{NearbyLobby:plugin}};
     const network=window.fetch;
-    window.fetch=(url,options)=>typeof url==='string' && url.startsWith('/api/')
+    window.fetch=(url,options)=>url==='/api/version'?network('/build.json'):typeof url==='string' && url.startsWith('/api/')
       ? new Promise(resolve=>{const id=++serial;calls.set(id,resolve);handler({id,path:url.slice(5),token:(options.headers.Authorization||'').slice(7),data:JSON.parse(options.body)})})
       : network(url,options);
   `,
@@ -121,18 +122,24 @@ try {
   await b.click('#playMenu');
   await b.click('#createLobby');
   await b.wait("window.listening && !document.querySelector('#lobbyPanel').hidden");
-  await b.click('#botsOnly');
-  await b.wait("!window.listening && document.querySelector('#botsOnly').checked");
+  await b.click('#lobbyBadge');
+  await b.wait(
+    "!window.listening && (document.querySelector('#lobbyBadge').getAttribute('aria-checked')==='false')",
+  );
   await b.click('#botPlus');
-  await b.click('#botsOnly');
+  await b.click('#lobbyBadge');
   await b.wait("window.listening && document.querySelector('#botCount').textContent==='1'");
   await b.js(
     `(async()=>{const {LanClient}=await import('/network.mjs');window.guest=new LanClient();guest.onRoom=r=>window.guestRoom=r;await guest.join('Peer');})()`,
   );
   await b.wait("document.querySelector('#lobbyCount').textContent==='3 / 4 players'");
   await b.assert(
-    "document.querySelector('#botsOnly').disabled",
+    "document.querySelector('#lobbyBadge').disabled",
     'Android host cannot remove a connected guest by switching to bots only',
+  );
+  await b.assert(
+    `(async()=>{const res=await fetch('/api/join',{method:'POST',headers:{},body:JSON.stringify({nickname:'Old',version:'1.0.10'})});return !res.ok && (await res.json()).error.includes('newer version')})()`,
+    'Phone host rejects an outdated client before allocating a seat',
   );
   await b.click('#launchMatch');
   await b.wait('window.guestRoom?.state?.time>.1');

@@ -389,6 +389,7 @@ function tick(pattern) {
 }
 
 function start() {
+  lastAudibleBomb = 0;
   pausePage();
   document.body.classList.remove('round-break');
   document.body.dataset.theme = game.arena;
@@ -671,6 +672,7 @@ dragPad.onpointerup =
     e => {
       if (e.pointerId === dragPointer) releaseDrag();
     };
+let lastAudibleBomb = 0;
 function update(dt) {
   const axis = (positive, negative) =>
     Number(positive.some(k => held.has(k))) - Number(negative.some(k => held.has(k)));
@@ -681,8 +683,10 @@ function update(dt) {
   game.move(humanId, ...(paused ? [0, 0] : input));
   const living = game.players.map(p => p.alive);
   const stats = p => p.range + p.capacity + p.speed;
-  const bombsBefore = new Set(game.bombs.map(b => b.id)),
-    statsBefore = stats(game.players[humanId]);
+  const previousPlayers = game.players,
+    oldIce = game.iceDamage,
+    oldSpikes = game.spikes;
+  const statsBefore = stats(game.players[humanId]);
   const oldGrid = game.grid,
     oldRevision = game.terrainRevision;
   const oldTime = game.time;
@@ -693,6 +697,14 @@ function update(dt) {
     audio.hazard(game.arena);
   }
   if (oldRevision !== game.terrainRevision) {
+    if (game.arena === 'ice' && game.iceDamage?.length) {
+      const old = new Map(oldIce);
+      for (const [cell, hits] of game.iceDamage)
+        if (hits > (old.get(cell) ?? 0)) {
+          audio.mechanism('ice', panOf(cell % WIDTH));
+          break;
+        }
+    }
     for (let y = game.arena === 'lab' ? 0 : 1; y < HEIGHT - (game.arena === 'lab' ? 0 : 1); y++)
       for (let x = game.arena === 'lab' ? 0 : 1; x < WIDTH - (game.arena === 'lab' ? 0 : 1); x++) {
         const before = oldGrid[y][x],
@@ -705,9 +717,21 @@ function update(dt) {
           wallImpacts.set(key(x, y), visualTime);
           audio.thud(panOf(x));
         }
-        if (before !== 'hazard' && after === 'hazard') floodBirths.set(key(x, y), visualTime);
-        if (before !== 'void' && after === 'void')
+        if (
+          game.arena === 'jungle' &&
+          ((before === 'solid' && after === 'floor') || (before === 'floor' && after === 'solid'))
+        )
+          audio.mechanism('gate', panOf(x));
+        if (before !== 'hazard' && after === 'hazard') {
+          floodBirths.set(key(x, y), visualTime);
+          if (game.arena === 'ice' || game.arena === 'jungle')
+            audio.mechanism(game.arena === 'ice' ? 'snow' : 'jungle', panOf(x));
+        }
+        if (before !== 'void' && after === 'void') {
           floorFalls.set(key(x, y), { at: visualTime, material: before });
+          if (['volcano', 'desert', 'ice', 'lab'].includes(game.arena))
+            audio.mechanism(game.arena, panOf(x));
+        }
       }
     if (game.arena === 'desert') {
       // Each group of connected tiles sunk together is one giant-worm bite.
@@ -727,6 +751,8 @@ function update(dt) {
   for (const worm of game.worms ?? []) {
     const id = `${worm.at}:${worm.cells}`;
     if (!blastWorms.has(id)) blastWorms.set(id, worm);
+    if (oldTime < worm.at && game.time >= worm.at)
+      audio.mechanism('desert', panOf(worm.cells[0] % WIDTH));
   }
   let newFire = 0,
     fireX = 0;
@@ -751,7 +777,25 @@ function update(dt) {
   }
   for (const cell of fireBirths.keys()) if (!game.fire.has(cell)) fireBirths.delete(cell);
   if (newFire) audio.explosion(newFire / 5, panOf(fireX / newFire));
-  for (const b of game.bombs) if (!bombsBefore.has(b.id)) audio.place(panOf(b.x));
+  // Local placement may have updated the WASM snapshot before this frame.
+  let newest = lastAudibleBomb;
+  for (const b of game.bombs)
+    if (b.id > lastAudibleBomb) {
+      audio.place(panOf(b.x));
+      newest = Math.max(newest, b.id);
+    }
+  lastAudibleBomb = newest;
+  for (const p of game.players) {
+    const before = previousPlayers[p.id];
+    if (before.frozen !== p.frozen && p.alive)
+      audio.mechanism(p.frozen ? 'freeze' : 'thaw', panOf(p.x));
+    if (game.arena === 'lab' && p.alive && Math.abs(before.x - p.x) > WIDTH / 2)
+      audio.mechanism('portal', panOf(p.x));
+  }
+  if (game.arena === 'jungle')
+    for (const [i, [cell, state]] of (game.spikes ?? []).entries()) {
+      if (state === 2 && oldSpikes?.[i]?.[1] !== 2) audio.mechanism('spike', panOf(cell % WIDTH));
+    }
   if (stats(game.players[humanId]) > statsBefore) audio.powerup();
   for (const p of game.players) {
     if (!living[p.id] || p.alive) continue;
@@ -993,6 +1037,7 @@ function refreshTerrain() {
   terrainArena = game;
   terrainRevision = revision;
 }
+let templeRoof;
 function draw() {
   const scene = [];
   const at = (depth, paint) => scene.push({ depth, paint });
@@ -1072,7 +1117,31 @@ function draw() {
   }
   for (let y = 0; y < HEIGHT; y++)
     at(y * TILE + 30, () => ctx.drawImage(blockRows[y].canvas, -PAD, y * TILE - BLOCK_TOP));
-  if (game.arena === 'jungle') at(480, () => sacredTree(ctx, 7 * 60 + 30, 6 * 60 + 30));
+  const indoors = (x, y) =>
+    game.arena === 'jungle' && Math.abs(x - 7) < 1.5 && Math.abs(y - 6) < 1.5;
+  const viewer = game.players[humanId],
+    inside = viewer?.alive && indoors(viewer.x, viewer.y);
+  if (game.arena === 'jungle') {
+    if (!templeRoof) {
+      templeRoof = document.createElement('canvas');
+      templeRoof.width = 320;
+      templeRoof.height = 216;
+      sacredTree(templeRoof.getContext('2d'), 160, 112);
+    }
+    if (inside)
+      for (let y = 5; y <= 7; y++)
+        for (let x = 5; x <= 9; x++)
+          if (game.tile(x, y) === 'solid')
+            at(y * TILE + 50, () =>
+              themedBlock(ctx, x * TILE, y * TILE, 'jungle', false, key(x, y)),
+            );
+    at(480, () => {
+      ctx.save();
+      ctx.globalAlpha = inside ? 0.2 : 1;
+      ctx.drawImage(templeRoof, 7 * TILE + 30 - 160, 6 * TILE + 30 - 112);
+      ctx.restore();
+    });
+  }
   if (game.arena === 'lab')
     for (const [c, deadline] of game.warnings)
       at(Math.floor(c / WIDTH) * TILE + 30, () =>
@@ -1317,8 +1386,7 @@ function draw() {
       pose.leanX = 0;
       pose.pace = 0;
     }
-    const inTemple = game.arena === 'jungle' && Math.abs(p.x - 7) < 1.5 && Math.abs(p.y - 6) < 1.5;
-    if (inTemple) continue;
+    if (!inside && indoors(p.x, p.y)) continue;
     at(y + 2, () => {
       ctx.save();
       explorer(ctx, x, y, p.id, colors[p.id], visualTime, pose, false, game.arena);
@@ -1326,12 +1394,19 @@ function draw() {
       else if (game.arena === 'ice') freezingFrost(ctx, x, y, p.stillFor, visualTime);
       ctx.restore();
       if (p.id === humanId) {
-        ctx.fillStyle = '#c3f8ea';
+        ctx.save();
+        ctx.fillStyle = '#f4fff4';
+        ctx.strokeStyle = '#193832';
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
         ctx.beginPath();
-        ctx.moveTo(x, y - 27 - pose.jump);
-        ctx.lineTo(x - 4, y - 34 - pose.jump);
-        ctx.lineTo(x + 4, y - 34 - pose.jump);
+        ctx.moveTo(x, y - 29 - pose.jump);
+        ctx.lineTo(x - 9, y - 40 - pose.jump);
+        ctx.lineTo(x + 9, y - 40 - pose.jump);
+        ctx.closePath();
+        ctx.stroke();
         ctx.fill();
+        ctx.restore();
       }
     });
   }
@@ -1376,8 +1451,7 @@ function draw() {
   // anything standing further south; buried skis poke out of the snow.
   for (const p of game.players)
     if (!p.alive && p.deathX >= 0 && game.tile(p.deathX, p.deathY) !== 'void') {
-      if (game.arena === 'jungle' && Math.abs(p.deathX - 7) < 1.5 && Math.abs(p.deathY - 6) < 1.5)
-        continue;
+      if (!inside && indoors(p.deathX, p.deathY)) continue;
       const x = p.deathX * 60 + 30,
         y = p.deathY * 60 + 30;
       if (game.arena === 'ice' && game.tile(p.deathX, p.deathY) === 'hazard') {
@@ -1692,7 +1766,8 @@ setTimeout(
   },
   Math.max(0, OPENING_MS - OPENING_FADE_MS - performance.now()),
 );
-if (new URLSearchParams(location.search).has('connect')) {
+const entry = new URLSearchParams(location.search);
+if (entry.has('connect') || entry.has('joinVersion')) {
   history.replaceState(null, '', location.pathname);
-  lobby.connectHere();
+  lobby.connectHere(entry.get('joinVersion'));
 }

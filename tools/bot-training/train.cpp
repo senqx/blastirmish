@@ -185,7 +185,7 @@ std::array<Stats, 4> play(unsigned seed, int theme, int layout, const std::array
     for (const auto &p : arena.players) {
       auto &s = out[p.id];
       // Cap these rewards per round, before aggregating the scores.
-      s.preparation = .02 * std::min(6, p.cratesDestroyed) + .05 * std::min(3, p.upgradesCollected);
+      s.preparation = .025 * std::min(6, p.cratesDestroyed) + .065 * std::min(3, p.upgradesCollected);
       if (arena.time >= HazardStart && !arena.ended && p.alive) {
         s.reachedHazard = 1;
         s.hadEscape = arena.hasHazardEscape(p.id);
@@ -661,16 +661,17 @@ void evolve(const Options &o) {
 // Validated (1+lambda) evolution: mutants of the current brain play fresh
 // rounds alongside it; the best one must beat it again on a larger fresh set
 // before it replaces the current brain, so the brain never gets worse by luck.
-// Rounds against starter bots at 60% and 100%, scored by outcome. (Self-play
-// against the current brain rewarded caution that does not beat other bots.)
-Stats mixedScore(const BotBrain &brain, int skill, const std::vector<Game> &games, int threads) {
+// Half the schedule is self-play against the frozen incumbent; the rest
+// keeps an external reference at two starter skill levels.
+Stats mixedScore(const BotBrain &brain, const BotBrain &incumbent, int skill, const std::vector<Game> &games, int threads) {
   const BotBrain starter = StarterBrain;
   std::vector<Stats> results(games.size());
   parallel(int(games.size()), threads, [&](int i) {
     const auto &g = games[i];
     std::array<Seat, 4> seats;
-    const bool strong = (i / 36) % 2; // whole balanced blocks per opponent skill
-    seats.fill({&starter, strong ? 100 : 60});
+    const int group = (i / 12) % 4; // complete theme/layout cycles
+    if (group % 2 == 0) seats.fill({&incumbent, skill});
+    else seats.fill({&starter, group == 1 ? 60 : 100});
     seats[g.seat] = {&brain, skill};
     results[i] = play(g.seed, g.theme, g.layout, seats)[g.seat];
   });
@@ -720,11 +721,11 @@ void climb(const Options &o) {
         else if (uniform(rng) < .1)
           w += 3 * o.sigma * normal(rng);
     }
-    const double baseScore = mixedScore(base, o.skill, screen, o.threads).fitness();
+    const double baseScore = mixedScore(base, base, o.skill, screen, o.threads).fitness();
     int bestMutant = -1;
     double bestScore = baseScore;
     for (std::size_t m = 0; m < mutants.size(); ++m) {
-      const double score = mixedScore(brainOf(mutants[m]), o.skill, screen, o.threads).fitness();
+      const double score = mixedScore(brainOf(mutants[m]), base, o.skill, screen, o.threads).fitness();
       if (score > bestScore)
         bestScore = score, bestMutant = int(m);
     }
@@ -734,12 +735,22 @@ void climb(const Options &o) {
       continue;
     const auto validate = schedule(validateGames, 0x30000000u + 104729u * unsigned(generation));
     const BotBrain candidate = brainOf(mutants[bestMutant]);
-    const double candidateScore = mixedScore(candidate, o.skill, validate, o.threads).fitness(),
-                 currentScore = mixedScore(base, o.skill, validate, o.threads).fitness();
+    const double candidateScore = mixedScore(candidate, base, o.skill, validate, o.threads).fitness(),
+                 currentScore = mixedScore(base, base, o.skill, validate, o.threads).fitness();
     std::cout << "gen " << generation << " validate current " << currentScore << " candidate "
               << candidateScore << std::endl;
     if (candidateScore < currentScore + o.margin)
       continue;
+    // A policy that exploits its parent can still attack ordinary opponents
+    // less often. Check that separately on fresh, matched seeds before promotion.
+    const auto reference = schedule(o.games, 0x50000000u + 8191u * unsigned(generation));
+    const Stats before = evaluate(base, o.skill, starter, 60, reference, o.threads);
+    const Stats after = evaluate(candidate, o.skill, starter, 60, reference, o.threads);
+    if (after.kills <= before.kills || after.wins < before.wins - .025 * before.rounds ||
+        after.suicides > before.suicides + .015 * before.rounds) {
+      std::cout << "gen " << generation << " rejected by starter combat check" << std::endl;
+      continue;
+    }
     current = mutants[bestMutant];
     ++accepted;
     writeAtomically(out / "current.txt", vectorText(current));

@@ -65,13 +65,13 @@ const HOOKS = {
 };
 const PENTATONIC = [0, 3, 5, 7, 10];
 const SONGS = {
-  menu: { root: 57, bpm: 96, chords: [0, 8, 3, 10], lead: 'bell', hook: 'drift', drums: 0 },
-  classic: { root: 57, bpm: 118, chords: [0, 8, 3, 10], lead: 'pluck', hook: 'bounce', drums: 1 },
-  volcano: { root: 50, bpm: 108, chords: [0, 0, 8, 10], lead: 'growl', hook: 'march', drums: 1 },
-  jungle: { root: 52, bpm: 112, chords: [0, 10, 8, 10], lead: 'marimba', hook: 'call', drums: 1 },
+  menu: { root: 57, bpm: 104, chords: [0, 8, 3, 10], lead: 'felt', hook: 'bounce', drums: 0.16 },
+  classic: { root: 57, bpm: 124, chords: [0, 8, 3, 10], lead: 'pluck', hook: 'bounce', drums: 1 },
+  volcano: { root: 50, bpm: 116, chords: [0, 0, 8, 10], lead: 'growl', hook: 'march', drums: 1 },
+  jungle: { root: 52, bpm: 120, chords: [0, 10, 8, 10], lead: 'marimba', hook: 'call', drums: 1 },
   ice: { root: 54, bpm: 104, chords: [0, 8, 5, 3], lead: 'bell', hook: 'drift', drums: 0.6 },
-  lab: { root: 48, bpm: 122, chords: [0, 8, 5, 7], lead: 'square', hook: 'bounce', drums: 1 },
-  desert: { root: 50, bpm: 100, chords: [0, 1, 0, 10], lead: 'reed', hook: 'call', drums: 0.8 },
+  lab: { root: 48, bpm: 132, chords: [0, 8, 5, 7], lead: 'square', hook: 'bounce', drums: 1 },
+  desert: { root: 50, bpm: 110, chords: [0, 1, 0, 10], lead: 'reed', hook: 'call', drums: 0.8 },
 };
 // Hazard ambience per arena: filtered noise with a slow swell, plus an optional drone.
 const AMBIENCE = {
@@ -236,7 +236,7 @@ export function createAudio() {
   const vary = (value, spread = 0.08) => value * (1 + (Math.random() * 2 - 1) * spread);
 
   // ---- Music ----
-  const sixteenth = () => 60 / SONGS[song].bpm / 4;
+  const sixteenth = () => 60 / (SONGS[song].bpm * (hazard ? 1.13 : 1)) / 4;
   function startSong() {
     if (!context || !song) return;
     step = 0;
@@ -344,7 +344,19 @@ export function createAudio() {
     const bus = musicBus,
       decay = Math.max(0.12, length);
     const send = () => tone({ at, wave: 'triangle', freq, peak: 0.03, decay, bus: echo });
-    if (voice === 'pluck') {
+    if (voice === 'felt') {
+      tone({
+        at,
+        freq,
+        wave: 'triangle',
+        peak: 0.075,
+        attack: 0.015,
+        decay: length * 1.25,
+        filter: { freq: 1850, to: 650 },
+        bus,
+      });
+      tone({ at, freq: freq * 2, peak: 0.016, attack: 0.012, decay: 0.12, bus });
+    } else if (voice === 'pluck') {
       tone({ at, wave: 'square', freq, peak: 0.09, decay, filter: { freq: 3200, to: 500 }, bus });
       send();
     } else if (voice === 'square') {
@@ -466,8 +478,9 @@ export function createAudio() {
       musicLevel.gain.setTargetAtTime(musicGain(), context.currentTime, 0.1);
     },
     hazard(arena) {
-      if (!ready()) return;
       hazard = true;
+      if (!ready()) return;
+      echo.delayTime.setTargetAtTime(sixteenth() * 3, context.currentTime, 0.06);
       const spec = STINGERS[arena] ?? STINGERS.classic,
         at = context.currentTime;
       tone({ at, freq: 90, to: 30, glide: 0.8, peak: 0.6, decay: 1.2 });
@@ -487,6 +500,36 @@ export function createAudio() {
     explosion(size = 1, pan = 0) {
       if (!ready() || !throttle('boom', 0.07)) return;
       const weight = Math.min(1.4, 0.7 + size * 0.12);
+      const at = context.currentTime;
+      // A sharp pressure front, a midrange punch audible on phone speakers,
+      // then a darker reflection. Keep the tail below the next placement cue.
+      hiss({
+        at,
+        type: 'highpass',
+        freq: 1300,
+        peak: 0.58 * weight,
+        attack: 0.001,
+        decay: 0.045,
+        pan,
+      });
+      hiss({
+        at: at + 0.014,
+        freq: vary(340),
+        to: 95,
+        q: 0.85,
+        peak: 0.9 * weight,
+        decay: 0.38,
+        pan,
+      });
+      hiss({
+        at: at + 0.09,
+        type: 'lowpass',
+        freq: 1350,
+        to: 130,
+        peak: 0.24 * weight,
+        decay: 0.46,
+        pan: -pan * 0.35,
+      });
       tone({
         freq: vary(110),
         to: 38,
@@ -528,6 +571,35 @@ export function createAudio() {
       if (!ready() || !throttle('thud', 0.06)) return;
       tone({ freq: 70, to: 32, glide: 0.2, peak: 0.45, decay: 0.3, pan });
       hiss({ type: 'lowpass', freq: 900, to: 120, peak: 0.25, decay: 0.3, pan });
+    },
+    mechanism(kind, pan = 0) {
+      if (!ready() || !throttle(kind, 0.18)) return;
+      const at = context.currentTime;
+      if (kind === 'portal') {
+        tone({ wave: 'triangle', freq: 280, to: 820, glide: 0.13, peak: 0.16, decay: 0.18, pan });
+      } else if (kind === 'freeze' || kind === 'thaw' || kind === 'ice') {
+        const breaking = kind !== 'freeze';
+        for (const [i, n] of [0, 7, 12].entries())
+          tone({
+            at: at + i * 0.018,
+            freq: NOTE((breaking ? 82 : 74) + n),
+            peak: 0.11 / (1 + i),
+            decay: breaking ? 0.09 : 0.24,
+            pan,
+          });
+        if (breaking) hiss({ type: 'highpass', freq: 2300, peak: 0.22, decay: 0.09, pan });
+      } else {
+        const [freq, to, duration] = {
+          volcano: [420, 75, 0.39],
+          lab: [780, 70, 0.32],
+          jungle: [1150, 350, 0.22],
+          desert: [320, 95, 0.48],
+          snow: [1100, 280, 0.38],
+          gate: [760, 280, 0.14],
+          spike: [2100, 670, 0.1],
+        }[kind];
+        hiss({ at, freq, to, q: kind === 'lab' ? 2 : 0.85, peak: 0.32, decay: duration, pan });
+      }
     },
     powerup() {
       if (!ready()) return;
