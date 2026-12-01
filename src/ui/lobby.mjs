@@ -282,8 +282,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   el('arenaTrack').onscroll = () => {
     clearTimeout(settle);
     settle = setTimeout(() => {
-      const track = el('arenaTrack'),
-        middle = track.scrollLeft + track.clientWidth / 2;
+      const track = el('arenaTrack');
+      if (!track.clientWidth) return;
+      const middle = track.scrollLeft + track.clientWidth / 2;
       let nearest = 0;
       slides.forEach((card, i) => {
         const distance = Math.abs(card.offsetLeft + card.offsetWidth / 2 - middle);
@@ -710,11 +711,17 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   el('createLobby').onclick = () => ask('host');
   // Sandbox goes straight to the arena; the human plays alone.
   el('sandboxPlay').onclick = () => {
+    ++joinTicket;
     route = 'sandbox';
+    // These controls are shared with the lobby, where a solo slot or guest seat locks them.
+    el('launchMatch').disabled = false;
+    el('arenaPicker').classList.remove('locked');
+    el('arenaLocked').hidden = true;
     el('launchMatch').textContent = 'Start sandbox';
     show('map');
   };
   el('connectPlay').onclick = () => {
+    ++joinTicket;
     el('codeEntry').open = false;
     el('codeError').textContent = '';
     el('serverList').replaceChildren();
@@ -901,12 +908,12 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       try {
         if (!(await goOffline())) return;
       } catch (e) {
+        busy = false;
         render();
         el('lobbyHint').textContent = e.message;
         return;
       } finally {
         busy = false;
-        if (page === 'lobby') el('launchMatch').disabled = !isLeader() || !!config.error;
       }
     }
     const names = slots.map((s, i) =>
@@ -917,6 +924,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
 
   // One step back through the menus. Returns false at the main menu.
   function back() {
+    if (el('codeDialog').open) {
+      el('codeDialog').close();
+      return true;
+    }
     if (page === 'home') return false;
     joinTicket++;
     el('enterLobby').disabled = false;

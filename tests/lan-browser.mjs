@@ -153,8 +153,13 @@ try {
   await b.wait(
     "document.querySelector('#codeDialog').open && document.querySelector('#codeValue').textContent.length===13",
   );
+  await b.key('Escape', 'Escape');
+  await b.assert(
+    "!document.querySelector('#codeDialog').open && !document.querySelector('#lobbyPanel').hidden && window.listening",
+    'Back dismisses the room code without closing the host lobby',
+  );
   await b.js(
-    "document.querySelector('#codeDialog button').click();window.hideDiscovery=true;phone.contentDocument.querySelector('#refreshServers').click()",
+    "window.hideDiscovery=true;phone.contentDocument.querySelector('#refreshServers').click()",
   );
   await b.wait(
     "!phone.contentDocument.querySelector('#serverList button') && !phone.contentDocument.querySelector('#refreshServers').disabled",

@@ -150,6 +150,98 @@ try {
     'A newly opened menu page starts at its top',
   );
   await b.assert('document.documentElement.scrollWidth<=390', 'Phone lobby fits the width');
+  // On an Android phone with no Wi-Fi the native host can fail before opening a socket.
+  // The installed guest game must still support both a bot match and solo Sandbox.
+  await b.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `
+    window.Capacitor={isNativePlatform:()=>true,Plugins:{NearbyLobby:{
+      async start(){throw Error('No Wi-Fi')},async stop(){},async addListener(){return {remove:async()=>{}}}
+    }}};
+    window.netAttempts=[];
+    const originalFetch=window.fetch.bind(window);
+    window.fetch=(input,options)=>{
+      const url=new URL(input.url??input,location.href);
+      if(url.origin!==location.origin || url.pathname.startsWith('/ranked/')){
+        netAttempts.push(url.pathname);throw Error('Internet unavailable');
+      }
+      return originalFetch(input,options);
+    };
+  `,
+  });
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 740,
+    height: 360,
+    deviceScaleFactor: 2,
+    mobile: true,
+  });
+  await b.send('Page.reload');
+  await b.wait(
+    "document.body?.dataset.ready==='true' && !document.querySelector('#homePanel').hidden",
+  );
+  await b.assert(
+    "document.querySelector('#rankOpen').hidden && document.querySelector('#rankProfile').hidden",
+    'Guest Android home needs no sign-in',
+  );
+  await b.js("document.querySelector('#playMenu').focus()");
+  await b.key(' ');
+  await b.wait("!document.querySelector('#playPanel').hidden");
+  await b.click('#createLobby');
+  await b.wait(
+    "!document.querySelector('#lobbyPanel').hidden && document.querySelector('#lobbyHint').textContent.includes('Playing offline')",
+  );
+  await b.assert(
+    "document.querySelector('#launchMatch').disabled",
+    'With Wi-Fi off a solo competitive lobby still cannot launch',
+  );
+  await b.click('#flowBack');
+  await b.click('#sandboxPlay');
+  await b.assert(
+    "!document.querySelector('#launchMatch').disabled && document.querySelector('#arenaLocked').hidden",
+    'Sandbox does not inherit the previous lobby’s solo lock',
+  );
+  await b.click('#launchMatch');
+  await b.js("(async()=>window.readState=(await import('/engine/bridge.mjs')).readState)()");
+  await b.wait('readState().sandbox && readState().players.filter(p=>p.active).length===1');
+  await b.click('#sandboxToggle');
+  await b.click('[data-power="1"] [data-step="1"]');
+  await b.click('#hazardSoon');
+  await b.wait('readState().time>=70');
+  await b.click('#hazardNow');
+  await b.wait('readState().time>=80');
+  await b.click('#sandboxRestart');
+  await b.click('#editMap');
+  await b.click('#clearArena');
+  await b.click('#saveArena');
+  await b.assert(
+    "document.querySelector('#sandboxNote').textContent.includes('Saved on this device')",
+    'Sandbox edits and saves without an account',
+  );
+  await b.js(
+    "window.mapKey='blastirmish.sandbox.'+readState().arena+'.'+readState().layout;window.saved=localStorage.getItem(mapKey);localStorage.setItem(mapKey,'[null]')",
+  );
+  await b.click('#loadArena');
+  await b.assert(
+    "document.querySelector('#sandboxNote').textContent.includes('unchanged') && JSON.stringify(readState().grid)===saved",
+    'Malformed sandbox save cannot partially overwrite the arena',
+  );
+  await b.js('localStorage.setItem(mapKey,saved)');
+  await b.click('#loadArena');
+  await b.click('#editMap');
+  await b.click('#pause');
+  await b.click('#leaveMatch');
+  await b.click('#confirmLeave');
+  await b.click('#playMenu');
+  await b.click('#createLobby');
+  await b.wait("!document.querySelector('#lobbyPanel').hidden");
+  await b.click('#botPlus');
+  await b.click('#launchMatch');
+  await b.wait(
+    '!readState().sandbox && readState().players.filter(p=>p.active).length===2 && readState().time>.1',
+  );
+  await b.assert(
+    'netAttempts.length===0',
+    'Guest bot match, editing and Sandbox make no external or ranked fetches',
+  );
   if (b.errors.length) throw new Error(b.errors.join('\n'));
   console.log('Lobby/browser checks passed');
 } finally {

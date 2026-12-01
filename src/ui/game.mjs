@@ -652,12 +652,14 @@ window.addEventListener('popstate', () => {
 
 window.addEventListener('keydown', e => {
   if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === 'Escape' || (e.key.toLowerCase() === 'p' && running)) {
+    if (!e.repeat) goBack();
+    return;
+  }
+  if (!running || paused || (e.key === ' ' && e.target.closest?.('button'))) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
-  if (e.target.tagName === 'BUTTON' && e.key === ' ') return;
   held.add(e.key.toLowerCase());
   if (e.key === ' ' && !e.repeat) placeBomb();
-  if (e.repeat) return;
-  if (e.key === 'Escape' || (e.key.toLowerCase() === 'p' && running)) goBack();
 });
 window.addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
 // Phones often hide the page without a window blur, so handle both signals.

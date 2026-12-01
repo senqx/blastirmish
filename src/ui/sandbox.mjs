@@ -11,10 +11,17 @@ export function installSandbox({ getGame, humanId, tileAt }) {
   const note = text => (el('sandboxNote').textContent = text);
   const saveKey = game => `${SAVE_KEY}.${game.arena}.${game.layout}`;
 
+  let lastTools = '';
   function render() {
     const game = getGame();
     if (!game?.sandbox) return;
     const you = game.players[humanId()];
+    const bots = game.players.filter(p => p.id !== humanId() && p.active).length;
+    const tools = [you.speed, you.range, you.capacity, bots, you.invincible, editing, brush].join(
+      ':',
+    );
+    if (tools === lastTools) return;
+    lastTools = tools;
     const speed = Math.ceil(Math.max(0, you.speed - 6.25) - 1e-9) + 1;
     const levels = [
       [speed, 5],
@@ -27,7 +34,6 @@ export function installSandbox({ getGame, humanId, tileAt }) {
       row.querySelector('[data-step="-1"]').disabled = level <= 1;
       row.querySelector('[data-step="1"]').disabled = level >= max;
     });
-    const bots = game.players.filter(p => p.id !== humanId() && p.active).length;
     el('sandboxBots').querySelector('output').textContent = bots;
     el('sandboxBots').querySelector('[data-step="-1"]').disabled = bots === 0;
     el('sandboxBots').querySelector('[data-step="1"]').disabled = bots === 3;
@@ -127,6 +133,8 @@ export function installSandbox({ getGame, humanId, tileAt }) {
   el('saveArena').onclick = () => {
     const game = getGame();
     try {
+      if (game.grid.some(row => row.includes('hazard')))
+        return note('Restart the round before saving a collapsed arena.');
       localStorage.setItem(saveKey(game), JSON.stringify(game.grid));
       note('Saved on this device for this arena and layout.');
     } catch {
@@ -139,7 +147,18 @@ export function installSandbox({ getGame, humanId, tileAt }) {
     try {
       grid = JSON.parse(localStorage.getItem(saveKey(game)));
     } catch {}
-    if (!Array.isArray(grid)) return note('No saved map for this arena and layout yet.');
+    if (grid === null) return note('No saved map for this arena and layout yet.');
+    if (
+      !Array.isArray(grid) ||
+      grid.length !== game.grid.length ||
+      !grid.every(
+        (row, y) =>
+          Array.isArray(row) &&
+          row.length === game.grid[y].length &&
+          row.every(t => ['floor', 'fragile', 'solid', 'void'].includes(t)),
+      )
+    )
+      return note('Cannot load this saved map. The current arena is unchanged.');
     grid.forEach((row, y) =>
       row.forEach((tile, x) => tile !== game.tile(x, y) && game.setTile(x, y, tile)),
     );
