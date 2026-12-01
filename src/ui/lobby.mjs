@@ -1,3 +1,4 @@
+import { roomCode, parseRoomCode } from './room-code.mjs';
 import { VERSION, mismatch } from './version.mjs';
 import { occupied, lobbyConfig, initialChairs, chairTeam, exchangeChairs } from './lineup.mjs';
 import { LanClient } from './network.mjs';
@@ -184,6 +185,27 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   const el = id => document.getElementById(id);
   const native = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.NearbyLobby;
   el('connectAddressForm').hidden = !!native;
+  el('codeEntry').hidden = !native;
+  el('showRoomCode').onclick = () => {
+    el('codeValue').textContent = roomCode(client?.address);
+    el('codeDialog').showModal();
+  };
+  el('codeForm').onsubmit = async e => {
+    e.preventDefault();
+    const ticket = ++joinTicket;
+    try {
+      const target = parseRoomCode(el('roomCodeInput').value);
+      el('codeError').textContent = 'Contacting the host on Wi-Fi…';
+      const { url } = await native.selectCode(target);
+      if (page !== 'discovery' || ticket !== joinTicket) return;
+      clearTimeout(refreshTimer);
+      peer = { endpoint: url, native, byCode: true };
+      ask('connect');
+    } catch (error) {
+      if (page === 'discovery' && ticket === joinTicket)
+        el('codeError').textContent = error.message;
+    }
+  };
   let peer = null,
     refreshTimer;
   let closing = Promise.resolve();
@@ -281,7 +303,11 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
 
   function show(next) {
     clearTimeout(refreshTimer);
-    if (page === 'discovery' && next !== page) searchTicket++;
+    if (page === 'discovery' && next !== page) {
+      searchTicket++;
+      native && native.stopDiscovery?.().catch(() => {});
+    }
+    if (el('codeDialog').open) el('codeDialog').close();
     page = next;
     const info = PAGES[next];
     for (const [key, { panel }] of Object.entries(PAGES)) el(panel).hidden = key !== next;
@@ -386,6 +412,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     const bots = slots.filter(s => s.kind === 'bot').length;
     const editable = isLeader() && !busy;
     el('lobbyCount').textContent = `${count} / 4 players`;
+    el('showRoomCode').hidden = !native || !client?.address || count >= 4;
     el('hostingState').textContent = client ? 'LAN on' : 'LAN off';
     el('lobbyBadge').setAttribute('aria-checked', String(!!client));
     el('lobbyBadge').title = client ? 'LAN hosting on' : 'LAN hosting off';
@@ -453,7 +480,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       ? 'Waiting for the lobby leader to start.'
       : config.error ||
         (client
-          ? 'Friends can find this lobby in Connect.'
+          ? count < 4
+            ? 'Friends can find this lobby in Connect.'
+            : 'Lobby full.'
           : setup.mode === 'teams'
             ? 'Choose a seat or swap with an opponent.'
             : 'Add bots to fill the lineup. Empty slots stay empty.');
@@ -565,6 +594,15 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     } catch {}
     return null;
   }
+  if (native)
+    document.addEventListener('visibilitychange', () => {
+      if (page !== 'discovery') return;
+      if (document.hidden) {
+        clearTimeout(refreshTimer);
+        searchTicket++;
+        native.stopDiscovery?.().catch(() => {});
+      } else discover();
+    });
   async function discover() {
     const ticket = ++searchTicket;
     el('refreshServers').disabled = true;
@@ -594,10 +632,13 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       el('discoveryStatus').textContent = servers.length
         ? 'Choose a lobby to join.'
         : 'Looking on this Wi-Fi. Ask your friend to create a lobby with LAN on.';
-    } catch {
-      if (ticket === searchTicket)
+    } catch (error) {
+      if (ticket === searchTicket) {
+        el('serverList').replaceChildren();
         el('discoveryStatus').textContent =
+          (native && error.message) ||
           'Search unavailable. Connect both devices to the same Wi-Fi.';
+      }
     } finally {
       if (ticket === searchTicket && page === 'discovery') {
         el('refreshServers').disabled = false;
@@ -659,6 +700,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     show('map');
   };
   el('connectPlay').onclick = () => {
+    el('codeEntry').open = false;
+    el('codeError').textContent = '';
     el('serverList').replaceChildren();
     el('discoveryStatus').textContent = 'Looking for nearby lobbies…';
     show('discovery');
@@ -786,6 +829,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
           el('resultText').textContent = error.message;
           if (page === 'discovery') {
             el('discoveryStatus').textContent = error.message;
+            if (peer?.byCode) el('codeError').textContent = error.message;
             clearTimeout(refreshTimer);
             refreshTimer = setTimeout(discover, 3500);
           }

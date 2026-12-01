@@ -52,7 +52,7 @@ export class LanClient {
           ).version;
     } catch {
       throw Error(
-        'The lobby is no longer reachable. Check that both players are on the same Wi-Fi.',
+        'Cannot reach the host. Keep its lobby open and use the same Wi-Fi. Office or guest Wi-Fi may block phone-to-phone connections.',
       );
     }
     const problem = mismatch(host);

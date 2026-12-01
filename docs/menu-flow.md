@@ -45,7 +45,7 @@ Lobby → arena → [3-2-1 countdown → round → result] × up to 7 → match 
 On Android, Create lobby starts the phone host and advertises the available seats.
 Connect refreshes the Wi-Fi room list while open. Guests stay in the installed
 app and communicate with the selected host on that network. A room is hidden
-when it fills, goes offline, or starts a match. Both phones need the same version.
+when it fills, goes offline, or starts a match. An Android host with an open seat can show a room code. Connect accepts that code even when multicast and broadcast announcements are filtered; it still checks reachability, version and room capacity. A code cannot bypass Wi-Fi client isolation. Both phones need the same version.
 
 In Team Battle the lineup shows two seats per team. Any human can take an empty
 seat or switch with a bot. Human opponents must accept a swap; a requester can

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- A manually entered LAN address uses HTTP for the public version probe. -->
+    <!-- The native LAN transport uses HTTP to reach the selected local game host. -->
     <application
         android:usesCleartextTraffic="true"
         android:allowBackup="true"

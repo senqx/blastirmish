@@ -106,7 +106,9 @@ try {
       async start(){window.listening=true;return {url:'http://192.168.1.2:5555'}},
       async stop(){window.listening=false},
       async advertise(){},
-      async discover(){return {servers:[{name:"Phone's lobby",url:'http://192.168.1.2:5555',players:2,mode:'ffa',version:(await (await parent.fetch('/build.json')).json()).version}]}},
+      async stopDiscovery(){},
+      async selectCode({ip,port}){if(ip!==3232235778 || port!==5555)throw Error("Wrong code endpoint");return {url:"http://192.168.1.2:5555"};},
+      async discover(){return {servers:parent.hideDiscovery?[]:[{name:"Phone's lobby",url:'http://192.168.1.2:5555',players:2,mode:'ffa',version:(await (await parent.fetch('/build.json')).json()).version}]}},
       async roomRequest({endpoint,path,token,data}){
         if(endpoint!=='http://192.168.1.2:5555')throw Error('Wrong native peer');
         const response=await parent.fetch('/api/'+path,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(data)});
@@ -147,11 +149,34 @@ try {
     "phone.contentDocument.querySelector('#connectAddressForm').hidden",
     'Android discovery requires no address entry',
   );
-  await b.js("phone.contentDocument.querySelector('#serverList button').click()");
+  await b.click('#showRoomCode');
+  await b.wait(
+    "document.querySelector('#codeDialog').open && document.querySelector('#codeValue').textContent.length===13",
+  );
+  await b.js(
+    "document.querySelector('#codeDialog button').click();window.hideDiscovery=true;phone.contentDocument.querySelector('#refreshServers').click()",
+  );
+  await b.wait(
+    "!phone.contentDocument.querySelector('#serverList button') && !phone.contentDocument.querySelector('#refreshServers').disabled",
+  );
+  await b.js(
+    "phone.contentDocument.querySelector('#codeEntry').open=true;phone.contentDocument.querySelector('#roomCodeInput').value='invalid';phone.contentDocument.querySelector('#codeForm').requestSubmit()",
+  );
+  await b.wait(
+    "phone.contentDocument.querySelector('#codeError').textContent.includes('Check the room code')",
+  );
+  await b.assert(
+    "document.querySelector('#lobbyCount').textContent==='2 / 4 players'",
+    'Invalid room code does not allocate a seat',
+  );
+  await b.js(
+    "phone.contentDocument.querySelector('#roomCodeInput').value=document.querySelector('#codeValue').textContent;phone.contentDocument.querySelector('#codeForm').requestSubmit()",
+  );
+
   await b.wait("!phone.contentDocument.querySelector('#lobbyPanel').hidden");
   await b.assert(
     'phone.contentWindow.location.origin===location.origin',
-    'Guest joins a different endpoint without leaving its installed UI',
+    'Guest joins by room code with no discovery results, without leaving its installed UI',
   );
   await b.js(
     'phone.contentWindow.eval("import(\'/network.mjs\').then(({RemoteArena})=>{const tick=RemoteArena.prototype.tick;RemoteArena.prototype.tick=function(...args){tick.apply(this,args);parent.guestRoom={state:this};parent.guest=this.client;};})")',

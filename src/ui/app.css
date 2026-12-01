@@ -3449,3 +3449,39 @@ body.full-screen-play .drag-pad {
     padding: 0;
   }
 }
+
+#codeEntry summary {
+  padding: 10px;
+  cursor: pointer;
+  color: #97dfca;
+}
+#codeDialog {
+  max-width: min(360px, 90vw);
+  text-align: center;
+  border: 2px solid #78929b;
+  border-radius: 18px;
+  background: #203344;
+  color: #eff6ee;
+  padding: 18px;
+}
+#codeDialog::backdrop {
+  background: #0c1520bc;
+}
+#codeValue {
+  font-size: 25px;
+  letter-spacing: 2px;
+  font-weight: bold;
+  color: #9ee6c9;
+}
+#codeDialog button,
+#showRoomCode {
+  min-height: 32px;
+  border-radius: 10px;
+  padding: 4px 10px;
+}
+.lobby-heading #showRoomCode {
+  order: 1;
+  width: auto;
+  margin: 0;
+  font-size: 12px;
+}
