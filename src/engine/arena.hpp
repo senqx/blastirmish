@@ -1,6 +1,7 @@
 #pragma once
 #include "../bots/brain.hpp"
 #include <array>
+#include <functional>
 #include <map>
 #include <random>
 #include <string>
@@ -199,6 +200,7 @@ public:
   }
   void resetRound();
   Tile tile(int x, int y) const;
+  void disconnectPlayer(int id);
   bool move(int id, double dx, double dy);
   bool place(int id);
   std::vector<int> blastCells(const Bomb &) const;
@@ -206,9 +208,10 @@ public:
   bool observed(int observer, double x, double y) const;
   // Seconds from now until a trap's spikes are next raised and lowered again.
   std::array<double, 2> spikeWindow(const SpikeTrap &trap) const;
+  bool hasHazardEscape(int id) const;
   void bots();
   float attackMove(const std::array<float, MoveFeatures> &f) const;
-  void tick(double dt, bool enableBots = true);
+  void tick(double dt, bool enableBots = true, const std::function<void()> &onHazardStart = {});
   void finish(int winner);
   std::string json() const;
 };

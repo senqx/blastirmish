@@ -140,15 +140,12 @@ public:
       if (a.observed(id, c % Width, c / Width))
         d[c].add(0, end - a.time);
     // Only announced hazards: bots never peek at the hidden collapse order.
-    for (std::size_t i = a.consumed; i < a.hazardCells.size(); ++i) {
+    for (std::size_t i = a.consumed; a.theme != Theme::Jungle && i < a.hazardCells.size(); ++i) {
       const auto &h = a.hazardCells[i];
       if (h.at - a.warningDuration() > a.time)
         break;
       d[h.cell].add(h.at - a.time, Never);
     }
-    for (int c = 0; c < Cells; ++c)
-      if (a.floodFront(c % Width, c / Width))
-        d[c].add(a.nextFloodAt - a.time, Never);
     for (const auto &trap : a.spikes) {
       const auto window = a.spikeWindow(trap);
       d[trap.cell].add(std::max(0., window[0]), window[1]);
@@ -338,6 +335,24 @@ bool useful(const Player &p, Power kind) {
   return kind == Speed ? p.speed < 10 : kind == Range ? p.range < 6 : p.capacity < 3;
 }
 } // namespace
+
+// Training observation: a different tile with a safe route and room to wait.
+// Use the same public warnings and movement constraints as a bot decision.
+bool Arena::hasHazardEscape(int id) const {
+  const auto &p = players.at(id);
+  if (!p.alive)
+    return false;
+  const Skill skill = skillFor(botSkill[id]);
+  const Planner plan(*this, id, skill, true);
+  const int origin = cell(tileCoordinate(p.x), tileCoordinate(p.y));
+  const Danger danger = plan.danger();
+  if (!plan.crossable(danger[origin], 0, p.speed))
+    return false;
+  const Search routes = plan.search(danger, origin, p.speed);
+  return std::any_of(routes.reached.begin(), routes.reached.end(), [&](int c) {
+    return c != origin && plan.restable(c, danger[c], routes.depth[c], p.speed);
+  });
+}
 
 void Arena::setBotSkill(int percent) {
   botSkill.fill(std::clamp(percent, 0, MaxBotSkill));

@@ -66,12 +66,12 @@ try {
     "document.querySelector('#flowBack').click();document.querySelector('#playMenu').click()",
   );
   await b.assert(
-    "!document.querySelector('#playPanel').hidden && !document.querySelector('#hostPlay').disabled",
+    "!document.querySelector('#playPanel').hidden && !document.querySelector('#createLobby').disabled",
     'Play opens a separate scene with three routes',
   );
   await b.screenshot('play-options.png');
   await b.js(
-    "(()=>{const original=window.fetch;window.fetch=async(...args)=>{if(args[0]==='/api/info')await new Promise(r=>setTimeout(r,250));return original(...args);};window.restoreFetch=()=>window.fetch=original;document.querySelector('#hostPlay').click();document.querySelector('#flowBack').click();})()",
+    "(()=>{const original=window.fetch;window.fetch=async(...args)=>{if(args[0]==='/api/info')await new Promise(r=>setTimeout(r,250));return original(...args);};window.restoreFetch=()=>window.fetch=original;document.querySelector('#createLobby').click();document.querySelector('#flowBack').click();})()",
   );
   await b.delay(500);
   await b.assert(
@@ -80,7 +80,7 @@ try {
   );
   await b.js('restoreFetch()');
   await b.js(
-    "document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click()",
+    "document.querySelector('#playMenu').click();document.querySelector('#createLobby').click()",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert(
@@ -102,13 +102,33 @@ try {
     'Host plus bots starts offline without a native multiplayer engine',
   );
   await b.js(
-    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click()",
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#createLobby').click()",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
-  await b.assert(
-    "document.querySelectorAll('.lobby-slot.occupied').length===4 && document.querySelector('#botCount').textContent==='3'",
-    'Play vs bots creates an offline lineup automatically',
+  await b.click('#botPlus');
+  await b.wait("!document.querySelector('#botsOnly').disabled");
+  await b.click('#botsOnly');
+  await b.wait(
+    "document.querySelector('#botsOnly').checked && !document.querySelector('#botsOnly').disabled",
   );
+  await b.assert(
+    "(async()=>!(await fetch('/api/discover').then(r=>r.json())).servers.length)()",
+    'Bots-only rooms are withdrawn from LAN discovery',
+  );
+  await b.click('#botsOnly');
+  await b.wait(
+    "!document.querySelector('#botsOnly').checked && !document.querySelector('#botsOnly').disabled",
+  );
+  await b.assert(
+    "document.querySelector('#botCount').textContent==='1'",
+    'Reopening on LAN preserves the lineup',
+  );
+  await b.click('#botsOnly');
+  await b.wait(
+    "document.querySelector('#botsOnly').checked && !document.querySelector('#botsOnly').disabled",
+  );
+  await b.click('#botPlus');
+  await b.click('#botPlus');
   await b.js(
     "document.querySelector('[data-mode=teams]').click();document.querySelector('#launchMatch').click()",
   );
@@ -159,7 +179,7 @@ try {
   await b.js("document.querySelector('#playMenu').click()");
   await b.screenshot('phone-play-options.png');
   await b.assert(
-    "document.querySelector('#botPlay').getBoundingClientRect().bottom<844",
+    "document.querySelector('#sandboxPlay').getBoundingClientRect().bottom<844",
     'All three play routes fit on a phone',
   );
   if (b.errors.length) throw Error(b.errors.join('\n'));

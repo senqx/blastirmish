@@ -120,28 +120,33 @@ std::string header(const BotBrain &b) {
 // per round, counts as totals.
 struct Stats {
   int rounds = 0, wins = 0, draws = 0, losses = 0, suicides = 0, ownBomb = 0, killed = 0, kills = 0,
-      bombs = 0, crates = 0;
+      bombs = 0, crates = 0, upgrades = 0, reachedHazard = 0, hadEscape = 0;
+  double preparation = 0;
   double alive = 0, idle = 0; // idle: seconds stood still past IdleLimit before the hazard
   Stats &operator+=(const Stats &s) {
     rounds += s.rounds, wins += s.wins, draws += s.draws, losses += s.losses;
     suicides += s.suicides, ownBomb += s.ownBomb, killed += s.killed, kills += s.kills;
     bombs += s.bombs, idle += s.idle;
     crates += s.crates;
+    upgrades += s.upgrades;
+    reachedHazard += s.reachedHazard;
+    hadEscape += s.hadEscape;
+    preparation += s.preparation;
     alive += s.alive;
     return *this;
   }
   // Outcome scoring: a win is the goal, a draw is acceptable, a loss is a strong
-  // penalty and a suicide (almost always avoidable) is the most severe. Each
-  // opponent eliminated earns EliminationReward (--elimination-reward), so
-  // attacking pays off even in a lost round. Time alive is only a tie-break.
-  static constexpr double Win = 1, Draw = .25, Loss = -1, Suicide = -3, Survival = .1,
-                          IdlePerSecond = -.02;
-  static inline double EliminationReward = 0;
+  // penalty and a suicide (almost always avoidable) is the most severe
+  // (--suicide-penalty). Each opponent eliminated earns EliminationReward
+  // (--elimination-reward), so attacking pays off even in a lost round. Time
+  // alive is only a tie-break.
+  static constexpr double Win = 1, Draw = .25, Loss = -1, Survival = .1, IdlePerSecond = -.02;
+  static inline double EliminationReward = 0, Suicide = -3;
   double fitness() const {
     if (!rounds)
       return 0;
     return (Win * wins + Draw * draws + Loss * (losses - suicides) + Suicide * suicides +
-            EliminationReward * kills + Survival * alive / RoundLimit + IdlePerSecond * idle) /
+            EliminationReward * kills + preparation + Survival * alive / RoundLimit + IdlePerSecond * idle) /
            rounds;
   }
   std::string json() const {
@@ -154,7 +159,8 @@ struct Stats {
       << ",\"hazardDeathRate\":" << (losses - suicides - killed) / n << ",\"score\":" << fitness()
       << ",\"avgTimeAlive\":" << alive / n << ",\"avgIdleSeconds\":" << idle / n
       << ",\"avgBombs\":" << bombs / n << ",\"avgCrates\":" << crates / n
-      << ",\"avgEliminations\":" << kills / n << '}';
+      << ",\"avgUpgrades\":" << upgrades / n << ",\"reachedHazard\":" << reachedHazard
+      << ",\"hadEscapeAtHazard\":" << hadEscape << ",\"avgEliminations\":" << kills / n << '}';
     return o.str();
   }
 };
@@ -174,13 +180,28 @@ std::array<Stats, 4> play(unsigned seed, int theme, int layout, const std::array
     arena.brains[i] = seats[i].brain;
     arena.botSkill[i] = seats[i].skill;
   }
-  arena.tick(RoundLimit + 2);
+  std::array<Stats, 4> out;
+  const auto recordPreparation = [&] {
+    for (const auto &p : arena.players) {
+      auto &s = out[p.id];
+      // Cap these rewards per round, before aggregating the scores.
+      s.preparation = .02 * std::min(6, p.cratesDestroyed) + .05 * std::min(3, p.upgradesCollected);
+      if (arena.time >= HazardStart && !arena.ended && p.alive) {
+        s.reachedHazard = 1;
+        s.hadEscape = arena.hasHazardEscape(p.id);
+        if (!s.hadEscape)
+          s.preparation -= .15;
+      }
+    }
+  };
+  arena.tick(RoundLimit + 2, true, recordPreparation);
+  if (arena.time < HazardStart)
+    recordPreparation();
   // Falling with everyone else in the final wipe-out is a draw, not a suicide.
   double lastDeath = 0;
   for (const auto &p : arena.players)
     if (!p.alive)
       lastDeath = std::max(lastDeath, p.eliminatedAt);
-  std::array<Stats, 4> out;
   for (int i = 0; i < 4; ++i) {
     const auto &p = arena.players[i];
     auto &s = out[i];
@@ -198,6 +219,7 @@ std::array<Stats, 4> play(unsigned seed, int theme, int layout, const std::array
     s.kills = p.eliminations;
     s.bombs = p.bombsPlaced;
     s.crates = p.cratesDestroyed;
+    s.upgrades = p.upgradesCollected;
     s.alive = p.alive ? arena.time : p.eliminatedAt;
     s.idle = p.idleOverLimit;
   }
@@ -292,6 +314,8 @@ Options parse(int argc, char **argv) {
       o.rate = std::stod(value());
     else if (arg == "--elimination-reward")
       Stats::EliminationReward = std::stod(value());
+    else if (arg == "--suicide-penalty")
+      Stats::Suicide = -std::stod(value());
     else if (arg == "--patience")
       patience = std::stod(value());
     else if (arg == "--aggression")
@@ -481,7 +505,7 @@ void train(const Options &o) {
 constexpr double WinReward = 1, EliminationReward = 1, SuicidePenalty = 2, SurvivalReward = .2;
 double gaFitness(const Stats &s) {
   return s.rounds ? (WinReward * s.wins + EliminationReward * s.kills -
-                     SuicidePenalty * s.suicides + SurvivalReward * s.alive / RoundLimit) /
+                     SuicidePenalty * s.suicides + s.preparation + SurvivalReward * s.alive / RoundLimit) /
                         s.rounds
                   : 0;
 }
@@ -668,14 +692,15 @@ void climb(const Options &o) {
   std::uniform_real_distribution<double> uniform;
   std::ofstream progress(out / "progress.csv", std::ios::app);
   progress << "generation,minutes,accepted,winRate,drawRate,lossRate,suicideRate,score,"
-              "avgBombs,avgEliminations\n";
+              "avgBombs,avgEliminations,avgCrates,avgUpgrades,reachedHazard,hadEscapeAtHazard\n";
   auto benchmark = [&](int generation, int accepted) {
     const Stats s = evaluate(brainOf(current), o.skill, starter, 60, benchGames, o.threads);
     const double n = s.rounds,
                  minutes = std::chrono::duration<double>(Clock::now() - started).count() / 60;
     progress << generation << ',' << minutes << ',' << accepted << ',' << s.wins / n << ','
              << s.draws / n << ',' << s.losses / n << ',' << s.suicides / n << ',' << s.fitness()
-             << ',' << s.bombs / n << ',' << s.kills / n << std::endl;
+             << ',' << s.bombs / n << ',' << s.kills / n << ',' << s.crates / n << ','
+             << s.upgrades / n << ',' << s.reachedHazard << ',' << s.hadEscape << std::endl;
     std::cout << "gen " << generation << " accepted " << accepted << " bench vs starter "
               << s.json() << std::endl;
   };

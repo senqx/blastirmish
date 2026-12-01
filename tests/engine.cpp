@@ -56,6 +56,20 @@ int main() {
     check(bot.botTargetX == 3 && bot.inputX < 0,
           "Bots retreat when their destination collapses mid-step");
   }
+  Arena pocket(42, 0, MaxBotSkill);
+  for (auto &row : pocket.grid)
+    row.fill(Solid);
+  pocket.players[0].x = pocket.players[0].y = 3;
+  pocket.grid[3][3] = Floor;
+  pocket.grid[3][4] = Fragile;
+  pocket.time = HazardStart;
+  pocket.hazardCells.clear();
+  check(!pocket.hasHazardEscape(0), "An uncleared crate seals the last escape");
+  pocket.grid[3][4] = Floor;
+  check(pocket.hasHazardEscape(0), "Clearing the crate opens a reachable refuge");
+  pocket.hazardCells.push_back({3 * Width + 4, HazardStart + .1});
+  check(!pocket.hasHazardEscape(0), "An exit closing before arrival is unsafe");
+
   Arena seeker(42, 0, MaxBotSkill);
   empty(seeker);
   seeker.players[0].alive = false;
@@ -933,8 +947,8 @@ int main() {
     flood.configureMatch(1, 3, 0, -1);
     check(flood.floodFront(7, 6) == false, "No flood warning long before the hazard");
     flood.time = HazardStart - 1;
-    check(flood.floodFront(7, 6) && flood.json().find("\"warnings\":[[") != std::string::npos,
-          "The temple warns before it floods");
+    check(flood.floodFront(7, 6) && flood.json().find("\"warnings\":[]") != std::string::npos,
+          "The temple hides the next flood cells before it floods");
     flood.bombs = {{77, 1, 7, 6, 3, 1000}};
     flood.tick(1.1, false);
     check(flood.tile(7, 6) == Hazard && flood.bombs.empty(),

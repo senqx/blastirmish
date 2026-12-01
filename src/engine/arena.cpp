@@ -134,7 +134,17 @@ bool Arena::observed(int observer, double x, double y) const {
   return observer < 0 || !insideTemple(x, y) ||
          insideTemple(players[observer].x, players[observer].y);
 }
-void Arena::tick(double dt, bool enableBots) {
+void Arena::disconnectPlayer(int id) {
+  if (id < 0 || id >= 4 || !participating[id])
+    return;
+  participating[id] = false;
+  auto &p = players[id];
+  p.alive = false;
+  p.deathX = tileCoordinate(p.x);
+  p.deathY = tileCoordinate(p.y);
+  p.eliminatedAt = time;
+}
+void Arena::tick(double dt, bool enableBots, const std::function<void()> &onHazardStart) {
   if (ended || !std::isfinite(dt) || dt <= 0)
     return;
   // Small integration steps prevent movement tunnelling, including with a large
@@ -146,7 +156,10 @@ void Arena::tick(double dt, bool enableBots) {
       p.previousX = p.x;
       p.previousY = p.y;
     }
+    const double before = time;
     step(slice, enableBots);
+    if (onHazardStart && before < HazardStart && time >= HazardStart)
+      onHazardStart();
     remaining -= slice;
   }
 }

@@ -71,6 +71,14 @@ Fitness scores every round as exactly one outcome:
 | Loss (eliminated by an opponent or the hazard)    |    -1 |
 | Suicide (eliminated by the bot itself)            |    -3 |
 
+Preparation before the final hazard earns +0.02 for each of the first six
+crates destroyed and +0.05 for each of the first three pickups that improve a
+stat. The combined bonus is capped at +0.27 per round. A bot still playing
+when the hazard begins loses 0.15 if the planner cannot find a safe route to
+a different tile where it could wait. The benchmark reports the number of
+survivors checked and how many had a route, alongside average crates and
+useful pickups per round.
+
 Time alive adds at most 0.1 to break ties. A bot that fell earlier in a drawn
 round lost. Every ten minutes the current brain plays 240 benchmark rounds
 against three starter bots; the brain with the best benchmark score is kept.
@@ -175,3 +183,19 @@ each, roughly ±2.5 points):
 
 These measure bot against bot, not against people; human testing should tune
 where Casual, Skilled and Expert sit.
+
+The 1.0.10 preparation trial was benchmarked on the release engine against
+three starter bots at 60%, with the evaluated bot at 110%. Both models played
+the same 1,008 seeded rounds across six arenas:
+
+| Metric | Shipped brain | Preparation candidate |
+| --- | ---: | ---: |
+| Win / draw / loss | 53.7 / 13.3 / 33.0% | 53.0 / 15.0 / 32.0% |
+| Crates / round | 1.77 | 2.20 |
+| Upgrades / round | 1.08 | 1.35 |
+| Eliminations / round | 0.94 | 0.89 |
+| Suicide rate | 5.5% | 6.6% |
+| Escape available at hazard onset | 422 / 439 survivors | 400 / 426 survivors |
+
+Retained the shipped brain. The preparation objective increased resource
+collection but did not improve the escape or combat measurements on this set.

@@ -32,7 +32,7 @@ try {
   );
   await b.wait("!document.querySelector('#homePanel').hidden");
   await b.js(
-    "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('[data-arena=\"0\"]').click();document.querySelector('#launchMatch').click();};})()",
+    "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#createLobby').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('[data-arena=\"0\"]').click();document.querySelector('#launchMatch').click();};})()",
   );
   await b.assert(
     "!document.querySelector('#overlay').hidden && !document.querySelector('#homePanel').hidden && !document.querySelector('#playMenu').hidden && !document.querySelector('#menuSettings').hidden",
@@ -54,7 +54,7 @@ try {
 
   await b.js('document.querySelector(\'[data-layout="1"]\').click()');
   await b.click('#playMenu');
-  await b.click('#hostPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js(
     "for(let i=0;i<3;i++)document.querySelector('#botPlus').click();const s=document.querySelector('#botSkill');s.value='110';s.dispatchEvent(new Event('input'));s.dispatchEvent(new Event('change'))",
@@ -103,7 +103,7 @@ try {
   await b.js('document.querySelector(\'[data-layout="1"]\').click()');
   await b.screenshot('main-menu.png');
   await b.click('#playMenu');
-  await b.click('#hostPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click()");
   await b.click('[data-arena="0"]');
@@ -445,8 +445,8 @@ try {
     "document.querySelector('#pause').click();document.querySelector('#leaveMatch').click();document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click()",
   );
   await b.assert(
-    "!document.querySelector('#hostPlay').hidden && !document.querySelector('#hostPlay').disabled && document.querySelector('#hostPlay').getBoundingClientRect().height>0",
-    'Host & Play is restored after leaving the results for the main menu',
+    "!document.querySelector('#createLobby').hidden && !document.querySelector('#createLobby').disabled && document.querySelector('#createLobby').getBoundingClientRect().height>0",
+    'Create lobby is restored after leaving the results for the main menu',
   );
   await b.js(
     "(async()=>{const {Arena}=await import('/engine/bridge.mjs');Arena.prototype.tick=originalTick;document.querySelector('#confirmLeave').click();await window.startLocal();})()",
@@ -459,7 +459,7 @@ try {
   const restoreTick = () =>
     b.js("(async()=>{(await import('/engine/bridge.mjs')).Arena.prototype.tick=originalTick;})()");
   await b.js(
-    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click()",
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#createLobby').click()",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert(
@@ -505,7 +505,7 @@ try {
   await b.click('#leaveMatch');
   await b.click('#confirmLeave');
   await b.click('#playMenu');
-  await b.click('#hostPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js('history.back()');
   await b.wait("!document.querySelector('#playPanel').hidden");

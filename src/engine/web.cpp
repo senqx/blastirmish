@@ -55,6 +55,9 @@ void game_restart() {
   if (arena && arena->sandbox)
     arena->resetRound();
 }
+void game_out(int id) {
+  if (arena) arena->disconnectPlayer(id);
+}
 void game_next() {
   if (arena && arena->ended && !arena->result.matchOver)
     arena->resetRound();

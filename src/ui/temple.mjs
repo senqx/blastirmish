@@ -41,21 +41,6 @@ export function templeDoor(c, x, y, direction) {
   c.restore();
 }
 
-// Murky poison water: cached for flooded tiles and faded in for warned ones.
-// Poison water seeping over a tile that floods next: a spreading sheen.
-export function poisonSeep(c, x, y, progress) {
-  c.save();
-  c.globalAlpha = 0.25 + 0.55 * progress;
-  c.fillStyle = '#5fbf4a';
-  c.beginPath();
-  c.ellipse(x + 30, y + 26, 8 + 18 * progress, 5 + 13 * progress, 0, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#c9f58a';
-  c.beginPath();
-  c.ellipse(x + 24, y + 22, 3 + 6 * progress, 1.5 + 2 * progress, -0.3, 0, Math.PI * 2);
-  c.fill();
-  c.restore();
-}
 // Poison water lies ON the floor as one connected, rounded sheet with a wet
 // rim and a little thickness at its lower edge. A newly flooded tile fills
 // from the side the water came from. `births` maps cell -> time it flooded.
@@ -183,22 +168,4 @@ export function drawTempleFloor(c, game, time) {
     const [x, y] = origin(cell);
     spikeTrap(c, x, y, state, time);
   }
-  // A slow sheen keeps the flood alive without repainting the terrain cache.
-  c.fillStyle = '#efffb055';
-  for (let y = 0; y < game.grid.length; y++)
-    for (let x = 0; x < WIDTH; x++) {
-      if (game.tile(x, y) !== 'hazard') continue;
-      const t = time * 0.7 + x * 0.37 + y * 0.53;
-      c.beginPath();
-      c.ellipse(
-        x * 60 + 30 + Math.sin(t) * 12,
-        y * 60 + 30 + Math.cos(t * 1.3) * 8,
-        9,
-        3,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      c.fill();
-    }
 }

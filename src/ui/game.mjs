@@ -1401,7 +1401,6 @@ function draw() {
         }
       });
     }
-  const airborne = [];
   // A quick squash-and-pop, with a fading ring and colored sparks.
   for (const [id, e] of eliminations) {
     const age = visualTime - e.at;
@@ -1416,26 +1415,33 @@ function draw() {
       eliminations.delete(id);
       continue;
     }
-    // A blown-away character is in the air above everything; every other
-    // animation stays at its tile in the depth-sorted scene.
+    // Sort the projected ground position; height only offsets the artwork.
+    let groundX = e.x * TILE + 30,
+      groundY = e.y * TILE + 28,
+      lift = 0,
+      spin = 0;
+    if (flight) {
+      let dx = e.x - e.blastX,
+        dy = e.y - e.blastY;
+      if (Math.hypot(dx, dy) < 0.01) {
+        dx = id % 2 ? 1 : -1;
+        dy = -0.4;
+      }
+      const progress = Math.min(1, age),
+        travel = (150 * (1 - (1 - progress) ** 2)) / Math.hypot(dx, dy);
+      groundX += dx * travel;
+      groundY += dy * travel;
+      lift = Math.sin(progress * Math.PI) * 55;
+      spin = progress * Math.PI * 3 * Math.sign(dx || 1);
+    }
     const paint = () => {
-      let x = e.x * 60 + 30,
-        y = e.y * 60 + 28;
+      const x = groundX,
+        y = groundY - lift;
       if (flight) {
-        let dx = e.x - e.blastX,
-          dy = e.y - e.blastY;
-        if (Math.hypot(dx, dy) < 0.01) {
-          dx = id % 2 ? 1 : -1;
-          dy = -0.4;
-        }
-        const length = Math.hypot(dx, dy),
-          progress = Math.min(1, age);
-        x += (dx / length) * 150 * (1 - (1 - progress) ** 2);
-        y += (dy / length) * 150 * (1 - (1 - progress) ** 2) - Math.sin(progress * Math.PI) * 55;
         if (age < 1) {
           ctx.save();
           ctx.translate(x, y);
-          ctx.rotate(progress * Math.PI * 3 * Math.sign(dx || 1));
+          ctx.rotate(spin);
           explorer(ctx, 0, 0, id, colors[id], visualTime, null, true, game.arena);
           ctx.restore();
           return;
@@ -1503,18 +1509,9 @@ function draw() {
       }
       ctx.restore();
     };
-    // After a knock-back the pop happens where the character landed.
-    const away = Math.hypot(e.x - e.blastX, e.y - e.blastY);
-    const landing = flight
-      ? away < 0.01
-        ? -0.4 / Math.hypot(1, 0.4)
-        : (e.y - e.blastY) / away
-      : 0;
-    if (flight && age < 1) airborne.push(paint);
-    else at(e.y * 60 + 32 + landing * 150, paint);
+    at(groundY + 4, paint);
   }
   paintScene(scene);
-  for (const paint of airborne) paint();
   ctx.restore();
 }
 function updateHud() {

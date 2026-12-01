@@ -1,3 +1,4 @@
+import { occupied, lobbyConfig } from './lineup.mjs';
 import { LanClient } from './network.mjs';
 import { explorer } from './visuals.mjs';
 
@@ -58,26 +59,6 @@ export const ARENAS = [
   },
 ];
 const ARENA_ORDER = [4, 0, 1, 2, 3, 5];
-
-const occupied = slot => slot.kind === 'host' || slot.kind === 'bot' || slot.connected;
-
-export function lobbyConfig(slots, mode, theme) {
-  const active = slots.map(occupied);
-  const count = active.filter(Boolean).length;
-  if (count < 2) return { error: 'Add a bot to start. A match needs at least two participants.' };
-  if (
-    mode === 'teams' &&
-    (count !== 4 || slots.filter((s, i) => active[i] && s.team === 0).length !== 2)
-  )
-    return { error: 'Teams need four participants: two on each side.' };
-  const mask = test => slots.reduce((m, s, i) => m | (test(s, i) ? 1 << i : 0), 0);
-  return {
-    theme,
-    activeMask: mask((s, i) => active[i]),
-    botMask: mask(s => s.kind === 'bot'),
-    teamMask: mode === 'teams' ? mask(s => s.team === 1) : -1,
-  };
-}
 
 const PAGES = {
   home: { panel: 'homePanel', title: 'Blastirmish', text: 'Outsmart your rivals—and the arena.' },
@@ -201,6 +182,8 @@ const defaultTeam = seat => (seat === 0 || seat === 3 ? 0 : 1);
 // Menu pages, guest lobby and LAN room setup. The game module owns matches.
 export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect, onWaiting }) {
   const el = id => document.getElementById(id);
+  const native = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.NearbyLobby;
+  let closing = Promise.resolve();
   const setup = { mode: 'ffa', skill: 60, arena: 4, layout: 0 };
   let page = 'home',
     route = 'host',
@@ -239,7 +222,6 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     [...el('arenaDots').children].forEach((dot, i) => dot.classList.toggle('on', i === at));
     el('arenaPrev').disabled = at === 0;
     el('arenaNext').disabled = at === slides.length - 1;
-    el('gemTrialOption').hidden = index !== 1;
     el('mapError').hidden = true;
     if (scroll) {
       const track = el('arenaTrack'),
@@ -312,7 +294,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     if (next === 'lobby' || next === 'map') mountPicker(next === 'lobby');
   }
   function disconnect() {
-    client?.leave();
+    if (client) closing = client.leave().catch(() => {});
     client = null;
     room = null;
   }
@@ -388,14 +370,14 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     const bots = slots.filter(s => s.kind === 'bot').length;
     const editable = isLeader() && !busy;
     el('lobbyCount').textContent = `${count} / 4 players`;
-    el('lobbyBadge').textContent = client
-      ? 'LAN LOBBY'
-      : route === 'bots'
-        ? 'OFFLINE · VS BOTS'
-        : 'OFFLINE LOBBY';
+    el('lobbyBadge').textContent = client ? 'LAN' : 'OFFLINE';
+    el('botsOnly').checked = !client;
+    el('botsOnly').disabled =
+      !editable || !capability?.lan || slots.filter(s => s.connected).length > 1;
+    el('botsOnly').parentElement.hidden = !isLeader();
     el('hostAddress').hidden = !client || !isLeader();
     el('hostAddress').textContent = client
-      ? `Invite friends: ${capability?.addresses?.[0] || location.origin}`
+      ? `Invite friends: ${client.address || capability?.addresses?.[0] || location.origin}`
       : '';
     const leader = client ? room?.leader : 0;
     el('lobbySlots').replaceChildren(...slots.map((s, i) => slotRow(s, i, leader, editable)));
@@ -435,7 +417,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     busy = true;
     render();
     try {
-      applyRoom((await send()).room);
+      const owner = client;
+      const next = (await send()).room;
+      if (client === owner && owner) applyRoom(next);
     } catch (e) {
       el('lobbyHint').textContent = e.message;
     } finally {
@@ -513,6 +497,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     else askName('enter');
   }
   async function hostInfo() {
+    if (native) return { lan: true };
     try {
       const r = await fetch('/api/info', { signal: AbortSignal.timeout(2000) });
       if (r.ok) return await r.json();
@@ -525,9 +510,13 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     el('serverList').replaceChildren();
     el('discoveryStatus').textContent = 'Looking for nearby lobbies…';
     try {
-      const r = await fetch('/api/discover', { signal: AbortSignal.timeout(4000) });
-      if (!r.ok) throw Error();
-      const { servers } = await r.json();
+      const { servers } = native
+        ? await native.discover()
+        : await (async () => {
+            const r = await fetch('/api/discover', { signal: AbortSignal.timeout(4000) });
+            if (!r.ok) throw Error();
+            return r.json();
+          })();
       if (ticket !== searchTicket || page !== 'discovery') return;
       for (const server of servers) {
         const button = document.createElement('button');
@@ -546,7 +535,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     } catch {
       if (ticket === searchTicket)
         el('discoveryStatus').textContent =
-          'Automatic search needs the desktop LAN launcher. You can still join using your friend’s lobby address.';
+          'Search unavailable. Join using your friend’s lobby address.';
     } finally {
       if (ticket === searchTicket) el('refreshServers').disabled = false;
     }
@@ -569,8 +558,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
 
   el('playMenu').onclick = () => show('play');
   el('menuSettings').onclick = () => show('settings');
-  el('hostPlay').onclick = () => ask('host');
-  el('botPlay').onclick = () => ask('bots');
+  el('createLobby').onclick = () => ask('host');
   // Sandbox goes straight to the arena; the human plays alone.
   el('sandboxPlay').onclick = () => {
     route = 'sandbox';
@@ -610,6 +598,67 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     else enter();
   };
   el('renameButton').onclick = () => askName('rename');
+  async function connectClient(ticket) {
+    await closing;
+    const pending =
+      route === 'host' && native
+        ? new (await import('./phone-host.mjs')).PhoneHost(native)
+        : new LanClient();
+    pending.onRoom = next => {
+      if (!busy && ticket === joinTicket && client === pending) applyRoom(next);
+    };
+    pending.onError = message => {
+      if (ticket === joinTicket && client === pending) onDisconnect(message);
+    };
+    return pending;
+  }
+
+  // Closing under the room lock prevents silently dropping a guest who joined
+  // between the last snapshot and the creator choosing bots-only play.
+  async function goOffline() {
+    const previous = client;
+    await previous.request('offline');
+    await previous.close();
+    if (client !== previous) return false;
+    const own = previous.seat;
+    [slots[0], slots[own]] = [slots[own], slots[0]];
+    slots[0] = { kind: 'host', team: slots[0].team };
+    client = room = null;
+    return true;
+  }
+  el('botsOnly').onchange = async () => {
+    if (busy || !isLeader() || !capability?.lan) return render();
+    const ticket = joinTicket;
+    let pending;
+    let error;
+    busy = true;
+    render();
+    try {
+      if (client) await goOffline();
+      else {
+        pending = await connectClient(ticket);
+        await pending.join(nickname, 'create');
+        if (ticket !== joinTicket) return pending.leave();
+        const configured = await pending.request('configure', {
+          slots,
+          mode: setup.mode,
+          skill: setup.skill,
+        });
+        if (ticket !== joinTicket) return pending.leave();
+        client = pending;
+        applyRoom(configured.room);
+      }
+    } catch (e) {
+      await pending?.leave();
+      error = e.message;
+    } finally {
+      busy = false;
+      if (ticket === joinTicket) {
+        render();
+        if (error) el('lobbyHint').textContent = error;
+      }
+    }
+  };
   // Enter the chosen route (host lobby, bot lobby or a LAN room) as `nickname`.
   async function enter() {
     const name = nickname;
@@ -621,33 +670,33 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       if (route === 'host') capability = await hostInfo();
       if (ticket !== joinTicket) return;
       if (route === 'connect' || (route === 'host' && capability?.lan)) {
-        pending = new LanClient();
-        pending.onRoom = next => {
-          if (ticket === joinTicket && client === pending) applyRoom(next);
-        };
-        pending.onError = message => {
-          if (ticket === joinTicket && client === pending) onDisconnect(message);
-        };
+        pending = await connectClient(ticket);
+        const joined = await pending.join(name, route === 'host' ? 'create' : 'join');
+        if (ticket !== joinTicket) return pending.leave();
         client = pending;
         room = null;
-        const joined = await pending.join(name);
-        if (ticket !== joinTicket) return pending.leave();
         return applyRoom(joined);
       }
-      slots = [0, 1, 2, 3].map(i =>
-        i === 0
-          ? { kind: 'host', team: defaultTeam(i) }
-          : { kind: route === 'bots' ? 'bot' : 'empty', team: defaultTeam(i) },
-      );
-      render();
-      show('lobby');
+      openLocal();
     } catch (error) {
-      pending?.leave();
+      await pending?.leave();
       if (client === pending) client = null;
-      if (ticket === joinTicket) el('resultText').textContent = error.message;
+      if (ticket === joinTicket) {
+        if (native && route === 'host') {
+          openLocal();
+          el('lobbyHint').textContent = error.message + ' Playing offline.';
+        } else el('resultText').textContent = error.message;
+      }
     } finally {
       if (ticket === joinTicket) el('enterLobby').disabled = false;
     }
+  }
+  function openLocal() {
+    slots = [0, 1, 2, 3].map(i =>
+      i === 0 ? { kind: 'host', team: defaultTeam(i) } : { kind: 'empty', team: defaultTeam(i) },
+    );
+    render();
+    show('lobby');
   }
 
   el('launchMatch').onclick = async () => {
@@ -665,7 +714,6 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       ...config,
       layout: setup.layout,
       skill: setup.skill,
-      gemTrial: config.theme === 1 && el('gemTrial').checked,
     };
     if (client && slots.filter(s => s.connected).length > 1) {
       el('launchMatch').disabled = true;
@@ -681,11 +729,24 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       return;
     }
     // Bots only: leave the advertised LAN room and play offline in WebAssembly.
+    if (client) {
+      busy = true;
+      render();
+      try {
+        if (!(await goOffline())) return;
+      } catch (e) {
+        render();
+        el('lobbyHint').textContent = e.message;
+        return;
+      } finally {
+        busy = false;
+        if (page === 'lobby') el('launchMatch').disabled = !isLeader() || !!config.error;
+      }
+    }
     const names = slots.map((s, i) =>
       s.kind === 'host' ? nickname : s.kind === 'bot' ? `Bot ${i}` : s.name,
     );
-    disconnect();
-    onLaunch({ ...match, names });
+    onLaunch({ ...match, ...lobbyConfig(slots, setup.mode, setup.arena), names });
   };
 
   // One step back through the menus. Returns false at the main menu.

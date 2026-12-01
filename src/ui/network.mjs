@@ -19,6 +19,7 @@ export class LanClient {
         ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
       },
       body: JSON.stringify(data),
+      signal: AbortSignal.timeout(5000),
     });
     let reply;
     try {
@@ -29,10 +30,30 @@ export class LanClient {
     if (!response.ok) throw new Error(reply.error || 'Connection failed.');
     return reply;
   }
-  async join(nickname) {
-    const reply = await this.request('join', { nickname });
+  async join(nickname, intent = 'join') {
+    const reply = await this.request('join', { nickname, intent });
     this.token = reply.token;
     this.seat = reply.seat;
+    this.leader = reply.room.leader;
+    if (reply.poll) {
+      const session = this.token;
+      let revision = reply.room.revision;
+      const poll = async () => {
+        try {
+          const { room } = await this.request('state');
+          if (this.pollSession !== session) return;
+          this.leader = room.leader;
+          if (room.phase === 'game' || room.revision !== revision) this.onRoom(room);
+          revision = room.revision;
+          this.pollTimer = setTimeout(poll, room.phase === 'game' ? 50 : 300);
+        } catch (e) {
+          if (this.pollSession === session) this.onError(e.message);
+        }
+      };
+      this.pollSession = session;
+      this.pollTimer = setTimeout(poll, 0);
+      return reply.room;
+    }
     this.events = new EventSource(`/api/events?token=${encodeURIComponent(this.token)}`);
     this.events.onmessage = e => {
       const room = JSON.parse(e.data);
@@ -58,11 +79,16 @@ export class LanClient {
     this.lastSent = now;
     this.request('input', { x, y, bomb }).catch(e => this.onError(e.message));
   }
-  async leave() {
+  close() {
+    this.pollSession = null;
+    clearTimeout(this.pollTimer);
     clearInterval(this.heartbeat);
     this.heartbeat = null;
     this.events?.close();
     this.events = null;
+  }
+  async leave() {
+    this.close();
     if (this.token) await this.request('leave').catch(() => {});
     this.token = null;
   }

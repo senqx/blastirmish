@@ -17,7 +17,7 @@ try {
   await b.wait("document.body?.dataset.ready==='true'");
   await b.signIn('Host');
   await b.click('#playMenu');
-  await b.click('#hostPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert("document.querySelector('#launchMatch').disabled", 'LAN host alone cannot start');
   await b.js(
@@ -96,6 +96,56 @@ try {
   await b.js(
     "document.querySelector('#confirmLeave').click();document.querySelector('#peer').remove()",
   );
+  // Replace the Android socket bridge only; run the actual lobby, WASM host
+  // and polling guest in the browser, including privacy transitions.
+  await b.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: `
+    const calls=new Map();let serial=0,handler;
+    const plugin={
+      async start(){window.listening=true;return {url:'http://192.168.1.2:5555'}},
+      async stop(){window.listening=false},
+      async advertise(){},
+      async addListener(name,fn){handler=fn;return {remove(){handler=null}}},
+      async reply({id,status,body}){calls.get(id)(new Response(JSON.stringify(body),{status}));calls.delete(id)}
+    };
+    window.Capacitor={isNativePlatform:()=>true,Plugins:{NearbyLobby:plugin}};
+    const network=window.fetch;
+    window.fetch=(url,options)=>typeof url==='string' && url.startsWith('/api/')
+      ? new Promise(resolve=>{const id=++serial;calls.set(id,resolve);handler({id,path:url.slice(5),token:(options.headers.Authorization||'').slice(7),data:JSON.parse(options.body)})})
+      : network(url,options);
+  `,
+  });
+  await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
+  await b.wait("document.body?.dataset.ready==='true'");
+  await b.signIn('Phone');
+  await b.click('#playMenu');
+  await b.click('#createLobby');
+  await b.wait("window.listening && !document.querySelector('#lobbyPanel').hidden");
+  await b.click('#botsOnly');
+  await b.wait("!window.listening && document.querySelector('#botsOnly').checked");
+  await b.click('#botPlus');
+  await b.click('#botsOnly');
+  await b.wait("window.listening && document.querySelector('#botCount').textContent==='1'");
+  await b.js(
+    `(async()=>{const {LanClient}=await import('/network.mjs');window.guest=new LanClient();guest.onRoom=r=>window.guestRoom=r;await guest.join('Peer');})()`,
+  );
+  await b.wait("document.querySelector('#lobbyCount').textContent==='3 / 4 players'");
+  await b.assert(
+    "document.querySelector('#botsOnly').disabled",
+    'Android host cannot remove a connected guest by switching to bots only',
+  );
+  await b.click('#launchMatch');
+  await b.wait('window.guestRoom?.state?.time>.1');
+  await b.js('guest.input(-1,0,true)');
+  await b.wait('guestRoom.state.bombs.some(b=>b.owner===guest.seat)');
+  await b.assert(
+    'guestRoom.state.players.filter(p=>p.active).length===3',
+    'Phone host and polling guest share a C++ match with the retained bot',
+  );
+  await b.js('guest.leave()');
+  await b.wait("document.querySelector('#players').textContent.length>0");
+  await b.js("document.querySelector('#confirmLeave').click()");
+  await b.wait('!window.listening');
   if (b.errors.length) throw new Error(b.errors.join('\n'));
   console.log('LAN browser checks passed');
 } finally {

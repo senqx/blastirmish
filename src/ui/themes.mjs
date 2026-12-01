@@ -1,4 +1,4 @@
-import { drawTempleFloor, poisonSeep } from './temple.mjs';
+import { drawTempleFloor } from './temple.mjs';
 import { classicBlock, classicScenery, classicSurface, classicWarning } from './classic.mjs';
 import { dunesBlock, dunesScenery, dunesSurface, dunesWarning } from './dunes.mjs';
 import { floorTile, TRAIL_SECONDS } from './visuals.mjs';
@@ -181,7 +181,7 @@ export function drawMechanisms(c, game, time) {
 export function themedHazard(c, x, y, theme, time, progress = 1) {
   if (theme === 'classic') return classicWarning(c, x, y, progress);
   if (theme === 'desert') return dunesWarning(c, x, y, time, progress);
-  if (theme === 'jungle') return poisonSeep(c, x, y, progress);
+  if (theme === 'jungle') return;
   c.save();
   c.translate(x, y);
   c.globalAlpha = 0.25 + 0.75 * progress;

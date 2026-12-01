@@ -74,6 +74,9 @@ export class Arena {
     wasm._game_restart();
     this.sync();
   }
+  disconnectPlayer(id) {
+    wasm._game_out(id);
+  }
   resetRound() {
     wasm._game_next();
     this.sync();

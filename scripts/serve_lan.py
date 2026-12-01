@@ -345,9 +345,8 @@ class Handler(SimpleHTTPRequestHandler):
                 time.sleep(0.05 if data["phase"] == "game" else 0.3)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass
-        finally:
-            with LOCK:
-                ROOM.leave(token)
+        # Explicit leave and missed heartbeats own seat lifetime. A closed
+        # snapshot stream alone does not mean the player has disconnected.
 
     def do_POST(self):
         try:
@@ -367,6 +366,11 @@ class Handler(SimpleHTTPRequestHandler):
                     name = str(data.get("nickname", "")).strip()[:20]
                     if not name:
                         raise ValueError("Enter a nickname.")
+                    intent = data.get("intent")
+                    if intent == "create" and ROOM.clients:
+                        raise ValueError("A lobby is already open here. Use Connect to join it.")
+                    if intent == "join" and not ROOM.clients:
+                        raise ValueError("This lobby is no longer open.")
                     if ROOM.phase != "lobby":
                         raise ValueError("This room is already playing or has closed.")
                     seat = next(
@@ -415,6 +419,10 @@ class Handler(SimpleHTTPRequestHandler):
                             ROOM.command(f"bomb {seat}")
                 elif not host:
                     raise ValueError("Only the host can change the lobby or match.")
+                elif path == "/api/offline":
+                    if ROOM.phase != "lobby" or len(ROOM.clients) != 1:
+                        raise ValueError("A player has joined. Stay on LAN until they leave.")
+                    ROOM.leave(token)
                 elif path == "/api/leader":
                     if ROOM.phase != "lobby":
                         raise ValueError("Leadership can only change in the lobby.")

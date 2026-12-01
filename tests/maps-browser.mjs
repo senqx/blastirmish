@@ -30,15 +30,13 @@ try {
   );
   async function launch(theme) {
     await b.js(
-      `(async()=>{document.querySelector('#playMenu').click();document.querySelector('#hostPlay').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));document.querySelector('#botPlus').click();document.querySelector('[data-arena="${theme}"]').click();document.querySelector('#launchMatch').click();})()`,
+      `(async()=>{document.querySelector('#playMenu').click();document.querySelector('#createLobby').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));document.querySelector('#botPlus').click();document.querySelector('[data-arena="${theme}"]').click();document.querySelector('#launchMatch').click();})()`,
     );
     await b.wait(
       `readState().arena==='${theme === 2 ? 'ice' : theme === 3 ? 'lab' : 'jungle'}' && readState().time>.01`,
     );
     // Use the actual C++ engine with two idle humans to exercise late-round states.
-    await b.js(
-      `window.fixture=new Arena(0,1,{theme:${theme},activeMask:3,botMask:0,teamMask:-1,gemTrial:${theme === 1}})`,
-    );
+    await b.js(`window.fixture=new Arena(0,1,{theme:${theme},activeMask:3,botMask:0,teamMask:-1})`);
   }
   await launch(2);
   await b.js('fixture.tick(4.5)');
@@ -66,12 +64,12 @@ try {
   await b.js("document.querySelector('#confirmLeave').click()");
   await launch(1);
   await b.js('fixture.tick(80.1)');
-  await b.wait("readState().gemCell>=0 && readState().grid.flat().includes('hazard')");
+  await b.wait("readState().grid.flat().includes('hazard')");
   await b.assert(
-    'readState().gemTrial===true',
-    'Jungle gem race is an explicit experimental setting',
+    'readState().gemCell<0 && !readState().warnings.length',
+    'Standard Jungle flood has no gem or advance poison markers',
   );
-  await b.screenshot('temple-flood-gem.png');
+  await b.screenshot('temple-flood.png');
   await b.js("document.querySelector('#confirmLeave').click()");
   await launch(3);
   await b.assert(
@@ -173,7 +171,7 @@ try {
     'Southern solid and fragile sprites cover northern sprites on every map',
   );
   await b.js(
-    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#botPlay').click()",
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click();document.querySelector('#createLobby').click()",
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.screenshot('detailed-arena-icons.png');

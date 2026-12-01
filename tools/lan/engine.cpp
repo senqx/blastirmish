@@ -49,14 +49,8 @@ int main() {
       int id;
       if (!(in >> id) || id < 0 || id > 3 || !arena)
         ok = false;
-      else {
-        auto &p = arena->players[id];
-        arena->participating[id] = false;
-        p.alive = false;
-        p.deathX = int(p.x + .5);
-        p.deathY = int(p.y + .5);
-        p.eliminatedAt = arena->time;
-      }
+      else
+        arena->disconnectPlayer(id);
     } else if (command == "next") {
       if (!arena || !arena->ended || arena->result.matchOver)
         ok = false;

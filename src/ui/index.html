@@ -488,13 +488,11 @@
           </div>
           <div id="playPanel" hidden>
             <div class="play-options">
-              <button id="hostPlay" class="primary play-option">
-                <strong>Host & play</strong
+              <button id="createLobby" class="primary play-option">
+                <strong>Create lobby</strong
                 ><small>Create a lobby · invite friends or add bots</small></button
               ><button id="connectPlay" class="secondary play-option">
                 <strong>Connect</strong><small>Find a lobby on your local network</small></button
-              ><button id="botPlay" class="secondary play-option">
-                <strong>Play vs bots</strong><small>Offline · just you and the bots</small></button
               ><button id="sandboxPlay" class="secondary play-option">
                 <strong>Sandbox</strong
                 ><small>Test any arena · edit the map, upgrades and hazards</small>
@@ -605,6 +603,8 @@
             <section class="lobby-lineup" aria-label="Lineup">
               <div class="lobby-heading">
                 <span id="lobbyCount">1 / 4 players</span
+                ><label class="lobby-privacy"
+                  ><input type="checkbox" id="botsOnly" />Bots only</label
                 ><span id="lobbyBadge" class="guest-badge">LOCAL LOBBY</span>
               </div>
               <p id="hostAddress" class="host-address" hidden></p>
@@ -650,10 +650,6 @@
                 <button data-layout="0" role="radio" aria-checked="true">Big · 11 × 9</button
                 ><button data-layout="1" role="radio" aria-checked="false">Small · 9 × 7</button>
               </div>
-              <label id="gemTrialOption" class="gem-trial" hidden
-                ><input id="gemTrial" type="checkbox" /> Experimental gem race · collect the gem
-                during the flood to win</label
-              >
               <p id="mapError" class="map-error" role="alert" hidden></p>
               <p id="arenaLocked" class="arena-locked" hidden>The lobby leader picks the arena.</p>
             </div>

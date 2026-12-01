@@ -34,7 +34,7 @@ try {
     'Main menu has no redundant bot shortcut',
   );
   await b.click('#playMenu');
-  await b.click('#hostPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert(
     "document.querySelectorAll('.lobby-slot').length===4 && document.querySelector('[data-seat=\"0\"] .leader-crown') && document.querySelectorAll('.lobby-slot.empty').length===3",
@@ -77,7 +77,7 @@ try {
   await b.click('#leaveMatch');
   await b.click('#confirmLeave');
   await b.click('#playMenu');
-  await b.click('#hostPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
   await b.js("document.querySelector('[data-mode=teams]').click()");
@@ -103,7 +103,7 @@ try {
   await b.click('#leaveMatch');
   await b.click('#confirmLeave');
   await b.click('#playMenu');
-  await b.click('#hostPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
   await b.click('[data-arena="1"]');
@@ -125,7 +125,7 @@ try {
   });
   await b.screenshot('main-menu-phone.png');
   await b.click('#playMenu');
-  await b.click('#hostPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click();");
   await b.screenshot('lobby-phone.png');

@@ -43,7 +43,7 @@ std::string Arena::json() const {
   o << "],\"arena\":\"" << themes[int(theme)] << "\",\"teamMode\":" << boolstr(teamMode)
     << ",\"layout\":\"" << layouts[int(layout)] << "\",\"warnings\":[";
   bool warningFirst = true;
-  for (std::size_t i = consumed; i < hazardCells.size(); ++i) {
+  for (std::size_t i = consumed; theme != Theme::Jungle && i < hazardCells.size(); ++i) {
     const auto &h = hazardCells[i];
     if (h.at - warningDuration() > time)
       break;
@@ -55,14 +55,6 @@ std::string Arena::json() const {
     warningFirst = false;
     o << '[' << h.cell << ',' << h.at << ']';
   }
-  for (int y = 0; y < Height; ++y)
-    for (int x = 0; x < Width; ++x)
-      if (floodFront(x, y)) {
-        if (!warningFirst)
-          o << ',';
-        warningFirst = false;
-        o << '[' << cell(x, y) << ',' << nextFloodAt << ']';
-      }
   o << "],\"portals\":[";
   for (std::size_t i = 0; i < portals.size(); ++i) {
     if (i)

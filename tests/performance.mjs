@@ -13,7 +13,7 @@ async function launch(theme) {
     const click=id=>document.querySelector(id).click();
     const until=async test=>{for(let i=0;i<500&&!test();i++)await new Promise(r=>setTimeout(r,10));if(!test())throw Error('Timed out starting a match');};
     if(!document.body.classList.contains('in-menu'))click('#confirmLeave');
-    click('#playMenu');click('#hostPlay');
+    click('#playMenu');click('#createLobby');
     await until(()=>!document.querySelector('#lobbyPanel').hidden);
     for(let i=0;i<3;i++)click('#botPlus');
     await until(()=>!document.querySelector('#launchMatch').disabled);

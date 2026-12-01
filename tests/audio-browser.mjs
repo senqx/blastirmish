@@ -67,7 +67,7 @@ try {
 
   await b.js("document.querySelector('#flowBack').click()");
   await b.click('#playMenu');
-  await b.click('#botPlay');
+  await b.click('#createLobby');
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.js("for(let i=0;i<3;i++)document.querySelector('#botPlus').click()");
   await b.click('#launchMatch');
