@@ -3485,3 +3485,63 @@ body.full-screen-play .drag-pad {
   margin: 0;
   font-size: 12px;
 }
+.rank-profile {
+  color: #ffe197;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-size: 13px;
+}
+#rankChoices,
+#rankMaps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#rankMaps:empty,
+#rankRoster:empty {
+  display: none;
+}
+#rankRoster {
+  color: #a8dfda;
+}
+#matchStandings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+#matchStandings div {
+  padding: 5px;
+  background: #21323c;
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+#matchStandings div {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  align-items: center;
+  text-align: left;
+}
+#matchStandings canvas {
+  grid-row: span 2;
+  width: 36px;
+  height: 36px;
+}
+#matchStandings small {
+  font-size: 11px;
+}
+#matchStandings .match-winner {
+  outline: 1px solid #e1bc65;
+  background: #344142;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #matchStandings .match-winner canvas {
+    animation: victory-hop 0.45s ease-out 3;
+  }
+  @keyframes victory-hop {
+    50% {
+      transform: translateY(-4px) rotate(-4deg);
+    }
+  }
+}

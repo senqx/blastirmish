@@ -1,3 +1,4 @@
+import { installRanked } from './ranked.mjs';
 import { roomCode, parseRoomCode } from './room-code.mjs';
 import { VERSION, mismatch } from './version.mjs';
 import { occupied, lobbyConfig, initialChairs, chairTeam, exchangeChairs } from './lineup.mjs';
@@ -63,6 +64,12 @@ export const ARENAS = [
 const ARENA_ORDER = [4, 0, 1, 2, 3, 5];
 
 const PAGES = {
+  ranked: {
+    panel: 'rankedPanel',
+    title: 'Ranked arena',
+    eyebrow: 'COMPETITIVE',
+    text: 'Four players. One map. First to three round wins.',
+  },
   home: { panel: 'homePanel', title: 'Blastirmish', text: 'Outsmart your rivals—and the arena.' },
   play: {
     panel: 'playPanel',
@@ -299,6 +306,13 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     nickname = localStorage.getItem(NICKNAME_KEY) ?? '';
   } catch {}
   el('currentName').textContent = nickname;
+  const ranked = installRanked({
+    arenas: ARENAS,
+    show,
+    name: () => nickname,
+    onGame: onRemote,
+    onExit: onDisconnect,
+  });
   const isLeader = () => !client || client.seat === room?.leader;
 
   function show(next) {
@@ -311,7 +325,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     page = next;
     const info = PAGES[next];
     for (const [key, { panel }] of Object.entries(PAGES)) el(panel).hidden = key !== next;
-    for (const id of ['rematch', 'nextRound', 'toLobby', 'mainMenu']) el(id).hidden = true;
+    for (const id of ['rematch', 'nextRound', 'toLobby', 'mainMenu', 'matchStandings', 'rankAgain'])
+      el(id).hidden = true;
     el('flowBack').hidden = next === 'home';
     document.querySelector('.flow-card').classList.toggle('lobby-view', next === 'lobby');
     document.body.dataset.menuPage = next;
@@ -921,6 +936,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
 
   return {
     back,
+    rankedAgain: ranked.again,
     home: () => (nickname ? show('home') : askName('first')),
     connectHere: source => {
       const problem = mismatch(VERSION, source ?? '0');
@@ -929,6 +945,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       el('discoveryStatus').textContent = problem;
     },
     leave() {
+      ranked.exit();
       joinTicket++;
       searchTicket++;
       disconnect();

@@ -223,3 +223,5 @@ npm install        # pinned development tools only; the game has no npm dependen
 npm run lint       # ESLint and Prettier check
 npm run format     # apply Prettier
 ```
+
+Android ranked multiplayer is available as a configurable closed-test build. The default web and Android distributions stay guest-only until a Play Games project and HTTPS service are configured. See [ranked setup and competition rules](docs/ranked.md).

@@ -288,6 +288,12 @@ const lobby = installLobby({
   },
 });
 el('mainMenu').onclick = showMainMenu;
+el('rankAgain').onclick = () => {
+  leaveMatch();
+  remoteClient = null;
+  humanId = 0;
+  lobby.rankedAgain();
+};
 el('confirmLeave').onclick = showMainMenu;
 
 const PAUSE_TITLES = {
@@ -296,6 +302,9 @@ const PAUSE_TITLES = {
   leavePanel: 'Leave match?',
 };
 function pausePage(page = '') {
+  el('leavePanel').querySelector('p').textContent = remoteClient?.ranked
+    ? 'Leaving now forfeits your place, costs 16 extra rating and locks ranked for five minutes.'
+    : 'Leave this match? Your current match progress will be lost.';
   el('pauseMenu').querySelector('.menu-card').scrollTop = 0; // every page opens at its top
   el('pauseActions').hidden = !!page;
   for (const id of Object.keys(PAUSE_TITLES)) el(id).hidden = id !== page;
@@ -489,7 +498,60 @@ function showResult(result) {
   // round; leaving is in the pause menu, so it is not offered here.
   document.body.classList.toggle('round-break', !result.matchOver);
   el('rematch').hidden = !result.matchOver || !!remoteClient;
-  el('toLobby').hidden = !result.matchOver;
+  el('matchStandings').hidden = !result.matchOver;
+  if (result.matchOver) {
+    const podium = game.players
+      .filter(p => p.active || remoteClient?.ranked)
+      .sort((a, b) => game.scores[b.id] - game.scores[a.id]);
+    el('matchStandings').replaceChildren(
+      ...podium.map(p => {
+        const card = document.createElement('div'),
+          label = document.createElement('strong'),
+          stats = document.createElement('small');
+        const winner =
+          result.matchWinner !== null &&
+          (game.teamMode
+            ? p.team === game.players[result.matchWinner].team
+            : p.id === result.matchWinner);
+        label.textContent = names[p.id];
+        label.style.color = colors[p.id];
+        const icon = document.createElement('canvas');
+        icon.width = icon.height = 72;
+        const brush = icon.getContext('2d');
+        brush.scale(2, 2);
+        explorer(
+          brush,
+          18,
+          18,
+          p.id,
+          colors[p.id],
+          0,
+          { faceX: 0, faceY: 1, happy: winner },
+          false,
+          game.arena,
+        );
+        if (winner) card.className = 'match-winner';
+        stats.textContent =
+          game.scores[p.id] +
+          ' round wins' +
+          (remoteClient?.ranked ? ' · ' + remoteClient.kills[p.id] + ' KOs' : '') +
+          (remoteClient?.departed?.includes(p.id) ? ' · left' : '');
+        card.append(icon, label, stats);
+        return card;
+      }),
+    );
+    if (remoteClient?.ranked) {
+      const delta = remoteClient.delta;
+      setText(
+        'resultText',
+        delta == null
+          ? 'Recording result…'
+          : 'Rating ' + (delta >= 0 ? '+' : '') + delta + ' · ' + game.round + ' rounds',
+      );
+    }
+  }
+  el('rankAgain').hidden = !result.matchOver || !remoteClient?.ranked;
+  el('toLobby').hidden = !result.matchOver || !!remoteClient?.ranked;
   el('toLobby').disabled = !isLeader();
   el('mainMenu').hidden = !result.matchOver;
   el('nextRound').hidden = result.matchOver;

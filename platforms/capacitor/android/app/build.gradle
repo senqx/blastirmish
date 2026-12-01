@@ -1,9 +1,28 @@
 apply plugin: 'com.android.application'
 
+// Public identifiers only. An unconfigured build remains the standalone guest game.
+def playId = providers.gradleProperty("playGamesId").orElse("").get()
+def playClient = providers.gradleProperty("playWebClientId").orElse("").get()
+def rankedUrl = providers.gradleProperty("rankedOrigin").orElse("").get()
+def rankedEnabled = [playId, playClient, rankedUrl].any { !it.empty }
+if (rankedEnabled && (!(playId ==~ /[0-9]+/) || !(playClient ==~ /[A-Za-z0-9.-]+\.apps\.googleusercontent\.com/) ||
+        !(rankedUrl ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?/)))
+    throw new GradleException("Set playGamesId, playWebClientId and the HTTPS rankedOrigin together.")
+
 android {
+    if (rankedEnabled) {
+        sourceSets.main.java.srcDir 'src/ranked/java'
+        sourceSets.release.manifest.srcFile 'src/ranked/AndroidManifest.xml'
+        sourceSets.debug.manifest.srcFile 'src/ranked/AndroidManifest.xml'
+    }
     namespace = "senqx.blastirmish"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
+        if (rankedEnabled) {
+            resValue "string", "play_games_project_id", playId
+            resValue "string", "play_games_client_id", playClient
+            resValue "string", "ranked_origin", rankedUrl
+        }
         applicationId "senqx.blastirmish"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
@@ -30,6 +49,7 @@ repositories {
 }
 
 dependencies {
+    if (rankedEnabled) implementation 'com.google.android.gms:play-services-games-v2:20.1.2'
     implementation 'org.nanohttpd:nanohttpd:2.3.1'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

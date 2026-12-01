@@ -502,12 +502,25 @@
           <h1 id="resultTitle">Blastirmish</h1>
           <p id="resultText">Outsmart your rivals—and the arena.</p>
           <div id="homePanel">
+            <p id="rankProfile" class="rank-profile" hidden></p>
+            <button id="rankOpen" class="secondary hero-button" hidden>
+              Google Play Games · Sign in
+            </button>
             <button id="playMenu" class="primary hero-button">
               <span>Play</span
               ><svg viewBox="0 0 32 32" aria-hidden="true">
                 <path d="m11 6 16 10-16 10Z" />
               </svg></button
             ><button id="menuSettings" class="secondary hero-button">Settings</button>
+          </div>
+          <div id="rankedPanel" hidden>
+            <p id="rankStatus" role="status"></p>
+            <p id="rankRoster"></p>
+            <div id="rankChoices">
+              <button class="primary" data-queue="ffa">Free-for-all</button>
+              <button class="secondary" data-queue="teams">2v2 · Team battle</button>
+            </div>
+            <div id="rankMaps"></div>
           </div>
           <div id="playPanel" hidden>
             <div class="play-options">
@@ -709,6 +722,8 @@
             </div>
             <button id="launchMatch" class="primary">Start match</button>
           </div>
+          <div id="matchStandings" hidden></div>
+          <button class="primary" id="rankAgain" hidden>Play again · Find new players</button>
           <p id="nextRound" class="next-round" role="status" hidden></p>
           <button id="rematch" class="primary" hidden>Rematch</button
           ><button id="toLobby" class="secondary" hidden>Back to lobby</button

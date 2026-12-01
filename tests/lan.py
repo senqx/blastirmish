@@ -152,34 +152,31 @@ print(
 )
 
 # The host advances rounds itself; check the timing rules without a full round.
-import importlib.util
+import sys
 from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from scripts.arena_room import Room, ROUND_BREAK
 
-spec = importlib.util.spec_from_file_location(
-    "serve_lan", Path(__file__).resolve().parents[1] / "scripts/serve_lan.py"
-)
-serve_lan = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(serve_lan)
-room = serve_lan.Room(None)
+room = Room(None)
 commands = []
 room.command = lambda text: commands.append(text) or True
 room.phase = "game"
 room.slots = [{"kind": "human"}, {"kind": "human"}, None, None]
 room.state = {"result": {"matchOver": False}}
 room.advance(100.0, 0.05)
-room.advance(100.0 + serve_lan.ROUND_BREAK - 0.1, 0.05)
+room.advance(100.0 + ROUND_BREAK - 0.1, 0.05)
 assert not commands, "The result stays on screen for the whole break"
 room.paused = True
-room.advance(100.0 + serve_lan.ROUND_BREAK, 1.0)
+room.advance(100.0 + ROUND_BREAK, 1.0)
 room.paused = False
-room.advance(100.0 + serve_lan.ROUND_BREAK + 0.5, 0.05)
+room.advance(100.0 + ROUND_BREAK + 0.5, 0.05)
 assert not commands, "Pausing holds the next-round countdown"
-room.advance(100.0 + serve_lan.ROUND_BREAK + 1.1, 0.05)
+room.advance(100.0 + ROUND_BREAK + 1.1, 0.05)
 assert commands == ["next"] and room.result_at is None and room.phase == "game"
 room.state = {"result": {"matchOver": False}}
 room.slots = [{"kind": "human"}, None, None, None]
 room.advance(200.0, 0.05)
-room.advance(200.0 + serve_lan.ROUND_BREAK, 0.05)
+room.advance(200.0 + ROUND_BREAK, 0.05)
 assert room.phase == "lobby", "Too few players left returns the room to the lobby"
 room.phase = "game"
 room.state = {"result": {"matchOver": True}}
