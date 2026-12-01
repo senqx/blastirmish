@@ -12,67 +12,7 @@ const loudness = percent => (percent / 100) ** 2; // a slider that feels linear
 // sit under the effects at matching slider positions.
 const MUSIC_GAIN = 2.6;
 
-// Music: one shared groove; each arena sets its key, tempo, chords, lead voice
-// and hook. The hook is a 2-bar phrase answered by a variation, over i-VI-III-VII
-// style progressions, all in minor pentatonic so nothing clashes with effects.
-// Steps are sixteenth notes; [step, scale degree, length in steps].
-const HOOKS = {
-  bounce: [
-    [0, 4, 2],
-    [3, 3, 1],
-    [4, 2, 2],
-    [6, 4, 2],
-    [10, 5, 2],
-    [12, 4, 3],
-    [19, 2, 1],
-    [20, 3, 2],
-    [22, 2, 2],
-    [24, 0, 4],
-  ],
-  march: [
-    [0, 0, 2],
-    [2, 2, 2],
-    [4, 3, 1],
-    [6, 2, 2],
-    [8, 4, 4],
-    [14, 3, 2],
-    [16, 2, 2],
-    [18, 3, 1],
-    [20, 2, 2],
-    [22, 1, 2],
-    [24, 0, 6],
-  ],
-  call: [
-    [0, 5, 1],
-    [2, 4, 1],
-    [4, 5, 2],
-    [8, 7, 2],
-    [11, 5, 1],
-    [12, 4, 4],
-    [20, 2, 1],
-    [22, 3, 1],
-    [24, 2, 2],
-    [27, 0, 4],
-  ],
-  drift: [
-    [0, 7, 4],
-    [6, 5, 2],
-    [8, 4, 4],
-    [16, 5, 4],
-    [22, 4, 2],
-    [24, 2, 6],
-  ],
-};
-const PENTATONIC = [0, 3, 5, 7, 10];
-const SONGS = {
-  menu: { root: 57, bpm: 104, chords: [0, 8, 3, 10], lead: 'felt', hook: 'bounce', drums: 0.16 },
-  classic: { root: 57, bpm: 124, chords: [0, 8, 3, 10], lead: 'pluck', hook: 'bounce', drums: 1 },
-  volcano: { root: 50, bpm: 116, chords: [0, 0, 8, 10], lead: 'growl', hook: 'march', drums: 1 },
-  jungle: { root: 52, bpm: 120, chords: [0, 10, 8, 10], lead: 'marimba', hook: 'call', drums: 1 },
-  ice: { root: 54, bpm: 104, chords: [0, 8, 5, 3], lead: 'bell', hook: 'drift', drums: 0.6 },
-  lab: { root: 48, bpm: 132, chords: [0, 8, 5, 7], lead: 'square', hook: 'bounce', drums: 1 },
-  desert: { root: 50, bpm: 110, chords: [0, 1, 0, 10], lead: 'reed', hook: 'call', drums: 0.8 },
-};
+import { SONGS } from './score.mjs';
 // Hazard ambience per arena: filtered noise with a slow swell, plus an optional drone.
 const AMBIENCE = {
   classic: { type: 'lowpass', freq: 160, q: 0.7, lfo: 0.25, level: 0.5 },
@@ -252,149 +192,143 @@ export function createAudio() {
     while (nextStep < context.currentTime + 0.12) {
       playStep(step, nextStep);
       nextStep += sixteenth();
-      step = (step + 1) % 64;
+      step = (step + 1) % 128;
     }
   }
   function playStep(s, at) {
-    const tune = SONGS[song],
+    const t = SONGS[song],
       bar = s >> 4,
       beat = s & 15,
-      len = sixteenth(),
-      chord = tune.root + tune.chords[bar],
-      drums = tune.drums,
-      heat = hazard ? 1 : 0;
-    const bus = musicBus;
-    if (drums) {
-      if ([0, 7, 8].includes(beat) || (heat && [4, 12].includes(beat)) || (s === 62 && heat))
-        tone({ at, freq: 150, to: 42, glide: 0.11, peak: 0.3 * drums, decay: 0.24, bus });
-      if (beat === 4 || beat === 12) {
-        hiss({ at, type: 'highpass', freq: 1600, peak: 0.1 * drums, decay: 0.12, bus });
-        tone({ at, wave: 'triangle', freq: 190, to: 140, peak: 0.12 * drums, decay: 0.08, bus });
-      }
-      if (beat % 2 === 0 || heat)
-        hiss({
-          at,
-          type: 'highpass',
-          freq: 7500,
-          peak: (beat % 4 === 2 ? 0.07 : 0.035) * drums,
-          decay: 0.03,
-          bus,
-          pan: beat % 4 === 2 ? 0.25 : -0.15,
-        });
+      len = sixteenth();
+    const [offset, third] = t.chords[bar],
+      chord = t.root + offset,
+      bus = musicBus;
+    const kick = t.kick.includes(beat) || (hazard && beat === 12);
+    const fill = bar % 4 === 3 && beat >= 14;
+    if (kick) {
+      tone({ at, freq: 145, to: 52, glide: 0.085, peak: 0.32 * t.level, decay: 0.18, bus });
+      tone({ at, freq: 380, to: 105, glide: 0.035, peak: 0.08 * t.level, decay: 0.048, bus });
     }
-    // Bass: a bouncy root-octave figure; denser while the hazard runs.
-    if ([0, 3, 6, 8, 11, 14].includes(beat) || (heat && beat % 2 === 0)) {
-      const up = beat === 6 || beat === 14 ? 12 : 0;
+    if (t.snare.includes(beat) || (fill && hazard)) {
+      const hand = t.kit === 'skin' || t.kit === 'frame';
+      const head = hand ? (beat % 2 ? 310 : 185) : t.kit === 'glass' ? 1450 : 202;
       tone({
         at,
         wave: 'triangle',
-        freq: NOTE(chord - 24 + up),
-        peak: drums ? 0.2 : 0.16,
-        decay: len * (drums ? 1.6 : 3),
+        freq: head,
+        to: head * 0.68,
+        glide: 0.052,
+        peak: (hand ? 0.19 : 0.105) * t.level,
+        decay: hand ? 0.16 : 0.08,
         bus,
       });
-      if (drums)
-        tone({
-          at,
-          wave: 'square',
-          freq: NOTE(chord - 24 + up),
-          peak: 0.05,
-          decay: len * 1.2,
-          filter: { freq: 900, to: 200 },
-          bus,
-        });
-    }
-    // Menu and calm arenas get a soft chord pad at each bar.
-    if (beat === 0 && drums < 1)
-      for (const [i, interval] of [0, 3, 7, 10].entries())
-        tone({
-          at,
-          wave: 'sawtooth',
-          freq: NOTE(chord - 12 + interval),
-          detune: i % 2 ? 7 : -7,
-          peak: 0.05,
-          attack: 0.5,
-          decay: len * 15,
-          filter: { freq: 900 },
-          bus,
-        });
-    // Hook on bars 1-2, answered an octave lower with a sparser phrase on bars 3-4.
-    const phrase = HOOKS[tune.hook],
-      local = s & 31;
-    for (const [at16, degree, length] of phrase) {
-      if (at16 !== local || (bar >= 2 && degree > 4 && !heat)) continue;
-      const octave = bar >= 2 ? 0 : 12;
-      const pitch = tune.root + PENTATONIC[degree % 5] + 12 * Math.floor(degree / 5) + octave;
-      lead(tune.lead, NOTE(pitch), at, len * length);
-    }
-    // A quiet off-beat arpeggio keeps motion between hook notes.
-    if (beat % 4 === 2 && drums) {
-      const arp = [0, 7, 12, 7][(s >> 2) & 3];
-      tone({
-        at,
-        wave: 'triangle',
-        freq: NOTE(chord + arp),
-        peak: 0.035,
-        decay: len * 1.5,
-        bus: echo,
+      hiss({
+        at: at + 0.007,
+        freq: hand ? 980 : t.kit === 'glass' ? 4500 : 2100,
+        to: hand ? 450 : 1200,
+        q: 0.85,
+        peak: (hand ? 0.1 : 0.21) * t.level,
+        decay: t.kit === 'kit' ? 0.16 : 0.085,
+        bus,
+        pan: 0.12,
       });
     }
+    if (beat % 4 === 2 || (hazard && beat % 2 === 0)) {
+      hiss({
+        at,
+        freq: t.kit === 'frame' ? 3700 : 6200,
+        q: 0.85,
+        peak: 0.09 * t.level,
+        decay: fill ? 0.13 : 0.047,
+        bus,
+        pan: -0.2,
+      });
+    }
+    if (t.bass.includes(beat) || (hazard && fill)) {
+      let note = chord;
+      while (note > 43) note -= 12;
+      if (beat >= 12) note += bar % 2 ? 7 : 12;
+      const f = NOTE(note),
+        attack = kick ? 0.028 : 0.009,
+        decay = len * (beat === 0 ? 2.9 : 1.85);
+      // Fundamental for headphones; second and third partials carry the line on a phone.
+      tone({ at, freq: f, peak: 0.23, attack, decay, bus });
+      tone({ at, freq: f * 2, wave: 'triangle', peak: 0.135, attack, decay: decay * 0.88, bus });
+      tone({ at, freq: f * 3, peak: 0.051, attack, decay: decay * 0.75, bus });
+    }
+    if (t.comp.includes(beat)) {
+      const i = t.comp.indexOf(beat);
+      if (t.kit === 'kit') {
+        for (const interval of [0, 7])
+          instrument('guitar', NOTE(chord - 12 + interval), at, len, 0.42, -0.22);
+      } else if (
+        t.kit === 'skin' ||
+        t.kit === 'frame' ||
+        t.kit === 'circuit' ||
+        t.kit === 'glass'
+      ) {
+        instrument(
+          t.kit === 'skin'
+            ? 'wood'
+            : t.kit === 'frame'
+              ? 'lute'
+              : t.kit === 'glass'
+                ? 'piano'
+                : 'orbit',
+          NOTE(chord + [0, 7, third + 12, 7][i % 4]),
+          at,
+          len * 2,
+          0.46,
+          -0.24,
+        );
+      } else
+        for (const n of [third, 7]) instrument('keys', NOTE(chord + n), at, len * 2, 0.48, -0.22);
+    }
+    const response = bar % 2 === 1;
+    for (const [when, degree, duration] of response ? t.replies : t.calls) {
+      if (when !== beat || (bar === 7 && beat > 12)) continue;
+      const d = (degree + (bar === 4 || bar === 5 ? 2 : 0)) % t.scale.length;
+      instrument(
+        response && bar >= 3 ? t.partner : t.voice,
+        NOTE(t.root + t.scale[d] + (song === 'volcano' ? 0 : 12)),
+        at,
+        len * duration,
+        0.93,
+        response ? 0.14 : 0.05,
+      );
+    }
+    if (hazard && (beat === 3 || beat === 11))
+      instrument('wood', NOTE(chord + 19), at, len, 0.44, -0.32);
   }
-  function lead(voice, freq, at, length) {
-    const bus = musicBus,
-      decay = Math.max(0.12, length);
-    const send = () => tone({ at, wave: 'triangle', freq, peak: 0.03, decay, bus: echo });
-    if (voice === 'felt') {
-      tone({
-        at,
-        freq,
-        wave: 'triangle',
-        peak: 0.075,
-        attack: 0.015,
-        decay: length * 1.25,
-        filter: { freq: 1850, to: 650 },
-        bus,
+  function instrument(voice, freq, at, length, gain, pan) {
+    const bus = musicBus;
+    const part = (ratio, amp, decay, wave = 'sine', attack = 0.005, extra = {}) =>
+      tone({ at, bus, pan, freq: freq * ratio, peak: amp * gain, decay, wave, attack, ...extra });
+    if (voice === 'piano' || voice === 'keys') {
+      part(1, 0.15, length * (voice === 'piano' ? 1.65 : 1.25), 'triangle', 0.008);
+      part(2.002, 0.049, length * 0.82);
+      part(3.015, 0.027, 0.085);
+    } else if (voice === 'guitar') {
+      part(1, 0.105, length * 1.18, 'sawtooth', 0.004, { filter: { freq: 2300, to: 440 } });
+      part(1.006, 0.047, length * 0.82, 'square', 0.005, { filter: { freq: 1420, to: 380 } });
+    } else if (voice === 'flute') {
+      part(1, 0.17, length, 'sine', 0.042);
+      part(2, 0.045, length * 0.85, 'sine', 0.032);
+      hiss({ at, freq: 1900, q: 1.5, peak: 0.035 * gain, decay: 0.085, bus, pan });
+    } else if (voice === 'lute' || voice === 'pluck') {
+      part(1, 0.12, length * 1.15, 'triangle');
+      part(2.006, 0.062, 0.1, voice === 'lute' ? 'sawtooth' : 'square', 0.003, {
+        filter: { freq: 2600, to: 680 },
       });
-      tone({ at, freq: freq * 2, peak: 0.016, attack: 0.012, decay: 0.12, bus });
-    } else if (voice === 'pluck') {
-      tone({ at, wave: 'square', freq, peak: 0.09, decay, filter: { freq: 3200, to: 500 }, bus });
-      send();
-    } else if (voice === 'square') {
-      tone({ at, wave: 'square', freq, peak: 0.07, decay, filter: { freq: 1800, q: 4 }, bus });
-      tone({ at, wave: 'square', freq: freq * 2, peak: 0.02, decay: 0.08, bus });
-      send();
-    } else if (voice === 'growl') {
-      tone({ at, wave: 'sawtooth', freq, peak: 0.08, decay, filter: { freq: 1400, to: 300 }, bus });
-      tone({
-        at,
-        wave: 'sawtooth',
-        freq,
-        detune: 12,
-        peak: 0.05,
-        decay,
-        filter: { freq: 900 },
-        bus,
-      });
-    } else if (voice === 'marimba') {
-      tone({ at, freq, peak: 0.16, decay: 0.3, bus });
-      tone({ at, freq: freq * 4, peak: 0.04, decay: 0.05, bus });
-      send();
-    } else if (voice === 'reed') {
-      tone({
-        at,
-        wave: 'sawtooth',
-        freq,
-        peak: 0.06,
-        attack: 0.04,
-        decay,
-        filter: { freq: 1100, q: 6 },
-        bus,
-      });
-      send();
+      part(3, 0.025, 0.12);
+    } else if (voice === 'wood') {
+      part(1, 0.155, 0.21);
+      part(3.96, 0.05, 0.065);
     } else {
-      tone({ at, freq, peak: 0.1, decay: decay + 0.4, bus });
-      tone({ at, freq: freq * 2.76, peak: 0.025, decay: 0.25, bus });
-      send();
+      part(1, 0.124, length, 'sine', 0.022);
+      part(2.51, 0.045, 0.14);
+      part(2.002, 0.043, length * 0.9);
+      tone({ at, bus: echo, pan: -pan, freq, peak: 0.025 * gain, attack: 0.02, decay: length });
     }
   }
 
@@ -547,16 +481,67 @@ export function createAudio() {
         decay: 0.5,
         pan,
       });
-      hiss({ type: 'highpass', freq: 2500, peak: 0.12, decay: 0.07, pan });
+      // A short pitched body reads as impact even below a phone speaker's bass cutoff.
+      tone({
+        at: at + 0.012,
+        wave: 'triangle',
+        freq: vary(215),
+        to: 90,
+        glide: 0.095,
+        peak: 0.27 * weight,
+        decay: 0.19,
+        pan,
+      });
+      const color =
+        { ice: 2700, lab: 1800, jungle: 650, desert: 520, volcano: 760, classic: 1050 }[song] ||
+        1050;
+      hiss({
+        at: at + 0.055,
+        freq: color,
+        to: color * 0.42,
+        q: 1.6,
+        peak: 0.3 * weight,
+        decay: 0.19,
+        pan,
+      });
     },
     place(pan = 0) {
       if (!ready()) return;
-      tone({ freq: vary(320), to: 180, glide: 0.06, peak: 0.4, decay: 0.09, pan });
+      tone({
+        wave: 'triangle',
+        freq: vary(285),
+        to: 115,
+        glide: 0.045,
+        peak: 0.34,
+        decay: 0.095,
+        pan,
+      });
+      tone({
+        at: context.currentTime + 0.018,
+        freq: song === 'lab' ? 1160 : 640,
+        to: song === 'lab' ? 860 : 380,
+        glide: 0.034,
+        peak: 0.12,
+        decay: 0.065,
+        pan,
+      });
       hiss({ type: 'highpass', freq: 5000, peak: 0.05, attack: 0.02, decay: 0.25, pan });
     },
     crate(pan = 0) {
       if (!ready() || !throttle('crate', 0.05)) return;
-      hiss({ freq: vary(1300, 0.2), q: 2.5, peak: 0.6, decay: 0.12, pan });
+      const grain =
+        { ice: 2900, lab: 1850, desert: 1280, volcano: 780, jungle: 640, classic: 950 }[song] ||
+        950;
+      for (const [i, delay] of [0, 0.032, 0.08].entries())
+        hiss({
+          at: context.currentTime + delay,
+          freq: vary(grain * (1 + i * 0.31)),
+          to: grain * 0.62,
+          q: 1.8,
+          peak: 0.52 / (1 + i * 0.55),
+          decay: 0.105 - i * 0.016,
+          pan,
+        });
       tone({
         wave: 'triangle',
         freq: vary(240),

@@ -106,6 +106,12 @@ try {
       async start(){window.listening=true;return {url:'http://192.168.1.2:5555'}},
       async stop(){window.listening=false},
       async advertise(){},
+      async discover(){return {servers:[{name:"Phone's lobby",url:'http://192.168.1.2:5555',players:2,mode:'ffa',version:(await (await parent.fetch('/build.json')).json()).version}]}},
+      async roomRequest({endpoint,path,token,data}){
+        if(endpoint!=='http://192.168.1.2:5555')throw Error('Wrong native peer');
+        const response=await parent.fetch('/api/'+path,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(data)});
+        return response.json();
+      },
       async addListener(name,fn){handler=fn;return {remove(){handler=null}}},
       async reply({id,status,body}){calls.get(id)(new Response(JSON.stringify(body),{status}));calls.delete(id)}
     };
@@ -130,7 +136,25 @@ try {
   await b.click('#lobbyBadge');
   await b.wait("window.listening && document.querySelector('#botCount').textContent==='1'");
   await b.js(
-    `(async()=>{const {LanClient}=await import('/network.mjs');window.guest=new LanClient();guest.onRoom=r=>window.guestRoom=r;await guest.join('Peer');})()`,
+    "window.phone=document.createElement('iframe');phone.src='/';document.body.append(phone);",
+  );
+  await b.wait("phone.contentDocument.body?.dataset.ready==='true'");
+  await b.js(
+    "phone.contentDocument.querySelector('#playMenu').click();phone.contentDocument.querySelector('#connectPlay').click()",
+  );
+  await b.wait("phone.contentDocument.querySelector('#serverList button')");
+  await b.assert(
+    "phone.contentDocument.querySelector('#connectAddressForm').hidden",
+    'Android discovery requires no address entry',
+  );
+  await b.js("phone.contentDocument.querySelector('#serverList button').click()");
+  await b.wait("!phone.contentDocument.querySelector('#lobbyPanel').hidden");
+  await b.assert(
+    'phone.contentWindow.location.origin===location.origin',
+    'Guest joins a different endpoint without leaving its installed UI',
+  );
+  await b.js(
+    'phone.contentWindow.eval("import(\'/network.mjs\').then(({RemoteArena})=>{const tick=RemoteArena.prototype.tick;RemoteArena.prototype.tick=function(...args){tick.apply(this,args);parent.guestRoom={state:this};parent.guest=this.client;};})")',
   );
   await b.wait("document.querySelector('#lobbyCount').textContent==='3 / 4 players'");
   await b.assert(
@@ -141,6 +165,19 @@ try {
     `(async()=>{const res=await fetch('/api/join',{method:'POST',headers:{},body:JSON.stringify({nickname:'Old',version:'1.0.10'})});return !res.ok && (await res.json()).error.includes('newer version')})()`,
     'Phone host rejects an outdated client before allocating a seat',
   );
+  await b.click('[data-mode="teams"]');
+  await b.wait('phone.contentDocument.querySelector(\'[data-chair="0"]\')');
+  await b.js('phone.contentDocument.querySelector(\'[data-chair="0"]\').click()');
+  await b.wait("document.querySelector('[data-swap=accept]')");
+  await b.click('[data-swap=accept]');
+  await b.wait(
+    'document.querySelector(\'.team-line[data-side="1"] [data-seat="0"] .leader-crown\')',
+  );
+  await b.assert(
+    "phone.contentDocument.querySelector('#launchMatch').disabled",
+    'Consensual team swap preserves host role and guest identity',
+  );
+  await b.click('[data-mode="ffa"]');
   await b.click('#launchMatch');
   await b.wait('window.guestRoom?.state?.time>.1');
   await b.js('guest.input(-1,0,true)');
@@ -149,7 +186,7 @@ try {
     'guestRoom.state.players.filter(p=>p.active).length===3',
     'Phone host and polling guest share a C++ match with the retained bot',
   );
-  await b.js('guest.leave()');
+  await b.js("phone.contentDocument.querySelector('#confirmLeave').click();phone.remove()");
   await b.wait("document.querySelector('#players').textContent.length>0");
   await b.js("document.querySelector('#confirmLeave').click()");
   await b.wait('!window.listening');

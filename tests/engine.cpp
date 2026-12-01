@@ -462,17 +462,61 @@ int main() {
   }
   check(g.players[0].range == 6 && g.players[0].capacity == 3 && g.players[0].speed <= 10,
         "Upgrade caps");
-  bool drop = false;
-  for (unsigned seed = 0; seed < 40; ++seed) {
-    Arena h(seed);
-    empty(h);
-    h.grid[1][3] = Fragile;
-    h.players[0].y = 3;
-    h.bombs = {{1, 0, 1, 1, 3, 0}};
-    h.tick(.01, false);
-    drop = drop || !h.pickups.empty();
+  for (int size = 0; size < 2; ++size) {
+    int drops = 0;
+    for (unsigned seed = 0; seed < 800; ++seed) {
+      Arena h(seed, size);
+      empty(h);
+      h.grid[1][3] = Fragile;
+      h.players[0].y = 3;
+      h.bombs = {{1, 0, 1, 1, 3, 0}};
+      h.tick(.01, false);
+      drops += !h.pickups.empty();
+    }
+    check(std::abs(drops / 800.0 - (size ? .45 : .30)) < .055,
+          "Small maps drop more upgrades per crate");
   }
-  check(drop, "Blocks drop pickups");
+  for (int theme = 0; theme < ThemeCount; ++theme)
+    for (int size = 0; size < 2; ++size) {
+      double coverage = 0;
+      for (unsigned seed = 0; seed < 96; ++seed) {
+        Arena a(seed, size);
+        a.configureMatch(theme, 15, 14, -1);
+        int sites = 0, crates = 0;
+        for (int y = 0; y < Height; ++y)
+          for (int x = 0; x < Width; ++x) {
+            auto t = a.tile(x, y);
+            if (t != Floor && t != Fragile)
+              continue;
+            const auto c = y * Width + x;
+            bool reserved =
+                a.conveyors[c] || (theme == int(Theme::Jungle) && std::abs(x - Width / 2) <= 2 &&
+                                   std::abs(y - Height / 2) <= 1);
+            for (const auto &p : a.players)
+              reserved |= std::abs(x - p.x) + std::abs(y - p.y) <= 1 ||
+                          (y == p.y && std::abs(x - p.x) == 2);
+            for (const auto &d : a.doors)
+              reserved |= d.trigger == c;
+            for (const auto &sp : a.spikes)
+              reserved |= sp.cell == c;
+            if (reserved) {
+              check(t == Floor, "Spawn exits and map features stay clear");
+              continue;
+            }
+            sites++;
+            crates += t == Fragile;
+            check(t == a.tile(Width - 1 - x, y) && t == a.tile(x, Height - 1 - y),
+                  "Crate groups mirror both axes");
+          }
+        if (!(sites && crates * 2 >= sites && crates * 5 <= sites * 4))
+          std::cerr << "theme " << theme << " size " << size << " seed " << seed << " sites "
+                    << sites << " crates " << crates << "\n";
+        check(sites && crates * 2 >= sites && crates * 5 <= sites * 4,
+              "Crates cover 50 to 80 percent of eligible tiles");
+        coverage += double(crates) / sites;
+      }
+      check(coverage / 96 > .65, "Coverage favors fuller boards");
+    }
   Arena match;
   for (int n = 0; n < 3; ++n) {
     match.finish(0);
@@ -1222,7 +1266,7 @@ int main() {
     dunes.tick(.01, false);
     check(dunes.tile(first % Width, first / Width) == Void, "A bitten chunk becomes a sand pit");
   }
-  // Dunes: a blast summons a worm half the time; it crosses three tiles
+  // Dunes: a blast summons a worm about once in three blasts; it crosses three tiles
   // through the blast centre after tunnelling in from the edge.
   const auto dunesBlast = [&](unsigned seed, Arena &dunes) {
     dunes = Arena(seed);
@@ -1239,10 +1283,10 @@ int main() {
     Arena dunes;
     int summoned = 0;
     unsigned seed = 0;
-    for (unsigned s = 1; s <= 40; ++s)
+    for (unsigned s = 1; s <= 400; ++s)
       if (dunesBlast(s, dunes) && ++summoned && !seed)
         seed = s;
-    check(summoned >= 10 && summoned <= 30, "About half of Dunes blasts summon a worm");
+    check(summoned >= 102 && summoned <= 162, "About one third of Dunes blasts summon a worm");
     dunesBlast(seed, dunes);
     check(dunes.worms.size() == 1 && dunes.worms[0].cells[1] == 5 + 5 * Width &&
               dunes.worms[0].at - dunes.worms[0].born >= WormDelay - 1e-9,

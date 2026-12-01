@@ -94,7 +94,19 @@ try:
         {"kind": "bot", "team": 1},
         {"kind": "bot", "team": 0},
     ]
-    call("configure", {"slots": slots, "mode": "teams"}, h)
+    room = call("configure", {"slots": slots, "mode": "teams"}, h)["room"]
+    def chair(token, action, target=None, error=200):
+        return call("chairs", {"action": action, "target": target, "revision": room["revision"]}, token, error).get("room")
+    room = chair(g, "choose", 0)
+    assert room["swap"] == {"from": 1, "to": 0}
+    chair(g, "accept", error=400)
+    room = chair(h, "decline")
+    assert room["chairs"] == [0,1,2,3] and room["swap"] is None
+    room = chair(h, "choose", 1)
+    room = chair(g, "accept")
+    assert room["chairs"] == [1,0,2,3] and room["leader"] == 0
+    room = chair(g, "choose", 0)
+    room = chair(h, "accept")
     state = call("start", {"theme": 3, "layout": 0, "skill": 60}, h)["room"]["state"]
     assert state["teamMode"] and state["arena"] == "lab" and state["conveyors"]
     assert [p["team"] for p in state["players"]] == [0, 1, 1, 0]

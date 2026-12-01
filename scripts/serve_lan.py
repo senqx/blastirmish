@@ -30,6 +30,8 @@ class Room:
     def __init__(self, engine):
         self.engine_path = engine
         self.engine = None
+        self.chairs = list(range(4))
+        self.swap = None
         self.room_id = secrets.token_hex(8)
         self.clients = {}
         self.leader = None
@@ -66,6 +68,8 @@ class Room:
             "leader": self.leader,
             "phase": self.phase,
             "slots": self.slots,
+            "chairs": self.chairs,
+            "swap": self.swap,
             "mode": self.mode,
             "theme": self.theme,
             "layout": self.layout,
@@ -80,6 +84,33 @@ class Room:
             ),
             "revision": self.revision,
         }
+
+    def choose_chair(self, seat, data):
+        if self.phase != "lobby" or self.mode != "teams" or data.get("revision") != self.revision:
+            raise ValueError("The lineup changed. Choose a seat again.")
+        action = data.get("action")
+        if action == "choose":
+            target = data.get("target")
+            if self.swap or type(target) is not int or target not in range(4) or target == seat:
+                raise ValueError("This seat is unavailable.")
+            other = self.slots[target]
+            if other and other["kind"] == "human":
+                if other["team"] == self.slots[seat]["team"]:
+                    raise ValueError("Choose an opponent.")
+                self.swap = {"from": seat, "to": target}
+                return
+        elif self.swap and ((self.swap["to"] == seat and action in ("accept", "decline")) or
+                            (self.swap["from"] == seat and action == "cancel")):
+            target = self.swap["from"]
+            self.swap = None
+            if action != "accept":
+                return
+        else:
+            raise ValueError("This request is no longer available.")
+        self.chairs[seat], self.chairs[target] = self.chairs[target], self.chairs[seat]
+        for i in (seat, target):
+            if self.slots[i]:
+                self.slots[i]["team"] = int(self.chairs[i] in (1, 2))
 
     def begin_round(self):
         self.starts_at = time.monotonic() + ROUND_INTRO
@@ -142,6 +173,7 @@ class Room:
         seat = client["seat"]
         if self.phase == "game":
             self.command(f"out {seat}")
+        self.swap = None
         self.slots[seat] = None
         if seat == self.leader:
             self.leader = min((c["seat"] for c in self.clients.values()), default=None)
@@ -154,6 +186,7 @@ class Room:
             self.slots = [None] * 4
             self.state = None
             self.leader = None
+            self.chairs = list(range(4))
             self.mode = "ffa"
             self.paused = False
         self.revision += 1
@@ -186,7 +219,7 @@ DISCOVERY_QUERY = b"BLASTIRMISH_DISCOVERY_V1 "
 
 def announcement(port):
     with LOCK:
-        if not ROOM.clients or ROOM.phase != "lobby":
+        if not ROOM.clients or ROOM.phase != "lobby" or all(ROOM.slots):
             return None
         leader = ROOM.slots[ROOM.leader]
         return {
@@ -402,11 +435,11 @@ class Handler(SimpleHTTPRequestHandler):
                     ROOM.slots[seat] = {
                         "kind": "human",
                         "name": name,
-                        "team": 0 if seat in (0, 3) else 1,
+                        "team": int(ROOM.chairs[seat] in (1, 2)),
                     }
                     ROOM.revision += 1
                     self.response(
-                        200, {"token": token, "seat": seat, "room": ROOM.snapshot()}
+                        200, {"token": token, "seat": seat, "poll": data.get("poll") is True, "room": ROOM.snapshot()}
                     )
                     return
                 token = self.headers.get("Authorization", "").removeprefix("Bearer ")
@@ -419,8 +452,11 @@ class Handler(SimpleHTTPRequestHandler):
                 host = seat == ROOM.leader
                 if path == "/api/leave":
                     ROOM.leave(token)
-                elif path == "/api/ping":
+                elif path in ("/api/ping", "/api/state"):
                     pass
+                elif path == "/api/chairs":
+                    ROOM.choose_chair(seat, data)
+                    ROOM.revision += 1
                 elif path == "/api/input":
                     if ROOM.phase == "game" and not ROOM.paused:
                         x = int(data.get("x", 0))
@@ -460,6 +496,10 @@ class Handler(SimpleHTTPRequestHandler):
                     mode = data.get("mode", "ffa")
                     if mode not in ("ffa", "teams"):
                         raise ValueError("Invalid game mode.")
+                    chairs = data.get("chairs") if len(ROOM.clients) == 1 else None
+                    if (not isinstance(chairs, list) or len(chairs) != 4 or
+                        not all(type(i) is int for i in chairs) or sorted(chairs) != list(range(4))):
+                        chairs = ROOM.chairs
                     updated = []
                     for i, s in enumerate(requested):
                         if not isinstance(s, dict):
@@ -467,6 +507,7 @@ class Handler(SimpleHTTPRequestHandler):
                         team = int(s.get("team", 0))
                         if team not in (0, 1):
                             raise ValueError("Invalid team.")
+                        team = int(chairs[i] in (1, 2))
                         if ROOM.slots[i] and ROOM.slots[i]["kind"] == "human":
                             updated.append({**ROOM.slots[i], "team": team})
                         else:
@@ -478,6 +519,8 @@ class Handler(SimpleHTTPRequestHandler):
                     skill = int(data.get("skill", ROOM.skill))
                     if skill not in range(111):
                         raise ValueError("Invalid bot skill.")
+                    ROOM.swap = None
+                    ROOM.chairs = chairs
                     ROOM.slots = updated
                     ROOM.mode = mode
                     ROOM.skill = skill
@@ -502,6 +545,7 @@ class Handler(SimpleHTTPRequestHandler):
                     ROOM.theme = theme
                     ROOM.layout = layout
                     ROOM.skill = skill
+                    ROOM.swap = None
                     ROOM.phase = "game"
                     ROOM.paused = False
                     ROOM.begin_round()

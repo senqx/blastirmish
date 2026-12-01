@@ -85,12 +85,11 @@ try {
     "!document.querySelector('#launchMatch').disabled",
     'One human and three bots form balanced 2v2',
   );
-  await b.js('(()=>{document.querySelector(\'[data-team="3"]\').click();})()');
+  await b.click('[data-chair="1"]');
   await b.assert(
-    "document.querySelector('#launchMatch').disabled",
-    'Unbalanced teams cannot start',
+    'document.querySelector(\'.team-line[data-side="1"] [data-seat="0"] .leader-crown\') && !document.querySelector(\'#launchMatch\').disabled',
+    'Bot swaps immediately and teams remain balanced',
   );
-  await b.js('(()=>{document.querySelector(\'[data-team="3"]\').click();})()');
   await b.click('[data-arena="3"]');
   await b.click('#launchMatch');
   await b.wait('readState().time>.1');

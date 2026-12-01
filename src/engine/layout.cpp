@@ -1,6 +1,7 @@
 #include "arena.hpp"
 #include "geometry.hpp"
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -19,6 +20,66 @@ void Arena::spawn(Player &p) {
   p.y = p.previousY = p.id < 2 ? top : bottom;
   p.anchorX = p.x;
   p.anchorY = p.y;
+}
+// Budget actual tiles, not quadrant samples: a mirror group can cover 1, 2 or 4.
+void Arena::placeCrates() {
+  std::bitset<Width * Height> reserved;
+  for (const auto &door : doors)
+    reserved.set(door.trigger);
+  for (const auto &spike : spikes)
+    reserved.set(spike.cell);
+  using Group = std::vector<int>;
+  std::vector<Group> groups;
+  int eligible = 0;
+  for (int y = 0; y <= Height / 2; ++y)
+    for (int x = 0; x <= Width / 2; ++x) {
+      if (grid[y][x] != Floor || conveyors[cell(x, y)] || reserved[cell(x, y)])
+        continue;
+      const int home = inset() + 1;
+      if (std::abs(x - home) + std::abs(y - home) <= 1 || (y == home && x == home + 2))
+        continue;
+      if (theme == Theme::Jungle && x >= Width / 2 - 2 && y >= Height / 2 - 1)
+        continue;
+      Group group{cell(x, y)};
+      if (2 * x != Width - 1)
+        group.push_back(cell(Width - 1 - x, y));
+      if (2 * y != Height - 1) {
+        const auto count = group.size();
+        for (size_t i = 0; i < count; ++i)
+          group.push_back(cell(group[i] % Width, Height - 1 - y));
+      }
+      eligible += int(group.size());
+      groups.push_back(std::move(group));
+    }
+  if (!eligible)
+    return;
+  std::shuffle(groups.begin(), groups.end(), rng);
+  // Compute the tile counts that symmetry allows, then sample from the upper
+  // part of that range more often. This runs once at round setup.
+  using Counts = std::bitset<Width * Height + 1>;
+  std::vector<Counts> possible(groups.size() + 1);
+  possible[0].set(0);
+  for (size_t i = 0; i < groups.size(); ++i)
+    possible[i + 1] = possible[i] | (possible[i] << groups[i].size());
+  std::vector<int> budgets;
+  for (int n = (eligible + 1) / 2; n <= eligible * 4 / 5; ++n)
+    if (possible.back()[n])
+      budgets.push_back(n);
+  // A future tiny custom layout may have just one indivisible group.
+  int budget = eligible;
+  if (!budgets.empty()) {
+    std::uniform_int_distribution<size_t> pick(0, budgets.size() - 1);
+    const auto first = pick(rng), second = pick(rng);
+    budget = budgets[std::max(first, second)];
+  }
+  for (size_t i = groups.size(); i-- > 0 && budget > 0;) {
+    const int size = int(groups[i].size());
+    if (budget < size || !possible[i][budget - size] || (possible[i][budget] && random() < .5))
+      continue;
+    for (int c : groups[i])
+      grid[c / Width][c % Width] = Fragile;
+    budget -= size;
+  }
 }
 void Arena::resetRound() {
   ++round;
@@ -58,23 +119,9 @@ void Arena::resetRound() {
   }
   for (int y = 0; y < Height; ++y)
     for (int x = 0; x < Width; ++x) {
-      bool protect = false;
-      for (auto p : players)
-        if (std::abs(p.x - x) + std::abs(p.y - y) <= 1)
-          protect = true;
-      // Generate one quadrant and mirror it across both arena axes.
-      // All map types, including randomized crates, share this rule.
-      const int sx = std::min(x, Width - 1 - x);
-      const int sy = std::min(y, Height - 1 - y);
-      if (sx != x || sy != y) {
-        grid[y][x] = grid[sy][sx];
-      } else {
-        grid[y][x] =
-            x < left || y < top || x > right || y > bottom ? Void
-            : (sx - inset) % 2 == 0 && (sy - inset) % 2 == 0 // fixed pillars
-                ? Solid
-                : (!protect && random() < (layout == Layout::Big ? .58 : .5) ? Fragile : Floor);
-      }
+      grid[y][x] = x < left || y < top || x > right || y > bottom ? Void
+                   : (x - inset) % 2 == 0 && (y - inset) % 2 == 0 ? Solid
+                                                                  : Floor;
       if (grid[y][x] != Void)
         hazardCells.push_back({cell(x, y), 0});
     }
@@ -102,6 +149,7 @@ void Arena::resetRound() {
       }
     }
   }
+  placeCrates();
   avalancheDirection = int(rng() % 4);
   // Prefer exposed edges while retaining occasional interior fractures.
   // Precompute the weighted order once; simulation ticks only consume it.

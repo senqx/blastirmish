@@ -2,9 +2,8 @@ import { VERSION, mismatch } from './version.mjs';
 // A phone hosts its C++ arena through WASM. The native plugin serves the game
 // to browsers and forwards room commands; only the host advances simulation.
 import { Arena } from './engine/bridge.mjs';
-import { lobbyConfig } from './lineup.mjs';
+import { lobbyConfig, chairTeam, initialChairs, exchangeChairs } from './lineup.mjs';
 
-const teamFor = i => Number(i === 1 || i === 2);
 const token = () =>
   [...crypto.getRandomValues(new Uint32Array(4))]
     .map(x => x.toString(16).padStart(8, '0'))
@@ -22,6 +21,8 @@ export class PhoneHost {
     this.clients = new Map();
     this.seat = this.leader = 0;
     this.slots = Array(4).fill(null);
+    this.chairs = initialChairs();
+    this.swap = null;
     this.revision = 0;
     this.mode = 'ffa';
     this.skill = 60;
@@ -34,6 +35,8 @@ export class PhoneHost {
     const { slots, mode, skill, phase, leader, revision, countdown, nextRoundIn, paused } = this;
     return {
       slots: slots.map(s => s && { ...s }),
+      chairs: [...this.chairs],
+      swap: this.swap,
       mode,
       skill,
       phase,
@@ -60,7 +63,7 @@ export class PhoneHost {
     let unique = name;
     for (let i = 2; names.has(unique.toLowerCase()); i++)
       unique = name.slice(0, 19 - String(i).length) + ' ' + i;
-    this.slots[seat] = { kind: 'human', team: teamFor(seat), name: unique };
+    this.slots[seat] = { kind: 'human', team: chairTeam(this.chairs[seat]), name: unique };
     const key = token();
     this.clients.set(key, { seat, seen: now() });
     this.revision++;
@@ -109,7 +112,7 @@ export class PhoneHost {
         name: owner?.name || '',
         players: this.slots.filter(Boolean).length,
         mode: this.mode,
-        open: this.phase === 'lobby',
+        open: this.phase === 'lobby' && this.slots.some(s => !s),
       })
       .catch(() => {});
     this.onRoom(this.snapshot());
@@ -147,12 +150,15 @@ export class PhoneHost {
   }
   config() {
     const slots = this.slots.map((s, i) =>
-      s ? { ...s, connected: s.kind === 'human' } : { kind: 'empty', team: teamFor(i) },
+      s
+        ? { ...s, connected: s.kind === 'human' }
+        : { kind: 'empty', team: chairTeam(this.chairs[i]) },
     );
     return lobbyConfig(slots, this.mode, this.theme);
   }
   remove(key) {
     const c = this.clients.get(key);
+    this.swap = null;
     this.clients.delete(key);
     this.slots[c.seat] = null;
     if (this.phase === 'game') {
@@ -182,6 +188,30 @@ export class PhoneHost {
       }
       return {};
     }
+    if (path === 'chairs') {
+      const { target, action, revision } = data;
+      if (this.phase !== 'lobby' || this.mode !== 'teams' || revision !== this.revision)
+        throw Error('The lineup changed. Choose a seat again.');
+      if (action === 'choose') {
+        if (this.swap || !Number.isInteger(target) || target < 0 || target > 3 || target === c.seat)
+          throw Error('This seat is unavailable.');
+        if (this.slots[target]?.kind === 'human') {
+          if (this.slots[target].team === this.slots[c.seat].team)
+            throw Error('Choose an opponent.');
+          this.swap = { from: c.seat, to: target };
+        } else exchangeChairs(this.chairs, this.slots, c.seat, target);
+      } else if (
+        this.swap &&
+        ((c.seat === this.swap.to && ['accept', 'decline'].includes(action)) ||
+          (c.seat === this.swap.from && action === 'cancel'))
+      ) {
+        if (action === 'accept')
+          exchangeChairs(this.chairs, this.slots, this.swap.from, this.swap.to);
+        this.swap = null;
+      } else throw Error('This request is no longer available.');
+      this.publish();
+      return { room: this.snapshot() };
+    }
     if (c.seat !== this.leader) throw Error('Only the leader can change the lobby.');
     if (path === 'pause' && this.phase === 'game') this.paused = !!data.paused;
     else if (path === 'lobby' && this.phase === 'game') {
@@ -207,11 +237,23 @@ export class PhoneHost {
         data.skill > 110
       )
         throw Error('Invalid lineup.');
+      const chairs =
+        this.clients.size === 1 &&
+        Array.isArray(data.chairs) &&
+        data.chairs.length === 4 &&
+        initialChairs().every(id => data.chairs.includes(id))
+          ? [...data.chairs]
+          : this.chairs;
       const slots = data.slots.map((s, i) => {
         if (!s || ![0, 1].includes(s.team)) throw Error('Invalid team.');
-        if (this.slots[i]?.kind === 'human') return { ...this.slots[i], team: s.team };
-        return s.kind === 'bot' ? { kind: 'bot', name: 'Bot ' + i, team: s.team } : null;
+        if (this.slots[i]?.kind === 'human')
+          return { ...this.slots[i], team: chairTeam(chairs[i]) };
+        return s.kind === 'bot'
+          ? { kind: 'bot', name: 'Bot ' + i, team: chairTeam(chairs[i]) }
+          : null;
       });
+      this.swap = null;
+      this.chairs = chairs;
       this.slots = slots;
       this.skill = data.skill;
       this.mode = data.mode;
@@ -227,6 +269,7 @@ export class PhoneHost {
       const cfg = this.config();
       if (cfg.error) throw Error(cfg.error);
       this.arena = new Arena(data.layout, this.skill, cfg);
+      this.swap = null;
       this.phase = 'game';
       this.countdown = 3;
       this.nextRoundIn = 0;

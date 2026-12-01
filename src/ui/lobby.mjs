@@ -1,5 +1,5 @@
 import { VERSION, mismatch } from './version.mjs';
-import { occupied, lobbyConfig } from './lineup.mjs';
+import { occupied, lobbyConfig, initialChairs, chairTeam, exchangeChairs } from './lineup.mjs';
 import { LanClient } from './network.mjs';
 import { explorer } from './visuals.mjs';
 
@@ -178,12 +178,14 @@ const NAME_WORDS = [
 ];
 const randomNickname = () =>
   NAME_WORDS.map(words => words[Math.floor(Math.random() * words.length)]).join(' ');
-const defaultTeam = seat => (seat === 0 || seat === 3 ? 0 : 1);
 
 // Menu pages, guest lobby and LAN room setup. The game module owns matches.
 export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect, onWaiting }) {
   const el = id => document.getElementById(id);
   const native = window.Capacitor?.isNativePlatform?.() && window.Capacitor.Plugins?.NearbyLobby;
+  el('connectAddressForm').hidden = !!native;
+  let peer = null,
+    refreshTimer;
   let closing = Promise.resolve();
   const setup = { mode: 'ffa', skill: 60, arena: 4, layout: 0 };
   let page = 'home',
@@ -191,6 +193,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     client = null,
     room = null,
     slots = [],
+    chairs = initialChairs(),
     busy = false,
     capability = null,
     searchTicket = 0,
@@ -277,6 +280,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   const isLeader = () => !client || client.seat === room?.leader;
 
   function show(next) {
+    clearTimeout(refreshTimer);
+    if (page === 'discovery' && next !== page) searchTicket++;
     page = next;
     const info = PAGES[next];
     for (const [key, { panel }] of Object.entries(PAGES)) el(panel).hidden = key !== next;
@@ -355,11 +360,21 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       row.append(button);
       return button;
     };
-    if (setup.mode === 'teams' && filled)
-      action('team-button', slot.team === 0 ? 'Team Mint' : 'Team Amber', () => {
-        slot.team = 1 - slot.team;
-        changed();
-      }).dataset.team = seat;
+    const own = client?.seat ?? 0;
+    if (
+      setup.mode === 'teams' &&
+      seat !== own &&
+      !room?.swap &&
+      (!filled || slot.team !== slots[own].team)
+    ) {
+      const choose = action(
+        'team-button',
+        !filled ? 'Sit here' : bot ? 'Swap seats' : 'Request swap',
+        () => chooseSeat('choose', seat),
+      );
+      choose.disabled = busy;
+      choose.dataset.chair = seat;
+    }
     if (client && slot.connected && seat !== leader && isLeader())
       action('leader-transfer', 'Make leader', () =>
         request(() => client.request('leader', { seat })),
@@ -371,17 +386,52 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     const bots = slots.filter(s => s.kind === 'bot').length;
     const editable = isLeader() && !busy;
     el('lobbyCount').textContent = `${count} / 4 players`;
-    el('lobbyBadge').textContent = client ? 'LAN' : 'OFFLINE';
+    el('hostingState').textContent = client ? 'LAN on' : 'LAN off';
     el('lobbyBadge').setAttribute('aria-checked', String(!!client));
     el('lobbyBadge').title = client ? 'LAN hosting on' : 'LAN hosting off';
     el('lobbyBadge').disabled =
       !editable || !capability?.lan || slots.filter(s => s.connected).length > 1;
-    el('hostAddress').hidden = !client || !isLeader();
-    el('hostAddress').textContent = client
-      ? `Invite friends: ${client.address || capability?.addresses?.[0] || location.origin}`
-      : '';
     const leader = client ? room?.leader : 0;
-    el('lobbySlots').replaceChildren(...slots.map((s, i) => slotRow(s, i, leader, editable)));
+    const rows = slots.map((s, i) => slotRow(s, i, leader, editable));
+    if (setup.mode === 'teams') {
+      el('lobbySlots').replaceChildren(
+        ...['Mint', 'Amber'].map((name, team) => {
+          const group = document.createElement('section'),
+            title = document.createElement('strong');
+          group.className = 'team-line';
+          group.dataset.side = team;
+          title.textContent = 'Team ' + name;
+          group.append(
+            title,
+            ...initialChairs()
+              .filter(c => chairTeam(c) === team)
+              .map(c => rows[chairs.indexOf(c)]),
+          );
+          return group;
+        }),
+      );
+    } else el('lobbySlots').replaceChildren(...rows);
+    const swap = room?.swap,
+      own = client?.seat ?? 0;
+    const notice = el('swapNotice');
+    notice.replaceChildren();
+    notice.hidden = !swap || ![swap.from, swap.to].includes(own);
+    if (!notice.hidden) {
+      const incoming = own === swap.to,
+        message = document.createElement('span');
+      message.textContent = incoming
+        ? slots[swap.from].name + ' wants to swap seats.'
+        : 'Swap requested.';
+      notice.append(message);
+      for (const act of incoming ? ['accept', 'decline'] : ['cancel']) {
+        const button = document.createElement('button');
+        button.textContent = act[0].toUpperCase() + act.slice(1);
+        button.dataset.swap = act;
+        button.disabled = busy;
+        button.onclick = () => chooseSeat(act);
+        notice.append(button);
+      }
+    }
     el('botCount').textContent = bots;
     el('botMinus').disabled = !editable || bots === 0;
     el('botPlus').disabled = !editable || count === 4;
@@ -403,10 +453,17 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       ? 'Waiting for the lobby leader to start.'
       : config.error ||
         (client
-          ? 'Players join automatically through this LAN address.'
+          ? 'Friends can find this lobby in Connect.'
           : setup.mode === 'teams'
-            ? 'Two per team. Use the team buttons to balance your lineup.'
+            ? 'Choose a seat or swap with an opponent.'
             : 'Add bots to fill the lineup. Empty slots stay empty.');
+  }
+  function chooseSeat(action, target) {
+    if (busy) return;
+    if (client)
+      return request(() => client.request('chairs', { action, target, revision: room.revision }));
+    exchangeChairs(chairs, slots, 0, target);
+    render();
   }
   // A lineup change is local offline; over LAN the leader sends it to the host.
   function changed() {
@@ -422,18 +479,21 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       const next = (await send()).room;
       if (client === owner && owner) applyRoom(next);
     } catch (e) {
-      el('lobbyHint').textContent = e.message;
-    } finally {
       busy = false;
       render();
+      el('lobbyHint').textContent = e.message;
+      return;
     }
+    busy = false;
+    render();
   }
   function applyRoom(next) {
     if (room && next.revision < room.revision) return;
     room = next;
     client.leader = next.leader;
+    chairs = [...next.chairs];
     slots = next.slots.map((s, i) =>
-      s ? { ...s, connected: s.kind === 'human' } : { kind: 'empty', team: defaultTeam(i) },
+      s ? { ...s, connected: s.kind === 'human' } : { kind: 'empty', team: chairTeam(chairs[i]) },
     );
     setup.mode = next.mode;
     setup.skill = next.skill;
@@ -508,8 +568,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   async function discover() {
     const ticket = ++searchTicket;
     el('refreshServers').disabled = true;
-    el('serverList').replaceChildren();
-    el('discoveryStatus').textContent = 'Looking for nearby lobbies…';
+    clearTimeout(refreshTimer);
+    const buttons = [];
     try {
       const { servers } = native
         ? await native.discover()
@@ -528,17 +588,21 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         details.textContent = `${server.players} / 4 players · ${server.mode === 'teams' ? 'Team battle' : 'Free for all'}`;
         button.append(name, details);
         button.onclick = () => joinAddress(server.url, server.version ?? null);
-        el('serverList').append(button);
+        buttons.push(button);
       }
+      el('serverList').replaceChildren(...buttons);
       el('discoveryStatus').textContent = servers.length
         ? 'Choose a lobby to join.'
-        : 'No open lobbies found. Ask your friend to create a host lobby, then refresh.';
+        : 'Looking on this Wi-Fi. Ask your friend to create a lobby with LAN on.';
     } catch {
       if (ticket === searchTicket)
         el('discoveryStatus').textContent =
-          'Search unavailable. Join using your friend’s lobby address.';
+          'Search unavailable. Connect both devices to the same Wi-Fi.';
     } finally {
-      if (ticket === searchTicket) el('refreshServers').disabled = false;
+      if (ticket === searchTicket && page === 'discovery') {
+        el('refreshServers').disabled = false;
+        refreshTimer = setTimeout(discover, 2500);
+      }
     }
   }
   async function joinAddress(address, advertised) {
@@ -567,6 +631,11 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       if (ticket !== searchTicket || page !== 'discovery') return;
       const problem = mismatch(hostVersion);
       if (problem) throw Error(problem);
+      if (native) {
+        clearTimeout(refreshTimer);
+        peer = { endpoint: url.origin, native };
+        return ask('connect');
+      }
       if (url.origin === location.origin) return ask('connect');
       // Another host serves its own copy of the game; continue there.
       url.pathname = '/';
@@ -590,6 +659,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     show('map');
   };
   el('connectPlay').onclick = () => {
+    el('serverList').replaceChildren();
+    el('discoveryStatus').textContent = 'Looking for nearby lobbies…';
     show('discovery');
     discover();
   };
@@ -627,7 +698,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     const pending =
       route === 'host' && native
         ? new (await import('./phone-host.mjs')).PhoneHost(native)
-        : new LanClient();
+        : new LanClient(route === 'connect' ? peer : null);
     pending.onRoom = next => {
       if (!busy && ticket === joinTicket && client === pending) applyRoom(next);
     };
@@ -645,6 +716,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     await previous.close();
     if (client !== previous) return false;
     const own = previous.seat;
+    [chairs[0], chairs[own]] = [chairs[own], chairs[0]];
     [slots[0], slots[own]] = [slots[own], slots[0]];
     slots[0] = { kind: 'host', team: slots[0].team };
     client = room = null;
@@ -665,6 +737,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         if (ticket !== joinTicket) return pending.leave();
         const configured = await pending.request('configure', {
           slots,
+          chairs,
           mode: setup.mode,
           skill: setup.skill,
         });
@@ -709,15 +782,25 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         if (native && route === 'host') {
           openLocal();
           el('lobbyHint').textContent = error.message + ' Playing offline.';
-        } else el('resultText').textContent = error.message;
+        } else {
+          el('resultText').textContent = error.message;
+          if (page === 'discovery') {
+            el('discoveryStatus').textContent = error.message;
+            clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(discover, 3500);
+          }
+        }
       }
     } finally {
       if (ticket === joinTicket) el('enterLobby').disabled = false;
     }
   }
   function openLocal() {
+    chairs = initialChairs();
     slots = [0, 1, 2, 3].map(i =>
-      i === 0 ? { kind: 'host', team: defaultTeam(i) } : { kind: 'empty', team: defaultTeam(i) },
+      i === 0
+        ? { kind: 'host', team: chairTeam(chairs[i]) }
+        : { kind: 'empty', team: chairTeam(chairs[i]) },
     );
     render();
     show('lobby');

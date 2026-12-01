@@ -14,7 +14,7 @@ constexpr double Fuse = 2.5, FireDuration = .65, Confirmation = 1, HazardStart =
 // Dunes: a blast summons a sandworm with WormChance. It tunnels in from the
 // arena edge it starts from (WormApproach per tile, at least WormDelay), then
 // crosses three tiles through the blast centre, WormStep per tile.
-constexpr double WormChance = .5, WormDelay = .7, WormApproach = .1, WormStep = .2;
+constexpr double WormChance = .33, WormDelay = .7, WormApproach = .1, WormStep = .2;
 // The surfaced body is WormBody tiles long (as drawn); a crossed tile is deadly
 // from when the head reaches its middle until the tail has left it.
 constexpr double WormBody = 2.3;
@@ -104,6 +104,8 @@ class Arena {
   bool canOccupy(int id, double x, double y) const;
   void step(double dt, bool enableBots);
   // Map mechanisms, implemented in maps.cpp.
+  void placeCrates();
+  void dropPowerup(int cell);
   void buildTemple();
   void placeGates(const char *const *quadrant);
   void updateDoors();

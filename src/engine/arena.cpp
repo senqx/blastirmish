@@ -16,6 +16,10 @@ unsigned Arena::terrainEpoch() {
 double Arena::random() {
   return std::generate_canonical<double, 32>(rng);
 }
+void Arena::dropPowerup(int c) {
+  if (random() < (layout == Layout::Small ? .45 : .30))
+    pickups.push_back({c % Width, c / Width, static_cast<Power>(std::min(2, int(random() * 3)))});
+}
 Tile Arena::tile(int x, int y) const {
   return x < 0 || y < 0 || x >= Width || y >= Height ? Solid : grid[y][x];
 }
@@ -402,8 +406,7 @@ void Arena::step(double dt, bool enableBots) {
     grid[c / Width][c % Width] = Floor;
     if (cause.instigator >= 0 && cause.instigator < 4)
       ++players[cause.instigator].cratesDestroyed;
-    if (random() < .3)
-      pickups.push_back({c % Width, c / Width, static_cast<Power>(std::min(2, int(random() * 3)))});
+    dropPowerup(c);
   }
   if (theme == Theme::Ice)
     collapseCrackedIce();

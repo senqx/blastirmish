@@ -17,3 +17,11 @@ export function lobbyConfig(slots, mode, theme) {
     teamMask: mode === 'teams' ? mask(s => s.team === 1) : -1,
   };
 }
+
+// Player IDs never move: input ownership, crown, colors and scores survive a seat swap.
+export const initialChairs = () => [0, 1, 2, 3];
+export const chairTeam = chair => Number(chair === 1 || chair === 2);
+export function exchangeChairs(chairs, slots, a, b) {
+  [chairs[a], chairs[b]] = [chairs[b], chairs[a]];
+  for (const id of [a, b]) if (slots[id]) slots[id].team = chairTeam(chairs[id]);
+}

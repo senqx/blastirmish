@@ -42,6 +42,15 @@ Lobby → arena → [3-2-1 countdown → round → result] × up to 7 → match 
 - The last nickname is stored on the device to prefill the next lobby; there
   are no accounts. The screen is kept awake during a match where supported; the Android app keeps it on while open.
 
+On Android, Create lobby starts the phone host and advertises the available seats.
+Connect refreshes the Wi-Fi room list while open. Guests stay in the installed
+app and communicate with the selected host on that network. A room is hidden
+when it fills, goes offline, or starts a match. Both phones need the same version.
+
+In Team Battle the lineup shows two seats per team. Any human can take an empty
+seat or switch with a bot. Human opponents must accept a swap; a requester can
+cancel. Switching teams keeps the same connection, character color and crown.
+
 The desktop launcher serves the page and performs UDP discovery on port 37088.
 It advertises only occupied lobbies. Search results include names, player counts
 and modes; users can also enter a host address manually. Browser pages cannot

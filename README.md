@@ -90,7 +90,7 @@ are placed at random every round and mirror across both axes. Details are in [ar
 | Wildgrove | Temple maze with one-way gates (random side each round) and spike traps; the temple hides players | Poison water spreads out of the temple over the floor; closed gates hold it back   |
 | Frostfall | Slippery ice, protective ice shell after five seconds still, cracking floor                       | An avalanche from a random, announced direction                                    |
 | Lab       | Looping conveyors with edge portals; flasks push players along the belt                           | The core becomes a black hole and swallows the lab                                 |
-| Dunes     | Plasma bombs; half of all blasts summon a sandworm that tunnels in and leaps across three tiles   | A giant worm eats the arena chunk by chunk                                         |
+| Dunes     | Plasma bombs; 33% of blasts summon a sandworm that tunnels in and leaps across three tiles   | A giant worm eats the arena chunk by chunk                                         |
 
 ## Build and run
 
@@ -114,11 +114,13 @@ Inputs are tied to guest sessions. The leader controls setup, pause, and the
 return to the lobby; leadership passes to another human if the leader leaves a desktop-hosted room. A phone must keep the app open to host. There is
 no public matchmaking, client prediction, or reconnection into a running match.
 
+Round generation fills 50–80% of crate-eligible floor, favoring the upper end of the range. Spawn exits, the temple shelter, traps, gate triggers and conveyors stay clear. Big layouts drop an upgrade from 30% of broken crates; small layouts drop one from 45%.
+
 ## Android
 
 The Android app wraps the same `dist/app` build in a Capacitor shell
 (`senqx.blastirmish`, Android 7 / API 24 and later, WebView 109+). It runs fully
-offline with a bots-only lobby and Sandbox. On Wi-Fi, Create lobby opens a room on the phone. Friends can discover it from the Android app or desktop launcher, or open its address in a browser. Tap the LAN indicator to take the room offline. Only identical game versions can join. The app keeps the screen on and hides the system bars during play.
+offline with a bots-only lobby and Sandbox. On Wi-Fi, Create lobby opens a room on the phone. Friends can discover it from the Android app or desktop launcher, or open its address in a browser. On Android, open Play → Connect and tap the room name; the guest stays in the app. The LAN switch takes a room without guests offline. Android uses DNS-SD plus UDP discovery; Wi-Fi networks that isolate clients cannot host peer matches. Only identical game versions can join. The app keeps the screen on and hides the system bars during play.
 
 Requirements: Node.js 22+, JDK 21, and the Android SDK (platform 36, build tools
 35). Set `ANDROID_HOME` or write `sdk.dir=...` into an untracked

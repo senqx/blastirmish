@@ -1,7 +1,8 @@
 import { VERSION, mismatch } from './version.mjs';
 // LAN transport. The host's native C++ process owns simulation and round results.
 export class LanClient {
-  constructor() {
+  constructor(peer = null) {
+    this.peer = peer;
     this.token = null;
     this.seat = 0;
     this.leader = 0;
@@ -13,6 +14,12 @@ export class LanClient {
     this.lastSent = 0;
   }
   async request(path, data = {}) {
+    if (this.peer) {
+      const { endpoint, native } = this.peer;
+      const reply = await native.roomRequest({ endpoint, path, token: this.token || '', data });
+      if (reply.error) throw Error(reply.error);
+      return reply;
+    }
     const response = await fetch(`/api/${path}`, {
       method: 'POST',
       headers: {
@@ -36,15 +43,26 @@ export class LanClient {
     // Require its public version first, before reserving a seat.
     let host;
     try {
-      host = (
-        await (
-          await fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(3000) })
-        ).json()
-      ).version;
-    } catch {}
+      host = this.peer
+        ? (await this.request('version')).version
+        : (
+            await (
+              await fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(3000) })
+            ).json()
+          ).version;
+    } catch {
+      throw Error(
+        'The lobby is no longer reachable. Check that both players are on the same Wi-Fi.',
+      );
+    }
     const problem = mismatch(host);
     if (problem) throw Error(problem);
-    const reply = await this.request('join', { nickname, intent, version: VERSION });
+    const reply = await this.request('join', {
+      nickname,
+      intent,
+      version: VERSION,
+      poll: !!this.peer,
+    });
     this.token = reply.token;
     this.seat = reply.seat;
     this.leader = reply.room.leader;

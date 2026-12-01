@@ -100,25 +100,13 @@ void Arena::placeGates(const char *const *quadrant) {
 
 void Arena::buildTemple() {
   const auto &quadrant = layout == Layout::Big ? TempleBig : TempleSmall;
-  const double crates = .4;
-  const auto spawn = [&](int x, int y) {
-    for (const auto &p : players)
-      if (std::abs(p.x - x) + std::abs(p.y - y) <= 1)
-        return true;
-    return false;
-  };
   for (int y = 0; y < Height; ++y)
     for (int x = 0; x < Width; ++x) {
       const int sx = std::min(x, Width - 1 - x), sy = std::min(y, Height - 1 - y);
       const char c = quadrant[sy][sx];
       if (c == ' ')
         continue;
-      if (sx != x || sy != y)
-        grid[y][x] = grid[sy][sx]; // Mirror the top-left quadrant, crates included.
-      else
-        grid[y][x] = c == '#'                                        ? Solid
-                     : c == ',' && !spawn(x, y) && random() < crates ? Fragile
-                                                                     : Floor;
+      grid[y][x] = c == '#' ? Solid : Floor;
       if (c == '^')
         spikes.push_back({cell(x, y), double((sx * 7 + sy * 3) % 5)});
     }
@@ -428,9 +416,7 @@ void Arena::moveWorms() {
       ++terrainRevision;
       if (w.instigator >= 0 && w.instigator < 4)
         ++players[w.instigator].cratesDestroyed;
-      if (random() < .3)
-        pickups.push_back(
-            {c % Width, c / Width, static_cast<Power>(std::min(2, int(random() * 3)))});
+      dropPowerup(c);
     }
   worms.erase(std::remove_if(worms.begin(), worms.end(),
                              [&](const Worm &w) { return time >= w.window(2)[1]; }),

@@ -1,3 +1,4 @@
+import { installScrollCues } from './scroll-cues.mjs';
 import { paintScene } from './depth.mjs';
 import { RemoteArena } from './network.mjs';
 import { doorDirection, templeDoor } from './temple.mjs';
@@ -121,9 +122,7 @@ const BLOCK_TOP = 18,
 // play area is as large as the screen allows. Phones in landscape play full
 // screen: the arena fills the height and the HUD moves into the side columns.
 const fullScreenPlay = window.matchMedia('(orientation: landscape) and (max-height: 600px)');
-const ARENA_MARGIN = 0.3, // tiles of scenery kept around the arena
-  BLOCK_RISE = (BLOCK_HEIGHT - TILE) / TILE, // block tops stand above the first row
-  MIN_SIDE_COLUMN = 150; // px per side for the HUD and thumb controls
+const ARENA_MARGIN = 0.3; // tiles of scenery kept around the arena
 let arenaBox = null;
 function measureArena() {
   let left = WIDTH,
@@ -145,14 +144,19 @@ function fitArena() {
   const view = canvas.parentElement,
     stage = view.parentElement.getBoundingClientRect();
   if (!game || !arenaBox || !stage.width) return;
-  const sides = fullScreenPlay.matches ? 2 * MIN_SIDE_COLUMN : 0,
+  const column = Math.max(110, Math.min(150, stage.width * 0.165)),
+    sides = fullScreenPlay.matches ? 2 * column : 0,
+    // Only the upper half of the sprite cache is above the first tile. The
+    // other half is below its row; treating both as headroom shifted play down.
+    rise = BLOCK_TOP / TILE,
+    verticalMargin = fullScreenPlay.matches ? 0.08 : ARENA_MARGIN,
     tile = Math.min(
       (stage.width - sides) / (arenaBox.width + 2 * ARENA_MARGIN),
-      stage.height / (arenaBox.height + BLOCK_RISE + 2 * ARENA_MARGIN),
+      stage.height / (arenaBox.height + rise + 2 * verticalMargin),
     );
   // Canvas tile units: the PAD ring adds one tile before grid column/row 0.
   const centreX = (PAD / TILE + arenaBox.left + arenaBox.width / 2) * tile,
-    centreY = (PAD / TILE + arenaBox.top + (arenaBox.height - BLOCK_RISE) / 2) * tile;
+    centreY = (PAD / TILE + arenaBox.top + (arenaBox.height - rise) / 2) * tile;
   Object.assign(view.style, {
     width: `${(VIEW_WIDTH / TILE) * tile}px`,
     height: `${(VIEW_HEIGHT / TILE) * tile}px`,
@@ -160,7 +164,7 @@ function fitArena() {
     top: `${stage.height / 2 - centreY}px`,
   });
   // The HUD columns are placed relative to the arena's left and right edges.
-  const side = Math.max(MIN_SIDE_COLUMN, (stage.width - arenaBox.width * tile) / 2);
+  const side = Math.max(column, (stage.width - arenaBox.width * tile) / 2);
   document.body.style.setProperty('--side', `${side}px`);
 }
 // The drag pad stops below the score list with the same gap it keeps from
@@ -549,6 +553,29 @@ function goBack() {
     else setPaused(!paused);
   } else if (document.body.dataset.menuPage !== 'result') lobby.back();
 }
+// Populate the scenery once; the compositor moves it only while the menu is visible.
+const props = ['bomb', 'bomb', 'flask', 'crate', 'gem', 'gem'];
+for (const [i, [x, y]] of [
+  [5, 15],
+  [17, 69],
+  [46, 6],
+  [76, 72],
+  [88, 17],
+  [47, 84],
+].entries()) {
+  const [kind] = props.splice(Math.floor(Math.random() * props.length), 1);
+  const prop = document.createElement('span');
+  prop.className = 'drifting-prop';
+  prop.style.cssText = `left:${x + Math.random() * 4}%;top:${y}%;--period:${9 + i}s;--phase:-${Math.random() * 19}s;--fuse:${9 + i * 1.3}s`;
+  prop.innerHTML = `<svg viewBox="0 0 64 64" class="${kind === 'bomb' ? 'bomb-art' : ''}"><use href="#drift-${kind}"/></svg>${kind === 'bomb' ? '<i class="blast-puff"></i>' : ''}`;
+  document.querySelector('.menu-backdrop').append(prop);
+}
+installScrollCues();
+if (window.Capacitor?.isNativePlatform?.()) document.body.classList.add('touch-ui');
+for (const id of ['overlay', 'pauseMenu'])
+  el(id).addEventListener('click', e => {
+    if (e.target === e.currentTarget) goBack();
+  });
 const holdBackButton = () => {
   if ((running || !lobby.atHome) && !history.state?.blastirmish)
     history.pushState({ blastirmish: true }, '');
