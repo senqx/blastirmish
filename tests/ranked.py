@@ -100,10 +100,8 @@ class RankedTests(unittest.TestCase):
         self.assertEqual(self.req(0, "state")["match"], key)
         for i in (1, 2):
             self.req(i, "leave", match=key)
-        self.req(1, "leave", match=key)
-        self.assertEqual(self.req(1, "profile")["ffa"]["rating"], 984)
-        with self.assertRaises(ValueError):
-            self.req(1, "queue", mode="ffa")
+        self.assertEqual(self.req(1, "profile")["ffa"]["rating"], 1000)
+        self.assertEqual(self.req(1, "queue", mode="teams")["phase"], "queue")
         for step in range(1100):
             self.clock += 0.1
             self.req(0, "state")
@@ -117,12 +115,91 @@ class RankedTests(unittest.TestCase):
         s = self.req(0, "state")
         self.assertTrue(s["room"]["state"]["result"]["matchOver"])
         self.assertGreater(s["delta"], 0)
-        self.assertEqual(len(s["departed"]), 3)
+        self.assertEqual(len(s["departed"]), 2)
+        self.assertEqual(self.req(1, "profile")["ffa"]["rating"], 984)
         self.assertEqual(self.req(0, "profile")["ffa"]["matches"], 1)
         self.assertEqual(self.req(0, "profile")["teams"]["matches"], 0)
         self.req(0, "leave", match=key)
         self.assertEqual(self.req(0, "state")["phase"], "idle")
-        self.assertFalse(self.db.cooling(self.db.account("play0")))
+
+    def test_leader_reconnects_after_missing_rounds(self):
+        for mode in ("ffa", "teams"):
+            with self.subTest(mode=mode):
+                s = self.match(mode)
+                key = s["match"]
+                seat = s["seat"]
+                g = self.service.matches[key]
+                r = g["room"]
+
+                def advance(seconds, online):
+                    for _ in range(round(seconds * 10)):
+                        self.clock += 0.1
+                        for i in online:
+                            self.req(i, "state")
+                        self.service.tick()
+
+                # Win the opening round; the disconnect must not erase this point.
+                for i in range(4):
+                    if i != seat:
+                        r.command(f"skip {i}")
+                advance(12, range(4))
+                self.assertEqual(r.state["round"], 2)
+                self.assertEqual(r.state["scores"][seat], 1)
+                advance(35, (1, 2, 3))
+                self.assertTrue(r.state["players"][seat]["active"])
+                self.assertFalse(r.state["players"][seat]["alive"])
+                for i in range(4):
+                    if i != seat:
+                        r.command(f"skip {i}")
+                advance(12, (1, 2, 3))
+                self.assertEqual(r.state["round"], 3)
+                self.assertFalse(r.state["players"][seat]["alive"])
+                session = self.api.request(
+                    "session", {"code": "code0", "version": self.api.version}, ""
+                )
+                self.assertTrue(session["rejoin"])
+                self.tokens[0] = session["token"]
+                restored = self.req(0, "state")
+                self.assertEqual((restored["match"], restored["seat"]), (key, seat))
+                self.assertTrue(restored["waitingNextRound"])
+                self.assertEqual(restored["departed"], [])
+                self.assertEqual(r.state["scores"][seat], 1)
+                self.req(0, "input", match=key, x=0, y=0, bomb=True)
+                self.assertFalse(r.state["bombs"])
+                for i in range(4):
+                    if i != seat:
+                        r.command(f"skip {i}")
+                advance(12, range(4))
+                self.assertTrue(r.state["players"][seat]["alive"])
+                self.assertFalse(self.req(0, "state")["waitingNextRound"])
+                self.req(0, "input", match=key, x=0, y=0, bomb=True)
+                self.assertEqual(r.state["bombs"][0]["owner"], seat)
+                self.assertEqual(self.req(0, "profile")[mode]["rating"], 1000)
+                self.service.dissolve(key)
+
+    def test_only_confirmed_team_leaver_gets_extra_penalty(self):
+        s = self.match("teams")
+        key = s["match"]
+        g = self.service.matches[key]
+        leaver = self.db.account("play0")
+        seat = s["seat"]
+        partner = 3 - seat
+        self.req(0, "leave", match=key)
+        self.assertEqual(g["forfeits"], {leaver})
+        self.assertEqual(self.req(0, "queue", mode="ffa")["phase"], "queue")
+        for idx in range(4):
+            if idx != seat and idx != partner:
+                g["room"].command(f"out {idx}")
+        for _ in range(550):
+            self.clock += 0.1
+            for i in (1, 2, 3):
+                self.req(i, "state")
+            self.service.tick()
+            if g["finished"] is not None:
+                break
+        self.assertEqual(g["delta"][leaver], -16)
+        self.assertEqual(g["delta"][g["players"][partner]], 16)
+        self.assertEqual(self.req(0, "profile")["teams"]["matches"], 1)
 
     def test_team_balance_and_result_ledger(self):
         s = self.match("teams")

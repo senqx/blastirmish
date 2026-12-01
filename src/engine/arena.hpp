@@ -202,6 +202,7 @@ public:
   }
   void resetRound();
   Tile tile(int x, int y) const;
+  void sitOutRound(int id);
   void disconnectPlayer(int id);
   bool move(int id, double dx, double dy);
   bool place(int id);

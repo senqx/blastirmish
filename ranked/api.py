@@ -68,7 +68,16 @@ class Api:
                         del self.sessions[s]
                 session = secrets.token_urlsafe(32)
                 self.sessions[session] = (player, time.monotonic() + 86400)
-                return {"token": session, "profile": self.ranked.ladder.profile(player)}
+                match = self.ranked.matches.get(self.ranked.place.get(player))
+                return {
+                    "token": session,
+                    "profile": self.ranked.ladder.profile(player),
+                    "rejoin": bool(
+                        match
+                        and match["room"].phase == "game"
+                        and match["finished"] is None
+                    ),
+                }
         with self.lock:
             user = self.sessions.get(token)
             if not user or user[1] <= time.monotonic():

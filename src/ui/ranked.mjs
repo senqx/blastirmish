@@ -38,7 +38,7 @@ export function installRanked({ arenas, show, name, onGame, onExit }) {
     }
     return result;
   }
-  function badge(p) {
+  function badge(p, rejoin = false) {
     el('rankProfile').textContent =
       name() +
       '  /  FFA · ' +
@@ -46,7 +46,7 @@ export function installRanked({ arenas, show, name, onGame, onExit }) {
       '   /   2v2 · ' +
       Math.round(p.teams.rating);
     el('rankProfile').hidden = false;
-    el('rankOpen').textContent = 'Play ranked';
+    el('rankOpen').textContent = rejoin ? 'Rejoin ranked match' : 'Play ranked';
     el('playMenu').querySelector('span').textContent = 'Casual play';
     el('playMenu').classList.replace('primary', 'secondary');
     el('rankOpen').classList.replace('secondary', 'primary');
@@ -58,7 +58,7 @@ export function installRanked({ arenas, show, name, onGame, onExit }) {
     if (!origin.startsWith('https://')) throw Error('Ranked needs a secure connection.');
     const session = await api('session', { version: VERSION, code: authReply.code });
     token = session.token;
-    badge(session.profile);
+    badge(session.profile, session.rejoin);
     return true;
   }
   function choose() {
@@ -81,6 +81,7 @@ export function installRanked({ arenas, show, name, onGame, onExit }) {
     }
     current = s;
     if (s.phase === 'idle') {
+      el('rankOpen').textContent = 'Play ranked';
       choose();
       return;
     }
@@ -94,6 +95,7 @@ export function installRanked({ arenas, show, name, onGame, onExit }) {
         client.request = (path, data = {}) => api(path, { ...data, match: s.match });
         client.onError = () => {}; // State polling handles reconnects; never replay missed inputs.
       }
+      client.waitingNextRound = s.waitingNextRound;
       client.delta = s.delta;
       client.kills = s.kills;
       client.departed = s.departed;
@@ -169,7 +171,8 @@ export function installRanked({ arenas, show, name, onGame, onExit }) {
         active = false;
         client = null;
         current = null;
-        onExit('Connection interrupted. Open Ranked to reconnect within 30 seconds.');
+        el('rankOpen').textContent = 'Rejoin ranked match';
+        onExit('Connection interrupted. Your seat is reserved until this match ends.');
         return;
       }
       message(error.message);

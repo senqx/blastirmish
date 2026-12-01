@@ -11,6 +11,8 @@ from scripts.arena_room import Room, unique_name
 ROOT = Path(__file__).resolve().parents[1]
 MODES = ("ffa", "teams")
 VETO_SECONDS = 10
+MISSING_HEARTBEAT = 8  # Sits out this round; never expires the seat.
+TEAM_ABANDON_COST = 16
 TEAM = (0, 1, 1, 0)
 
 
@@ -40,8 +42,6 @@ class Ladder:
           CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, play_id TEXT UNIQUE NOT NULL);
           CREATE TABLE IF NOT EXISTS ladder(id TEXT, mode TEXT, rating REAL NOT NULL,
             played INTEGER NOT NULL, PRIMARY KEY(id,mode));
-          CREATE TABLE IF NOT EXISTS abandons(match TEXT, player TEXT, until REAL,
-            PRIMARY KEY(match,player));
           CREATE TABLE IF NOT EXISTS results(match TEXT PRIMARY KEY, summary TEXT NOT NULL);
         """)
 
@@ -60,28 +60,6 @@ class Ladder:
             "SELECT rating,played FROM ladder WHERE id=? AND mode=?", (player, mode)
         ).fetchone() or (1000.0, 0)
 
-    def abandon(self, match, player, mode):
-        with self.db:
-            new = self.db.execute(
-                "INSERT OR IGNORE INTO abandons VALUES(?,?,?)",
-                (match, player, time.time() + 300),
-            ).rowcount
-            if new:
-                r, n = self.rating(player, mode)
-                self.db.execute(
-                    "INSERT OR REPLACE INTO ladder VALUES(?,?,?,?)",
-                    (player, mode, r - 16, n),
-                )
-
-    def cooling(self, player):
-        return (
-            self.db.execute(
-                "SELECT 1 FROM abandons WHERE player=? AND until>? LIMIT 1",
-                (player, time.time()),
-            ).fetchone()
-            is not None
-        )
-
     def profile(self, player):
         return {
             m: dict(zip(("rating", "matches"), self.rating(player, m))) for m in MODES
@@ -91,9 +69,18 @@ class Ladder:
         with self.db:
             old = [self.rating(p, mode) for p in players]
             deltas = changes(initial or [r for r, _ in old], scores, mode)
-            deltas = [
-                min(0, d) if p in forfeits else d for p, d in zip(players, deltas)
-            ]
+            for i, p in enumerate(players):
+                if p not in forfeits:
+                    continue
+                if mode == "teams":
+                    deltas[i] = min(0, deltas[i]) - TEAM_ABANDON_COST
+                else:
+                    # A confirmed FFA quit loses against all three rivals, even co-quitters.
+                    deltas[i] = changes(
+                        initial or [r for r, _ in old],
+                        [-1 if j == i else 0 for j in range(4)],
+                        mode,
+                    )[i]
             summary = {
                 p: round(r + d) - round(r) for p, (r, _), d in zip(players, old, deltas)
             }
@@ -121,10 +108,6 @@ class Ranked:
     def enqueue(self, p, mode, name):
         if mode not in MODES:
             raise ValueError("Choose a ranked mode.")
-        if self.ladder.cooling(p):
-            raise ValueError(
-                "Ranked timeout after abandoning. Try again in five minutes or play casual."
-            )
         if p in self.place:
             return
         if p not in self.queue:
@@ -186,6 +169,7 @@ class Ranked:
                     due=self.clock() + VETO_SECONDS,
                     finished=None,
                     forfeits=set(),
+                    skipped=set(),
                     last=self.clock(),
                     initial=[rating[p] for p in players],
                     delta={},
@@ -250,8 +234,7 @@ class Ranked:
             else:
                 if g["finished"] is None:
                     self.forfeit(g, p)
-                else:
-                    self.place.pop(p, None)
+                self.place.pop(p, None)
             return {"phase": "idle"}
         if action == "input":
             if (
@@ -275,6 +258,7 @@ class Ranked:
                 "room": r.snapshot(),
                 "delta": g["delta"].get(p),
                 "kills": g["kills"][:],
+                "waitingNextRound": p in g["skipped"] and not r.state["result"],
                 "departed": [players.index(who) for who in g["forfeits"]],
             }
         return {
@@ -312,7 +296,6 @@ class Ranked:
 
     def forfeit(self, g, p):
         if p not in g["forfeits"]:
-            self.ladder.abandon(g["key"], p, g["room"].mode)
             g["forfeits"].add(p)
             g["room"].command(f"out {g['players'].index(p)}")
 
@@ -351,16 +334,24 @@ class Ranked:
             elif now >= g["due"]:
                 self.next_turn(g, None)
             return
-        for p in g["players"]:
-            if now - self.seen[p] > 30:
-                self.forfeit(g, p)
         if not r.state["result"] and now >= r.starts_at:
+            for seat, p in enumerate(g["players"]):
+                if (
+                    p not in g["forfeits"]
+                    and p not in g["skipped"]
+                    and now - self.seen[p] > MISSING_HEARTBEAT
+                ):
+                    r.command(f"skip {seat}")
+                    g["skipped"].add(p)
             r.command(f"tick {min(0.1, now - g['last'])}")
         if r.state["result"] and g["counted"] != r.state["round"]:
             g["counted"] = r.state["round"]
             for i, player in enumerate(r.state["players"]):
                 g["kills"][i] += player["eliminations"]
+        previous_round = r.state["round"]
         r.advance(now, now - g["last"])
+        if previous_round != r.state["round"]:
+            g["skipped"].clear()
         g["last"] = now
         if (r.state["result"] or {}).get("matchOver"):
             scores = list(r.state["scores"])
@@ -377,9 +368,5 @@ class Ranked:
             g["delta"] = self.ladder.settle(
                 key, g["players"], r.mode, scores, g["initial"], g["forfeits"]
             )
-            for p in g["forfeits"]:
-                g["delta"][p] -= 16
             g["finished"] = now
             self.stop_engine(r)
-            for p in g["forfeits"]:
-                self.place.pop(p, None)

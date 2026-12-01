@@ -303,7 +303,9 @@ const PAUSE_TITLES = {
 };
 function pausePage(page = '') {
   el('leavePanel').querySelector('p').textContent = remoteClient?.ranked
-    ? 'Leaving now forfeits your place, costs 16 extra rating and locks ranked for five minutes.'
+    ? game?.teamMode
+      ? 'Leave your teammate? Confirming forfeits your place and costs 16 extra rating. A connection drop keeps your seat.'
+      : 'Confirming counts as a loss. There is no extra rating penalty. A connection drop keeps your seat.'
     : 'Leave this match? Your current match progress will be lost.';
   el('pauseMenu').querySelector('.menu-card').scrollTop = 0; // every page opens at its top
   el('pauseActions').hidden = !!page;
@@ -1683,7 +1685,12 @@ function updateHud() {
   el('pauseMenu').hidden = !(paused && running);
   el('pause').setAttribute('aria-label', paused ? 'Resume game' : 'Pause game');
   const arenaInfo = ARENAS.find(a => a.id === game.arena);
-  setText('round', `${arenaInfo.name} · ${layoutNames[game.layout]} · ${game.round} / 7`);
+  setText(
+    'round',
+    remoteClient?.waitingNextRound
+      ? 'Reconnected · Back next round'
+      : `${arenaInfo.name} · ${layoutNames[game.layout]} · ${game.round} / 7`,
+  );
   el('hazardAlert').querySelector('strong').textContent = arenaInfo.hazard;
   const from =
     game.avalanche?.[0] > 0

@@ -45,10 +45,12 @@ int main() {
         ok = false;
       else
         ok = arena->place(id);
-    } else if (command == "out") {
+    } else if (command == "out" || command == "skip") {
       int id;
       if (!(in >> id) || id < 0 || id > 3 || !arena)
         ok = false;
+      else if (command == "skip")
+        arena->sitOutRound(id);
       else
         arena->disconnectPlayer(id);
     } else if (command == "next") {

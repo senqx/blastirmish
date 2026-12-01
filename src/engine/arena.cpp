@@ -139,9 +139,14 @@ bool Arena::observed(int observer, double x, double y) const {
          insideTemple(players[observer].x, players[observer].y);
 }
 void Arena::disconnectPlayer(int id) {
-  if (id < 0 || id >= 4 || !participating[id])
+  if (id < 0 || id >= 4)
     return;
+  sitOutRound(id);
   participating[id] = false;
+}
+void Arena::sitOutRound(int id) {
+  if (id < 0 || id >= 4 || !participating[id] || !players[id].alive)
+    return;
   auto &p = players[id];
   p.alive = false;
   p.deathX = tileCoordinate(p.x);
