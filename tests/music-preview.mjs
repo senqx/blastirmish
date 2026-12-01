@@ -37,7 +37,10 @@ try {
       `(async()=>{sound.music(${JSON.stringify(song)});return measure()})()`,
     );
     console.log(song, result);
-    if (!(result.low > 0.001 && result.mid > 0.0001 && result.peak > 0.035 && result.peak < 1))
+    // Compare bands to the cue itself so a deliberately softer piano part
+    // isn't judged against the absolute level of the rock drums.
+    const bassShare = result.low / (result.low + result.mid);
+    if (!(bassShare > 0.1 && bassShare < 0.995 && result.peak > 0.035 && result.peak < 1))
       throw Error(song + ' mix is missing bass, melody or headroom');
   }
   const base64 =
