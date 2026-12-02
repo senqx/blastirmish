@@ -22,9 +22,18 @@ try {
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert("document.querySelector('#launchMatch').disabled", 'LAN host alone cannot start');
   await b.js(
-    "(()=>{const frame=document.createElement('iframe');frame.id='peer';frame.src='/?joinVersion='+window.buildVersion;frame.style='position:fixed;right:0;top:0;width:360px;height:800px;z-index:50';document.body.append(frame);})()",
+    "(()=>{const frame=document.createElement('iframe');frame.id='peer';frame.src='/';frame.style='position:fixed;right:0;top:0;width:360px;height:800px;z-index:50';document.body.append(frame);})()",
   );
   await b.wait("document.querySelector('#peer')?.contentDocument.body?.dataset.ready==='true'");
+  await b.js(
+    "const guestDoc=document.querySelector('#peer').contentDocument;guestDoc.querySelector('#playMenu').click();guestDoc.querySelector('#connectPlay').click()",
+  );
+  await b.wait(
+    "document.querySelector('#peer').contentDocument.querySelector('#serverList button')",
+  );
+  await b.js(
+    "document.querySelector('#peer').contentDocument.querySelector('#serverList button').click()",
+  );
   await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
   await b.js("document.querySelector('[data-mode=ffa]').click()");
   await b.wait("!document.querySelector('#launchMatch').disabled");
@@ -103,14 +112,15 @@ try {
     source: `
     const calls=new Map();let serial=0,handler;
     const plugin={
-      async start(){window.listening=true;return {url:'http://192.168.1.2:5555'}},
+      async start(){window.listening=true;window.hostPort=(window.hostPort||5553)+1;window.ad={name:"Phone's lobby",players:1,mode:'ffa',open:true};return {url:'http://192.168.1.2:'+window.hostPort}},
       async stop(){window.listening=false},
-      async advertise(){},
+      async advertise(ad){window.ad=ad},
       async stopDiscovery(){},
       async selectCode({ip,port}){if(ip!==3232235778 || port!==5555)throw Error("Wrong code endpoint");return {url:"http://192.168.1.2:5555"};},
-      async discover(){return {servers:parent.hideDiscovery?[]:[{name:"Phone's lobby",url:'http://192.168.1.2:5555',players:2,mode:'ffa',version:(await (await parent.fetch('/build.json')).json()).version}]}},
+      async discover(){return {servers:!parent.listening || !parent.ad.open || parent.hideDiscovery?[]:[{...parent.ad,url:'http://192.168.1.2:'+parent.hostPort,version:(await (await parent.fetch('/build.json')).json()).version}]}},
       async roomRequest({endpoint,path,token,data}){
-        if(endpoint!=='http://192.168.1.2:5555')throw Error('Wrong native peer');
+        if(path==='state' && parent.dropNextPoll){parent.dropNextPoll=false;throw Error('Temporary Wi-Fi interruption')}
+        if(!parent.listening || endpoint!=='http://192.168.1.2:'+parent.hostPort)throw Error('Wrong native peer');
         const response=await parent.fetch('/api/'+path,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(data)});
         return response.json();
       },
@@ -130,13 +140,6 @@ try {
   await b.click('#playMenu');
   await b.click('#createLobby');
   await b.wait("window.listening && !document.querySelector('#lobbyPanel').hidden");
-  await b.click('#lobbyBadge');
-  await b.wait(
-    "!window.listening && (document.querySelector('#lobbyBadge').getAttribute('aria-checked')==='false')",
-  );
-  await b.click('#botPlus');
-  await b.click('#lobbyBadge');
-  await b.wait("window.listening && document.querySelector('#botCount').textContent==='1'");
   await b.js(
     "window.phone=document.createElement('iframe');phone.src='/';document.body.append(phone);",
   );
@@ -149,6 +152,23 @@ try {
     "phone.contentDocument.querySelector('#connectAddressForm').hidden",
     'Android discovery requires no address entry',
   );
+  await b.click('#lobbyBadge');
+  await b.wait(
+    "!window.listening && (document.querySelector('#lobbyBadge').getAttribute('aria-checked')==='false')",
+  );
+  await b.wait("!phone.contentDocument.querySelector('#serverList button')");
+  await b.click('#botPlus');
+  await b.click('#lobbyBadge');
+  await b.wait("window.listening && document.querySelector('#botCount').textContent==='1'");
+  await b.wait(
+    "phone.contentDocument.querySelector('#serverList button small')?.textContent.includes('2 / 4')",
+  );
+  await b.js("phone.contentDocument.querySelector('#serverList button').click()");
+  await b.wait("document.querySelector('#lobbyCount').textContent==='3 / 4 players'");
+  await b.js("phone.contentDocument.querySelector('#flowBack').click()");
+  await b.wait("document.querySelector('#lobbyCount').textContent==='2 / 4 players'");
+  await b.js("phone.contentDocument.querySelector('#connectPlay').click()");
+  await b.wait("phone.contentDocument.querySelector('#serverList button')");
   await b.click('#showRoomCode');
   await b.wait(
     "document.querySelector('#codeDialog').open && document.querySelector('#codeValue').textContent.length===13",
@@ -210,6 +230,8 @@ try {
   await b.click('[data-mode="ffa"]');
   await b.click('#launchMatch');
   await b.wait('window.guestRoom?.state?.time>.1');
+  await b.js('window.dropNextPoll=true');
+  await b.wait('!window.dropNextPoll');
   await b.js('guest.input(-1,0,true)');
   await b.wait('guestRoom.state.bombs.some(b=>b.owner===guest.seat)');
   await b.assert(

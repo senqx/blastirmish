@@ -647,7 +647,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       el('serverList').replaceChildren(...buttons);
       el('discoveryStatus').textContent = servers.length
         ? 'Choose a lobby to join.'
-        : 'Looking on this Wi-Fi. Ask your friend to create a lobby with LAN on.';
+        : native
+          ? 'No open lobbies yet. Check LAN is on and a seat is free, or join by room code.'
+          : 'Looking on this Wi-Fi. Ask your friend to create a lobby with LAN on.';
     } catch (error) {
       if (ticket === searchTicket) {
         el('serverList').replaceChildren();
@@ -658,7 +660,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     } finally {
       if (ticket === searchTicket && page === 'discovery') {
         el('refreshServers').disabled = false;
-        refreshTimer = setTimeout(discover, 2500);
+        refreshTimer = setTimeout(discover, 1500);
       }
     }
   }

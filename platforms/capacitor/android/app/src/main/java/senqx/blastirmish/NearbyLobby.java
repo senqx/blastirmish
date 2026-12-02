@@ -20,15 +20,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 @CapacitorPlugin(name = "NearbyLobby")
 public class NearbyLobby extends Plugin {
-    private static final int PORT = 37088;
-    private static final String QUERY = "BLASTIRMISH_DISCOVERY_V1 ";
     private final AtomicInteger serial = new AtomicInteger();
     private final Map<Integer, CompletableFuture<NanoHTTPD.Response>> replies = new ConcurrentHashMap<>();
     private final ExecutorService discovery = Executors.newSingleThreadExecutor();
     private final AtomicInteger browseEpoch = new AtomicInteger();
     private WifiManager.MulticastLock browseLock;
     private final ExecutorService transport = Executors.newFixedThreadPool(3);
-    private final Map<String,Network> peers = new ConcurrentHashMap<>();
+    private volatile Map<String,Network> peers = Collections.emptyMap();
     private final Map<String,Network> selected = new ConcurrentHashMap<>();
     private LobbyServices services;
     @Override public void load() { services = new LobbyServices(getContext()); }
@@ -82,10 +80,10 @@ public class NearbyLobby extends Plugin {
             try {
                 listener = new DatagramSocket(null);
                 listener.setReuseAddress(true);
-                listener.bind(new InetSocketAddress(PORT));
+                listener.bind(new InetSocketAddress(LobbyBroadcast.PORT));
                 network.bindSocket(listener);
                 final DatagramSocket socket = listener;
-                Thread answering = new Thread(() -> answerQueries(socket), "Blastirmish discovery");
+                Thread answering = new Thread(() -> LobbyBroadcast.answer(socket,this::udpAnnouncement), "Blastirmish discovery");
                 answering.setDaemon(true);
                 answering.start();
             } catch (IOException udpUnavailable) {
@@ -113,7 +111,7 @@ public class NearbyLobby extends Plugin {
     @PluginMethod public void stopDiscovery(PluginCall call) { endBrowse(); call.resolve(); }
     private JSONObject announcement(String name, int players, String mode) {
         return new JSObject().put("id", roomId).put("version",version).put("name", name + "'s lobby").put("port", port)
-                .put("players", players).put("mode", mode);
+                .put("players", players).put("mode", mode).put("ipv4",address.getHostAddress());
     }
     @PluginMethod public void advertise(PluginCall call) {
         advert = call.getBoolean("open",false) && server != null
@@ -121,20 +119,12 @@ public class NearbyLobby extends Plugin {
         services.publish(advert,hostNetwork);
         call.resolve();
     }
-    private void answerQueries(DatagramSocket socket) {
-        byte[] buf = new byte[128];
-        while (!socket.isClosed()) {
-            DatagramPacket p = new DatagramPacket(buf, buf.length);
-            try {
-                socket.receive(p);
-                String q = new String(buf,0,p.getLength(),StandardCharsets.US_ASCII);
-                JSONObject current = advert;
-                if (current == null || !q.startsWith(QUERY) || !q.substring(QUERY.length()).matches("[0-9a-f]{16}")) continue;
-                byte[] out = new JSONObject(current.toString()).put("nonce",q.substring(QUERY.length()))
-                        .toString().getBytes(StandardCharsets.UTF_8);
-                socket.send(new DatagramPacket(out,out.length,p.getSocketAddress()));
-            } catch (Exception ignored) { if (socket.isClosed()) return; }
-        }
+    private byte[] udpAnnouncement(String nonce) {
+        JSONObject current = advert;
+        if (current == null) return null;
+        try {
+            return new JSONObject(current.toString()).put("nonce",nonce).toString().getBytes(StandardCharsets.UTF_8);
+        } catch(org.json.JSONException ignored) { return null; }
     }
     @PluginMethod public void discover(PluginCall call) {
         int epoch=browseEpoch.get();
@@ -142,48 +132,39 @@ public class NearbyLobby extends Plugin {
             Map<String, JSONObject> found = new ConcurrentHashMap<>();
             try {
                 Network network = lan();
+                LinkAddress link = ipv4(network);
                 synchronized(this) {
                     if(epoch!=browseEpoch.get()) {call.resolve(new JSObject().put("servers",new org.json.JSONArray()));return;}
                     if(browseLock==null) browseLock=multicast("Blastirmish browse");
-                    services.watch(network);
+                    services.watch(network,link);
                 }
                 try (DatagramSocket sock = new DatagramSocket()) {
-                network.bindSocket(sock);
-                LinkAddress link = ipv4(network);
-                long until = android.os.SystemClock.elapsedRealtime()+2200;
-
-                byte[] broadcast = link.getAddress().getAddress();
-                for (int bit=link.getPrefixLength();bit<32;bit++) broadcast[bit/8] |= (byte)(128 >> (bit%8));
-                String nonce = UUID.randomUUID().toString().replace("-","").substring(0,16);
-                byte[] query = (QUERY+nonce).getBytes(StandardCharsets.US_ASCII);
-                sock.setBroadcast(true);
-                sock.setSoTimeout(200);
-                long retry = 0;
-                byte[] raw = new byte[2048];
-                while (android.os.SystemClock.elapsedRealtime()<until && epoch==browseEpoch.get() && found.size()<64) {
-                    if (android.os.SystemClock.elapsedRealtime() >= retry) {
-                        retry = android.os.SystemClock.elapsedRealtime()+600;
-                        for (InetAddress target : new InetAddress[]{InetAddress.getByAddress(broadcast),InetAddress.getByName("255.255.255.255")}) {
-                            try { sock.send(new DatagramPacket(query,query.length,target,PORT)); } catch (IOException ignored) {}
-                        }
-                    }
-                    DatagramPacket packet=new DatagramPacket(raw,raw.length);
-                    try {
-                        sock.receive(packet);
-                        JSONObject r = new JSONObject(new String(raw,0,packet.getLength(),StandardCharsets.UTF_8));
-                        int peerPort=r.optInt("port"), count=r.optInt("players");
-                        if(!nonce.equals(r.optString("nonce")) || peerPort<1 || peerPort>65535 || count<1 || count>4) continue;
-                        String url="http://"+packet.getAddress().getHostAddress()+":"+peerPort;
-                        found.put(url,r.put("url",url));
-                    } catch(SocketTimeoutException | org.json.JSONException ignored) {}
-                }
+                    network.bindSocket(sock);
+                    LobbyBroadcast.search(sock,(Inet4Address)link.getAddress(),link.getPrefixLength(),LobbyBroadcast.PORT,
+                        () -> epoch==browseEpoch.get() && found.size()<64, (nonce,packet) -> {
+                            try {
+                                JSONObject r = new JSONObject(new String(packet.getData(),0,packet.getLength(),StandardCharsets.UTF_8));
+                                int port=r.optInt("port"), count=r.optInt("players");
+                                if(!nonce.equals(r.optString("nonce")) || port<1 || port>65535 || count<1 || count>=4) return;
+                                String url="http://"+packet.getAddress().getHostAddress()+":"+port;
+                                found.put(url,r.put("url",url));
+                            } catch(org.json.JSONException ignored) {}
+                        });
                 } catch (IOException ignored) { /* Broadcast is optional. */ }
-                services.collect(found);
-                peers.clear();
-                found.keySet().forEach(url -> peers.put(url,network));
+                synchronized(this) {
+                    if(epoch==browseEpoch.get()) {
+                        services.collect(found);
+                        peers = peerSnapshot(found.keySet(),network);
+                    } else found.clear();
+                }
                 call.resolve(new JSObject().put("servers",new org.json.JSONArray(found.values())));
             } catch(Exception e){call.reject(e.getMessage());}
         });
+    }
+    private static Map<String,Network> peerSnapshot(Set<String> urls,Network network) {
+        Map<String,Network> snapshot = new HashMap<>();
+        for(String url : urls) snapshot.put(url,network);
+        return snapshot;
     }
     // Keep the installed UI and send only room commands over the discovered Wi-Fi network.
     // A code identifies one IPv4 endpoint, not an arbitrary URL. Only accept
@@ -208,10 +189,9 @@ public class NearbyLobby extends Plugin {
     }
     @PluginMethod public void roomRequest(PluginCall call) {
         String endpoint = call.getString("endpoint",""), path = call.getString("path","");
-        if ("version".equals(path) && peers.containsKey(endpoint)) {
-            selected.clear();
+        if ("version".equals(path)) {
             Network peer = peers.get(endpoint);
-            if (peer != null) selected.put(endpoint,peer);
+            if (peer != null) { selected.clear(); selected.put(endpoint,peer); }
         }
         Network network = selected.get(endpoint);
         if (network == null || !path.matches("version|join|state|chairs|input|ping|configure|start|leave|pause|leader|lobby")) {
@@ -299,7 +279,7 @@ public class NearbyLobby extends Plugin {
                     .put("data",new JSONObject(new String(body, StandardCharsets.UTF_8)));
             CompletableFuture<NanoHTTPD.Response> future=new CompletableFuture<>();
             replies.put(id,future);
-            try { notifyListeners("request",message); return future.get(3,TimeUnit.SECONDS); }
+            try { getBridge().execute(() -> notifyListeners("request",message)); return future.get(3,TimeUnit.SECONDS); }
             finally { replies.remove(id); }
         } catch(FileNotFoundException e){return error(NanoHTTPD.Response.Status.NOT_FOUND,"Unknown resource.");}
         catch(Exception e){return error(NanoHTTPD.Response.Status.BAD_REQUEST,"The lobby is unavailable.");}

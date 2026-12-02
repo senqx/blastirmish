@@ -1,4 +1,6 @@
 import { VERSION, mismatch } from './version.mjs';
+class PeerUnreachable extends Error {}
+
 // LAN transport. The host's native C++ process owns simulation and round results.
 export class LanClient {
   constructor(peer = null) {
@@ -16,7 +18,12 @@ export class LanClient {
   async request(path, data = {}) {
     if (this.peer) {
       const { endpoint, native } = this.peer;
-      const reply = await native.roomRequest({ endpoint, path, token: this.token || '', data });
+      let reply;
+      try {
+        reply = await native.roomRequest({ endpoint, path, token: this.token || '', data });
+      } catch (error) {
+        throw new PeerUnreachable(error.message || 'Lost contact with the lobby.');
+      }
       if (reply.error) throw Error(reply.error);
       return reply;
     }
@@ -68,17 +75,22 @@ export class LanClient {
     this.leader = reply.room.leader;
     if (reply.poll) {
       const session = this.token;
-      let revision = reply.room.revision;
+      let revision = reply.room.revision,
+        misses = 0;
       const poll = async () => {
         try {
           const { room } = await this.request('state');
           if (this.pollSession !== session) return;
+          misses = 0;
           this.leader = room.leader;
           if (room.phase === 'game' || room.revision !== revision) this.onRoom(room);
           revision = room.revision;
           this.pollTimer = setTimeout(poll, room.phase === 'game' ? 50 : 300);
         } catch (e) {
-          if (this.pollSession === session) this.onError(e.message);
+          if (this.pollSession !== session) return;
+          if (e instanceof PeerUnreachable && ++misses <= 2)
+            this.pollTimer = setTimeout(poll, 250 * misses);
+          else this.onError(e.message);
         }
       };
       this.pollSession = session;
@@ -108,7 +120,10 @@ export class LanClient {
     if (!bomb && key === this.lastInput && now - this.lastSent < 150) return;
     this.lastInput = key;
     this.lastSent = now;
-    this.request('input', { x, y, bomb }).catch(e => this.onError(e.message));
+    this.request('input', { x, y, bomb }).catch(e => {
+      // Polling owns connection health. Never replay a lost bomb press.
+      if (this.token && !(e instanceof PeerUnreachable)) this.onError(e.message);
+    });
   }
   close() {
     this.pollSession = null;
@@ -134,6 +149,7 @@ export class RemoteArena {
     if (!this.pending) return;
     Object.assign(this, this.pending);
     this.fire = new Map(this.pending.fire);
+    this.pending = null;
   }
   tick() {
     this.sync();
