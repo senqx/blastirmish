@@ -216,6 +216,6 @@ public:
   float attackMove(const std::array<float, MoveFeatures> &f) const;
   void tick(double dt, bool enableBots = true, const std::function<void()> &onHazardStart = {});
   void finish(int winner);
-  std::string json() const;
+  std::string json(bool includeGrid = true) const;
 };
 } // namespace skirmish

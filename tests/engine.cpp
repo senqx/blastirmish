@@ -32,6 +32,18 @@ int main() {
       selected.resetRound();
     }
   }
+  {
+    Arena deadline;
+    empty(deadline);
+    deadline.hazardCells.clear();
+    deadline.botControlled.fill(false);
+    for (int i = 1; i < 4; ++i)
+      deadline.sitOutRound(i);
+    deadline.time = RoundLimit - SimulationStep;
+    deadline.tick(SimulationStep, false);
+    check(deadline.ended && deadline.result.winner == 0,
+          "A survivor at the deadline cannot be stuck waiting for confirmation");
+  }
   Arena invalidMap(42, 99);
   check(invalidMap.layout == Layout::Big, "Invalid layout falls back to Big");
   check(Arena(42, 0, 150).botSkill[1] == MaxBotSkill && Arena(42, 0, -5).botSkill[1] == 0,
@@ -688,6 +700,9 @@ int main() {
   check(!edge.players[0].alive && edge.players[0].deathX == 2,
         "Body touching fire dies and records its death tile");
   Arena configured;
+  check(configured.configureMatch(0, 6, 0, -1) && !configured.players[0].alive,
+        "A successor can start with human seats one and two and an empty first seat");
+  check(!configured.configureMatch(0, 6, 6, -1), "A match still needs a human participant");
   check(!configured.configureMatch(0, 1, 0, -1), "Solo rooms cannot start");
   check(!configured.configureMatch(0, 15, 14, 1), "Unbalanced teams cannot start");
   check(configured.configureMatch(0, 3, 2, -1), "Human plus one bot can start");

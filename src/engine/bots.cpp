@@ -309,12 +309,15 @@ public:
     }
     return count;
   }
+  // The room feature saturates at twelve neighbours. Stop there; the rest
+  // of the search cannot affect the policy, even in a completely open arena.
   int room(int origin) const {
     std::array<int, Cells> depth;
     depth.fill(-1);
     depth[origin] = 0;
-    std::vector<int> queue{origin};
-    for (std::size_t i = 0; i < queue.size(); ++i) {
+    std::array<int, 13> queue{origin};
+    int count = 1;
+    for (int i = 0; i < count; ++i) {
       const int c = queue[i];
       if (depth[c] == 3)
         continue;
@@ -323,11 +326,13 @@ public:
         if (nx >= 0 && ny >= 0 && nx < Width && ny < Height && depth[n] < 0 &&
             a.tile(nx, ny) == Floor && !blocked[n]) {
           depth[n] = depth[c] + 1;
-          queue.push_back(n);
+          queue[count++] = n;
+          if (count == int(queue.size()))
+            return count - 1;
         }
       }
     }
-    return int(queue.size()) - 1;
+    return count - 1;
   }
 };
 
@@ -548,7 +553,7 @@ void Arena::bots() {
         f[MovePowerUp] +=
             cell(pickup.x, pickup.y) == c && observed(id, x, y) && useful(p, pickup.kind);
       f[MoveOpenness] = open / 4.f;
-      f[MoveRoom] = std::min(plan.room(c), 12) / 12.f;
+      f[MoveRoom] = plan.room(c) / 12.f;
       f[MoveEnemyDistance] = float(skill.enemyWeight * nearestEnemy(x, y) / 10);
       f[MoveLateRefuge] = float(phase * plan.refugeDistance(x, y) / 10.);
       f[MoveHazardNear] = std::min(hazardNear, 8) / 8.f;

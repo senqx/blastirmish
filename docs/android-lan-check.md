@@ -1,7 +1,7 @@
 # Two-phone Wi-Fi acceptance check
 
-Use the same test APK on both phones. The debug app installs as **Blastirmish Test**
-alongside the regular game. Use a distinct nickname on each phone. Keep both apps
+Install the same stable **Blastirmish** APK on both phones. If the older
+**Blastirmish Test** app is also installed, open the regular game. Use a distinct nickname on each phone. Keep both apps
 in the foreground and connect both phones to the same Wi-Fi network.
 
 1. On the guest, open **Play → Connect** before the host creates a room. On the
@@ -33,7 +33,7 @@ java -cp build-native/tmp senqx.blastirmish.LobbyBroadcastTest eth0
 
 Replace `eth0` with the active LAN interface.
 
-## During the match (1.0.16 LAN preview)
+## During the match
 
 | Scenario | What to check |
 | --- | --- |
@@ -50,7 +50,7 @@ Use two actual handsets for the Chrome and Wi-Fi checks. Browser integration tes
 
 ## Hotspot latency check
 
-Install the same test APK on both phones. On the guest, pause and look above
+On the guest, pause and look above
 “Paused”: **LAN · Direct stream** means host ticks and controls travel on a
 persistent WebRTC data channel; **LAN · Polling** means the HTTP fallback is
 in use. Both work without an internet relay. The host still decides movement,

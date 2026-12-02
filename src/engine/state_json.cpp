@@ -10,7 +10,7 @@
 #include <tuple>
 namespace skirmish {
 // Snapshot serialization shared by WebAssembly and LAN clients.
-std::string Arena::json() const {
+std::string Arena::json(bool includeGrid) const {
   std::ostringstream o;
   o.imbue(std::locale::classic());
   o << std::setprecision(12);
@@ -25,22 +25,26 @@ std::string Arena::json() const {
       o << ',';
     o << scores[i];
   }
-  o << "],\"grid\":[";
-  const char *tiles[] = {"floor", "solid", "fragile", "void", "hazard"};
-  for (int y = 0; y < Height; ++y) {
-    if (y)
-      o << ',';
-    o << '[';
-    for (int x = 0; x < Width; ++x) {
-      if (x)
+  o << ']';
+  if (includeGrid) {
+    o << ",\"grid\":[";
+    const char *tiles[] = {"floor", "solid", "fragile", "void", "hazard"};
+    for (int y = 0; y < Height; ++y) {
+      if (y)
         o << ',';
-      o << '"' << tiles[grid[y][x]] << '"';
+      o << '[';
+      for (int x = 0; x < Width; ++x) {
+        if (x)
+          o << ',';
+        o << '"' << tiles[grid[y][x]] << '"';
+      }
+      o << ']';
     }
     o << ']';
   }
   const char *layouts[] = {"big", "small"};
   const char *themes[] = {"volcano", "jungle", "ice", "lab", "classic", "desert"};
-  o << "],\"arena\":\"" << themes[int(theme)] << "\",\"teamMode\":" << boolstr(teamMode)
+  o << ",\"arena\":\"" << themes[int(theme)] << "\",\"teamMode\":" << boolstr(teamMode)
     << ",\"layout\":\"" << layouts[int(layout)] << "\",\"warnings\":[";
   bool warningFirst = true;
   for (std::size_t i = consumed; theme != Theme::Jungle && i < hazardCells.size(); ++i) {

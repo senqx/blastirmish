@@ -15,6 +15,7 @@ inline int tileCoordinate(double position) {
 inline bool overlapsTile(double x, double y, int tx, int ty) {
   const double nearestX = std::clamp(x, tx - .5, tx + .5);
   const double nearestY = std::clamp(y, ty - .5, ty + .5);
-  return std::hypot(x - nearestX, y - nearestY) < Radius - 1e-9;
+  const double xGap = x - nearestX, yGap = y - nearestY;
+  return xGap * xGap + yGap * yGap < (Radius - 1e-9) * (Radius - 1e-9);
 }
 } // namespace skirmish

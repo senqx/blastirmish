@@ -146,8 +146,8 @@ export class LanClient {
               }
               return;
             }
-            const room = readFrame(directRoom, directAck, packet.frame);
-            directAck = packet.frame.frame;
+            const room = readFrame(directRoom, directAck, packet);
+            directAck = packet.frame;
             directRoom = room;
             generation++;
             lastFrame = performance.now();
@@ -243,7 +243,12 @@ export class LanClient {
   input(x, y, bomb = false, round) {
     const key = `${x},${y}`,
       now = performance.now();
-    if (!bomb && key === this.lastInput && now - this.lastSent < 150) return;
+    if (
+      !bomb &&
+      key === this.lastInput &&
+      (now - this.lastSent < 150 || (!this.ranked && !x && !y))
+    )
+      return;
     this.lastInput = key;
     this.lastSent = now;
     if (this.unreachable) return;
@@ -340,8 +345,11 @@ export class RemoteArena {
         };
       });
     }
+    // Most frames share the same immutable flame list.
+    const fire = this.fireSource === this.pending.fire ? this.fire : new Map(this.pending.fire);
+    this.fireSource = this.pending.fire;
     Object.assign(this, this.pending);
-    this.fire = new Map(this.pending.fire);
+    this.fire = fire;
     this.pending = null;
   }
   // Remote players interpolate; only our own figure may lead a confirmed position.

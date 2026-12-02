@@ -25,7 +25,7 @@ Tile Arena::tile(int x, int y) const {
 }
 bool Arena::configureMatch(int themeId, int activeMask, int botMask, int teamMask) {
   if (themeId < 0 || themeId >= ThemeCount || activeMask < 0 || activeMask > 15 || botMask < 0 ||
-      botMask > 15 || !(activeMask & 1) || (botMask & 1) || (botMask & ~activeMask) ||
+      botMask > 15 || !(activeMask & ~botMask) || (botMask & ~activeMask) ||
       teamMask < -1 || teamMask > 15)
     return false;
   int count = 0;
@@ -58,7 +58,7 @@ bool Arena::move(int id, double mx, double my) {
   if (id < 0 || id >= 4 || ended || !std::isfinite(mx) || !std::isfinite(my) || std::abs(mx) > 1 ||
       std::abs(my) > 1 || !players[id].alive)
     return false;
-  const double length = std::max(1.0, std::hypot(mx, my));
+  const double length = mx && my ? std::max(1.0, std::hypot(mx, my)) : 1.0;
   players[id].inputX = mx / length;
   players[id].inputY = my / length;
   return true;
@@ -173,9 +173,6 @@ void Arena::tick(double dt, bool enableBots, const std::function<void()> &onHaza
   }
 }
 void Arena::step(double dt, bool enableBots) {
-  // Terrain before this step: falling into a hole that already existed is a
-  // self-elimination; being caught as the hazard opens the ground is not.
-  const auto terrainBefore = grid;
   if (enableBots)
     bots();
   if (theme == Theme::Jungle)
@@ -292,6 +289,11 @@ void Arena::step(double dt, bool enableBots) {
     for (const auto &p : players)
       if (bomb.passable[p.id] && !overlapsTile(p.x, p.y, bomb.x, bomb.y))
         bomb.passable[p.id] = false;
+  // Players are now at their final coordinates for this step. Only these four
+  // tiles are needed to distinguish walking into a hole from a new collapse.
+  std::array<Tile, 4> terrainBefore;
+  for (const auto &p : players)
+    terrainBefore[p.id] = tile(tileCoordinate(p.x), tileCoordinate(p.y));
   time += dt;
   if (std::abs(time - RoundLimit) < 1e-8)
     time = RoundLimit;
@@ -308,15 +310,18 @@ void Arena::step(double dt, bool enableBots) {
   };
   for (auto it = fireDamage.begin(); it != fireDamage.end();) {
     auto &causes = it->second;
+    const auto before = causes.size();
     causes.erase(std::remove_if(causes.begin(), causes.end(),
                                 [&](const auto &cause) { return cause.expires <= time; }),
                  causes.end());
     if (causes.empty())
       it = fireDamage.erase(it);
     else {
-      const auto &primary = *std::min_element(causes.begin(), causes.end(), earlier);
-      fireOwners[it->first] = primary.instigator;
-      fireSources[it->first] = {primary.x, primary.y};
+      if (causes.size() != before) {
+        const auto &primary = *std::min_element(causes.begin(), causes.end(), earlier);
+        fireOwners[it->first] = primary.instigator;
+        fireSources[it->first] = {primary.x, primary.y};
+      }
       ++it;
     }
   }
@@ -413,7 +418,7 @@ void Arena::step(double dt, bool enableBots) {
       ++players[cause.instigator].cratesDestroyed;
     dropPowerup(c);
   }
-  if (theme == Theme::Ice)
+  if (theme == Theme::Ice && !exploded.empty())
     collapseCrackedIce();
   if (theme == Theme::Desert)
     moveWorms();
@@ -494,7 +499,7 @@ void Arena::step(double dt, bool enableBots) {
       p.eliminatedBy = killer;
       p.lethalBombOwner = hasCause ? lethalCause.owner : -1;
       p.lethalBombId = hasCause ? lethalCause.bombId : -1;
-      const Tile under = terrainBefore[centerY][centerX];
+      const Tile under = terrainBefore[p.id];
       p.selfEliminated =
           (fell && !hasCause && (under == Void || under == Hazard)) || killer == p.id;
       p.blastX = blastX;
@@ -546,24 +551,24 @@ void Arena::step(double dt, bool enableBots) {
       }
     return;
   }
-  std::set<int> livingSides;
+  unsigned livingSides = 0;
   int survivor = -1;
   for (const auto &p : players)
     if (p.alive) {
-      livingSides.insert(teams[p.id]);
+      livingSides |= 1u << teams[p.id];
       if (survivor < 0)
         survivor = p.id;
     }
-  if (livingSides.empty()) {
+  if (!livingSides) {
     finish(-1);
     return;
   }
-  if (livingSides.size() == 1) {
+  if ((livingSides & (livingSides - 1)) == 0) {
     if (confirmId < 0) {
       confirmId = survivor;
       confirmAt = time;
     }
-    if (time + 1e-9 >= confirmAt + Confirmation)
+    if (time + 1e-9 >= confirmAt + Confirmation || time >= RoundLimit)
       finish(survivor);
   }
 }

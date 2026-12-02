@@ -354,6 +354,16 @@ try {
   await b.wait(
     "document.body.dataset.menuPage==='home' && phone.contentDocument.body.dataset.menuPage==='home' && !window.listening",
   );
+  await b.click('#playMenu');
+  await b.click('#createLobby');
+  await b.wait('window.listening');
+  await b.click('#botPlus');
+  await b.click('#launchMatch');
+  await b.wait("!window.listening && document.querySelector('#overlay').hidden");
+  await b.assert(
+    "!document.querySelector('.player-link')",
+    'Starting against bots closes the LAN listener and runs offline',
+  );
   if (b.errors.length) throw new Error(b.errors.join('\n'));
   console.log('LAN browser checks passed');
 } finally {

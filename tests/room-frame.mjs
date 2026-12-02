@@ -31,3 +31,30 @@ const round = structuredClone(snapshot);
 round.state.round++;
 assert.deepEqual(roomFrame(peer, recovered.frame, round).room, round);
 console.log('PASS compact snapshots, packet loss recovery and new round baseline');
+
+// Crates, hazards and gates edit only touched rows; previous snapshots must
+// remain usable by interpolation and peers that missed a broadcast.
+const terrainPeer = {};
+const old = {
+  ...snapshot,
+  state: {
+    ...snapshot.state,
+    terrainRevision: 15,
+    grid: [
+      ['floor', 'fragile'],
+      ['solid', 'floor'],
+    ],
+  },
+};
+const initialTerrain = roomFrame(terrainPeer, -1, old);
+const edited = structuredClone(old);
+edited.state.grid[0][1] = 'void';
+edited.state.terrainRevision++;
+const edit = roomFrame(terrainPeer, initialTerrain.frame, edited, 17);
+assert.deepEqual(edit.tiles, [1, 'void']);
+const merged = readFrame(old, initialTerrain.frame, edit);
+assert.deepEqual(merged, edited);
+assert.equal(merged.state.players, old.state.players);
+assert.equal(merged.state.grid[1], old.state.grid[1]);
+assert.equal(old.state.grid[0][1], 'fragile');
+assert.equal(readFrame(merged, 17, roomFrame(terrainPeer, 17, edited)), merged);

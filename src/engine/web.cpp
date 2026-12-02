@@ -72,11 +72,11 @@ void game_tick(double dt) {
   if (arena)
     arena->tick(dt);
 }
-const char *game_state() {
+const char *game_state(double knownTerrainRevision) {
   static std::string text;
   if (!arena)
     game_reset();
-  text = arena->json();
+  text = arena->json(knownTerrainRevision != arena->terrainRevision);
   return text.c_str();
 }
 }

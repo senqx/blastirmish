@@ -381,9 +381,10 @@ class Handler(SimpleHTTPRequestHandler):
                 elif not host:
                     raise ValueError("Only the host can change the lobby or match.")
                 elif path == "/api/offline":
-                    if ROOM.phase != "lobby" or len(ROOM.clients) != 1:
+                    if ROOM.phase != "lobby" or any(t != token and time.monotonic() - peer["seen"] <= 8 for t, peer in ROOM.clients.items()):
                         raise ValueError("A player has joined. Stay on LAN until they leave.")
-                    ROOM.leave(token)
+                    for t in list(ROOM.clients):
+                        ROOM.leave(t)
                 elif path == "/api/leader":
                     if ROOM.phase != "lobby":
                         raise ValueError("Leadership can only change in the lobby.")
@@ -439,6 +440,8 @@ class Handler(SimpleHTTPRequestHandler):
                 elif path == "/api/start":
                     if ROOM.phase != "lobby":
                         raise ValueError("A match is already running.")
+                    if len(ROOM.clients) < 2:
+                        raise ValueError("The guest left. Start again to play offline.")
                     theme = int(data.get("theme", 0))
                     layout = int(data.get("layout", 0))
                     skill = int(data.get("skill", ROOM.skill))

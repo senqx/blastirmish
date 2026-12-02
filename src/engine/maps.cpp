@@ -336,9 +336,12 @@ std::vector<int> Arena::beltTargets() const {
     if (!d)
       continue;
     const int paired = portalDestination(origin);
-    int target = cell(bomb.x + dx[d], bomb.y + dy[d]);
+    const int nx = bomb.x + dx[d], ny = bomb.y + dy[d];
+    int target = cell(nx, ny);
     if (paired >= 0 && (d == 1 ? bomb.x > paired % Width : bomb.x < paired % Width))
       target = paired;
+    else if (tile(nx, ny) != Floor)
+      continue; // Never wrap an out-of-bounds belt into the adjacent row.
     if (tile(target % Width, target / Width) != Floor)
       continue;
     bool blocked = false;

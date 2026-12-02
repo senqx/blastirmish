@@ -28,7 +28,7 @@ try {
     'First launch asks for a nickname once, prefilled with a random one',
   );
   await b.js(
-    "document.querySelector('#nickname').value='You';document.querySelector('#nicknameForm').requestSubmit()",
+    "document.querySelector('#nickname').value='Nova';document.querySelector('#nicknameForm').requestSubmit()",
   );
   await b.wait("!document.querySelector('#homePanel').hidden");
   await b.js(
@@ -417,7 +417,7 @@ try {
     `(async()=>{const {Arena}=await import('/engine/bridge.mjs');document.querySelector('#confirmLeave').click();window.startLocal();Arena.prototype.tick=function(dt){originalTick.call(this,dt);this.result={winner:0,matchOver:false};for(const p of this.players.slice(1))p.alive=false;};})()`,
   );
   await b.wait(
-    "document.querySelector('#resultTitle').textContent==='You win the round' && document.querySelector('#overlay').hidden",
+    "document.querySelector('#resultTitle').textContent==='Nova wins the round' && document.querySelector('#overlay').hidden",
   );
   await b.delay(150);
   await b.assert(
@@ -432,7 +432,7 @@ try {
   );
   await b.wait("!document.querySelector('#overlay').hidden");
   await b.assert(
-    "document.querySelector('#resultTitle').textContent==='You win the round'",
+    "document.querySelector('#resultTitle').textContent==='Nova wins the round'",
     'Result panel appears after celebration',
   );
   await b.assert(
@@ -467,7 +467,7 @@ try {
   );
   await b.wait("!document.querySelector('#lobbyPanel').hidden");
   await b.assert(
-    "document.querySelector('#nicknamePanel').hidden && document.querySelector('#currentName').textContent==='You'",
+    "document.querySelector('#nicknamePanel').hidden && document.querySelector('#currentName').textContent==='Nova'",
     'The nickname is remembered: entering a match does not ask again',
   );
   await forceResult({ winner: 0, matchOver: false });
@@ -485,7 +485,7 @@ try {
   );
   await forceResult({ winner: 0, matchOver: true, matchWinner: 0 });
   await b.wait(
-    "!document.querySelector('#overlay').hidden && document.querySelector('#resultTitle').textContent==='You win the match!'",
+    "!document.querySelector('#overlay').hidden && document.querySelector('#resultTitle').textContent==='Nova wins the match'",
   );
   await b.assert(
     "!document.querySelector('#rematch').hidden && document.querySelector('#nextRound').hidden && !document.querySelector('#toLobby') && !document.querySelector('#mainMenu').hidden",

@@ -562,8 +562,17 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     room = next;
     client.leader = next.leader;
     chairs = [...next.chairs];
-    slots = next.slots.map((s, i) =>
-      s ? { ...s, connected: s.kind === 'human' } : { kind: 'empty', team: chairTeam(chairs[i]) },
+    slots = next.slots.map((s, seat) =>
+      s
+        ? {
+            ...s,
+            connected:
+              s.kind === 'human' &&
+              (next.phase !== 'lobby' ||
+                seat === client.seat ||
+                next.links?.[seat] !== 'Disconnected'),
+          }
+        : { kind: 'empty', team: chairTeam(chairs[seat]) },
     );
     setup.mode = next.mode;
     setup.skill = next.skill;
@@ -814,6 +823,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     [chairs[0], chairs[own]] = [chairs[own], chairs[0]];
     [slots[0], slots[own]] = [slots[own], slots[0]];
     slots[0] = { kind: 'host', team: slots[0].team };
+    slots = slots.map(s => (s.kind === 'human' ? { kind: 'empty', team: s.team } : s));
     client = room = null;
     return true;
   }
@@ -903,6 +913,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   }
 
   el('launchMatch').onclick = async () => {
+    if (busy) return;
     if (route === 'sandbox')
       return onLaunch({
         sandbox: true,
@@ -918,7 +929,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       layout: setup.layout,
       skill: setup.skill,
     };
-    if (client && slots.filter(s => s.connected).length > 1) {
+    if (client && slots.some((slot, seat) => seat !== client.seat && slot.connected)) {
       el('launchMatch').disabled = true;
       try {
         await client.request('configure', { slots, mode: setup.mode, skill: setup.skill });

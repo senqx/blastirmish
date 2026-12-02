@@ -41,9 +41,12 @@ export class LanPeer {
     return this.channel.readyState === 'open' && this.channel.bufferedAmount < 8192;
   }
   send(packet) {
+    return this.sendText(JSON.stringify(packet));
+  }
+  sendText(wire) {
     if (!this.writable) return false;
     try {
-      this.channel.send(JSON.stringify(packet));
+      this.channel.send(wire);
       return true;
     } catch {
       this.close();

@@ -146,10 +146,22 @@ export class PhoneHost {
     }
   }
   pushRoom(room) {
+    // Peers on the same tick share the diff AND its serialized bytes.
+    // A backpressured peer gets a diff from its own last delivered tick.
+    const frame = (this.pushSequence = (this.pushSequence ?? 0) + 1);
+    const wires = new Map();
     for (const c of this.clients.values()) {
       if (!c.peer?.writable) continue;
-      const frame = roomFrame(c.baseline, c.baseline.frame, room);
-      if (!c.peer.send({ frame })) c.baseline = {};
+      const base = c.baseline.frame;
+      let wire = wires.get(base);
+      if (wire === undefined) {
+        wire = JSON.stringify(roomFrame(c.baseline, base, room, frame));
+        wires.set(base, wire);
+      } else {
+        c.baseline.frame = frame;
+        c.baseline.lastRoom = room;
+      }
+      if (!c.peer.sendText(wire)) c.baseline = {};
     }
   }
   emitRoom() {
@@ -291,9 +303,7 @@ export class PhoneHost {
     }
     if (path === 'state') {
       const room = this.snapshot();
-      return Number.isSafeInteger(data.ack) && room.phase === 'game'
-        ? roomFrame(c, data.ack, room)
-        : { room };
+      return Number.isSafeInteger(data.ack) ? roomFrame(c, data.ack, room) : { room };
     }
     if (path === 'ping' || this.phase === 'closed') return {};
     if (path === 'leave') {
@@ -316,7 +326,10 @@ export class PhoneHost {
         // A late bomb press is a separate action; it cannot undo a newer turn.
         if (bomb === true && seq > (c.bombSeq ?? 0)) {
           c.bombSeq = seq;
-          this.arena.place(c.seat);
+          if (this.arena.place(c.seat)) {
+            this.sync();
+            this.emitRoom(); // Confirm placement without waiting up to one broadcast interval.
+          }
         }
       }
       return {};
@@ -364,7 +377,12 @@ export class PhoneHost {
     if (path === 'pause' && this.phase === 'game') this.paused = !!data.paused;
     else if (this.phase !== 'lobby') throw Error('Return to the lobby first.');
     else if (path === 'offline') {
-      if (key !== this.key || this.clients.size !== 1) throw Error('Another player is connected.');
+      if (
+        key !== this.key ||
+        [...this.clients].some(([id, guest]) => id !== key && now() - guest.seen <= 8)
+      )
+        throw Error('Another player is connected.');
+      for (const id of this.clients.keys()) if (id !== key) this.remove(id);
       this.accepting = false;
       return {};
     } else if (path === 'leader') {
@@ -402,6 +420,7 @@ export class PhoneHost {
       this.skill = data.skill;
       this.mode = data.mode;
     } else if (path === 'start') {
+      if (this.clients.size < 2) throw Error('The guest left. Start again to play offline.');
       if (
         !Number.isInteger(data.theme) ||
         data.theme < 0 ||

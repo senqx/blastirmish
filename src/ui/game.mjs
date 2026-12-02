@@ -468,20 +468,16 @@ function showResult(result) {
   audio.result(champion === null ? 'draw' : ours(champion) ? 'win' : 'lose', result.matchOver);
   running = false;
   lobby.showResult();
-  const you = id => id === humanId && !game.teamMode;
   setText('flowEyebrow', result.matchOver ? 'MATCH OVER' : `ROUND ${game.round} OF 7`);
   const stage = result.matchOver ? 'match' : 'round';
   if (champion === null) setText('resultTitle', result.matchOver ? 'Match drawn' : 'Round drawn');
   else {
     const name = document.createElement('span');
-    name.textContent = you(champion) ? 'You' : winnerName(champion);
+    name.textContent = winnerName(champion);
     name.style.color = game.teamMode
       ? [colors[0], colors[1]][game.players[champion].team]
       : colors[champion];
-    el('resultTitle').replaceChildren(
-      name,
-      ` ${you(champion) ? 'win' : 'wins'} the ${stage}${you(champion) && result.matchOver ? '!' : ''}`,
-    );
+    el('resultTitle').replaceChildren(name, ` wins the ${stage}`);
   }
   if (result.matchOver) {
     if (!remoteClient) localVoteEnd = performance.now() + 22000;
@@ -802,6 +798,9 @@ function sendLanDirection() {
 }
 function update(dt) {
   game.move(humanId, ...(paused ? [0, 0] : currentDirection()));
+  // Input changes still go out immediately. Render interpolation keeps ticking,
+  // but fire, audio and elimination events only need processing on a new state.
+  if (game instanceof RemoteArena && !game.pending && (!game.result || shownResult)) return;
   const living = game.players.map(p => p.alive);
   const stats = p => p.range + p.capacity + p.speed;
   const previousPlayers = game.players,
@@ -1725,7 +1724,9 @@ function updateHud() {
       ? 'Reconnected · Back next round'
       : `${arenaInfo.name} · ${layoutNames[game.layout]} · ${game.round} / 7`,
   );
-  el('hazardAlert').querySelector('strong').textContent = arenaInfo.hazard;
+  const headline = el('hazardAlert').querySelector('strong'),
+    detail = el('hazardAlert').querySelector('span');
+  if (headline.textContent !== arenaInfo.hazard) headline.textContent = arenaInfo.hazard;
   const from =
     game.avalanche?.[0] > 0
       ? 'WEST'
@@ -1734,11 +1735,12 @@ function updateHud() {
         : game.avalanche?.[1] > 0
           ? 'NORTH'
           : 'SOUTH';
-  el('hazardAlert').querySelector('span').textContent =
+  const message =
     game.arena === 'ice'
       ? `Avalanche approaching from the ${from.toLowerCase()}!`
       : arenaInfo.message;
 
+  if (detail.textContent !== message) detail.textContent = message;
   const collapse = game.time >= RULES.hazardStart;
   const duration = collapse ? RULES.roundLimit - RULES.hazardStart : RULES.hazardStart;
   const remaining = Math.max(
@@ -1830,9 +1832,12 @@ function updateHud() {
 // Power-up level: one cell per level (filled as power-ups are collected) and a
 // MAX badge once the stat cannot grow further.
 function showLevel(stat, level) {
-  const cells = el(`${stat}Cells`).children;
+  const bar = el(`${stat}Cells`),
+    label = `Level ${level} of ${bar.children.length}`;
+  if (bar.getAttribute('aria-label') === label) return;
+  const cells = bar.children;
   for (let i = 0; i < cells.length; i++) cells[i].classList.toggle('filled', i < level);
-  el(`${stat}Cells`).setAttribute('aria-label', `Level ${level} of ${cells.length}`);
+  bar.setAttribute('aria-label', label);
   el(`${stat}Max`).hidden = level < cells.length;
 }
 export function renderFrame(now) {

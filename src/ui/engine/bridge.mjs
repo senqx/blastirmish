@@ -1,6 +1,7 @@
 import createEngine from './skirmish.mjs';
 const wasm = await createEngine();
-export const readState = () => JSON.parse(wasm.UTF8ToString(wasm._game_state()));
+const snapshotSince = revision => JSON.parse(wasm.UTF8ToString(wasm._game_state(revision)));
+export const readState = () => snapshotSince(-1);
 const initial = readState();
 export const WIDTH = initial.grid[0].length,
   HEIGHT = initial.grid.length;
@@ -29,7 +30,7 @@ export class Arena {
     this.sync();
   }
   sync() {
-    const snapshot = readState();
+    const snapshot = snapshotSince(this.terrainRevision ?? -1);
     Object.assign(this, snapshot);
     this.fire = new Map(snapshot.fire);
   }
@@ -41,7 +42,7 @@ export class Arena {
   }
   place(id) {
     const ok = wasm._game_place(id);
-    this.sync();
+    if (ok) this.sync();
     return !!ok;
   }
   tick(dt) {
