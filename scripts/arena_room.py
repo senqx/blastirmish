@@ -69,7 +69,7 @@ class Room:
             "skill": self.skill,
             "state": self.state,
             "paused": self.paused,
-            "countdown": round(max(0.0, self.starts_at - time.monotonic()), 2),
+            "countdown": round(self.countdown_left if self.paused else max(0.0, self.starts_at - time.monotonic()), 2),
             "nextRoundIn": (
                 round(max(0.0, self.result_at + ROUND_BREAK - time.monotonic()), 2)
                 if self.result_at is not None

@@ -1,3 +1,4 @@
+import { roomFrame } from './room-frame.mjs';
 import { VERSION, mismatch } from './version.mjs';
 // A phone hosts its C++ arena through WASM. The native plugin serves the game
 // to browsers and forwards room commands; only the host advances simulation.
@@ -27,14 +28,19 @@ export class PhoneHost {
     this.mode = 'ffa';
     this.skill = 60;
     this.phase = 'lobby';
+    this.links = [null, null, null, null];
     this.onRoom = this.onError = () => {};
     this.paused = false;
     this.countdown = this.nextRoundIn = 0;
+  }
+  linkLabel(seat) {
+    return this.links[seat] ?? '';
   }
   snapshot() {
     const { slots, mode, skill, phase, leader, revision, countdown, nextRoundIn, paused } = this;
     return {
       slots: slots.map(s => s && { ...s }),
+      links: [...this.links],
       chairs: [...this.chairs],
       swap: this.swap,
       mode,
@@ -97,7 +103,11 @@ export class PhoneHost {
       const host = await this.plugin.start({ name: this.slots[0].name });
       this.address = host.url;
       this.last = now();
-      this.timer = setInterval(() => this.step(), 50);
+      this.backgroundTick = () => {
+        if (now() - this.last >= 0.016) this.step();
+      };
+      window.addEventListener('lan-host-clock', this.backgroundTick);
+      this.timer = setInterval(() => this.step(), 1000 / 30);
       return this.snapshot();
     } catch (e) {
       await this.leave();
@@ -121,7 +131,43 @@ export class PhoneHost {
     const t = now(),
       dt = Math.min(0.1, t - this.last);
     this.last = t;
-    for (const [key, c] of this.clients) if (key !== this.key && t - c.seen > 10) this.remove(key);
+    let changed = false;
+    for (const [key, c] of this.clients) {
+      const age = t - c.seen;
+      if (key !== this.key && this.phase === 'lobby' && age > 90) {
+        this.remove(key);
+        continue;
+      }
+      const label =
+        key === this.key
+          ? document.hidden
+            ? 'Host away'
+            : 'Host'
+          : age > 8
+            ? 'Disconnected'
+            : c.away
+              ? 'Away'
+              : age > 2
+                ? 'Reconnecting'
+                : c.ms == null
+                  ? 'Measuring'
+                  : c.ms + ' ms';
+      if (label !== this.links[c.seat]) {
+        this.links[c.seat] = label;
+        changed = true;
+      }
+      if (
+        key !== this.key &&
+        this.phase === 'game' &&
+        c.moving &&
+        (t - c.inputAt > 0.55 || c.away)
+      ) {
+        this.arena.move(c.seat, 0, 0);
+        c.moving = false;
+      }
+    }
+    // RTT and presence changes never invalidate a team-swap revision.
+    if (changed && (this.phase !== 'game' || this.paused)) this.onRoom(this.snapshot());
     if (this.phase !== 'game' || this.paused) return;
     if (this.countdown > 0) this.countdown = Math.max(0, this.countdown - dt);
     else if (this.state?.result && !this.state.result.matchOver) {
@@ -161,6 +207,7 @@ export class PhoneHost {
     this.swap = null;
     this.clients.delete(key);
     this.slots[c.seat] = null;
+    this.links[c.seat] = this.phase === 'game' ? 'Left' : null;
     if (this.phase === 'game') {
       this.arena.disconnectPlayer(c.seat);
       this.arena.sync();
@@ -173,8 +220,17 @@ export class PhoneHost {
     const c = this.clients.get(key);
     if (!c) throw Error('Your lobby session ended.');
     c.seen = now();
-    if (path === 'state') return { room: this.snapshot() };
-    if (path === 'ping') return {};
+    if (path === 'ping' || path === 'state') {
+      if (typeof data.away === 'boolean') c.away = data.away;
+      if (Number.isInteger(data.ms) && data.ms >= 0 && data.ms <= 9999) c.ms = data.ms;
+    }
+    if (path === 'state') {
+      const room = this.snapshot();
+      return Number.isSafeInteger(data.ack) && room.phase === 'game'
+        ? roomFrame(c, data.ack, room)
+        : { room };
+    }
+    if (path === 'ping' || this.phase === 'closed') return {};
     if (path === 'leave') {
       this.remove(key);
       return {};
@@ -183,8 +239,20 @@ export class PhoneHost {
       if (this.phase === 'game' && !this.paused && !this.countdown) {
         const { x, y, bomb } = data;
         if (![-1, 0, 1].includes(x) || ![-1, 0, 1].includes(y)) throw Error('Invalid movement.');
-        this.arena.move(c.seat, x, y);
-        if (bomb === true) this.arena.place(c.seat);
+        if (data.round !== undefined && data.round !== this.state.round) return {};
+        const seq = data.seq ?? (c.moveSeq ?? 0) + 1;
+        if (!Number.isSafeInteger(seq) || seq < 1) throw Error('Invalid input sequence.');
+        if (seq > (c.moveSeq ?? 0)) {
+          c.moveSeq = seq;
+          c.inputAt = now();
+          c.moving = !!(x || y);
+          this.arena.move(c.seat, x, y);
+        }
+        // A late bomb press is a separate action; it cannot undo a newer turn.
+        if (bomb === true && seq > (c.bombSeq ?? 0)) {
+          c.bombSeq = seq;
+          this.arena.place(c.seat);
+        }
       }
       return {};
     }
@@ -265,6 +333,7 @@ export class PhoneHost {
         ![0, 1].includes(data.layout)
       )
         throw Error('Invalid map.');
+      this.links = this.links.map((label, i) => (this.slots[i]?.kind === 'human' ? label : null));
       this.theme = data.theme;
       const cfg = this.config();
       if (cfg.error) throw Error(cfg.error);
@@ -296,6 +365,14 @@ export class PhoneHost {
   async shutdown() {
     this.accepting = false;
     clearInterval(this.timer);
+    window.removeEventListener('lan-host-clock', this.backgroundTick);
+    if (this.clients.size > 1) {
+      this.phase = 'closed';
+      this.revision++;
+      await this.plugin.advertise({ open: false }).catch(() => {});
+      // Give live pollers a chance to distinguish a closed room from Wi-Fi loss.
+      await new Promise(resolve => setTimeout(resolve, 650));
+    }
     this.clients.clear();
     try {
       await this.listener?.remove();

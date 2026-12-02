@@ -271,13 +271,18 @@ const lobby = installLobby({
   onRemote: (room, client) => {
     humanId = client.seat;
     remoteClient = client;
-    room.slots.forEach((slot, i) => (names[i] = slot?.name || `Bot ${i}`));
+    room.slots.forEach((slot, i) => {
+      if (slot) names[i] = slot.name || `Bot ${i}`;
+    });
     if (!(game instanceof RemoteArena) || game.round !== room.state.round) {
       game = new RemoteArena(room.state, client);
       start();
     } else game.pending = room.state;
     // The LAN host holds the countdown and starts the next round; mirror its timers.
-    startsAt = visualTime + (room.countdown ?? 0);
+    startsAt =
+      room.countdown > 0
+        ? visualTime + room.countdown
+        : Math.min(startsAt, visualTime - room.state.time);
     advanceAt = room.nextRoundIn > 0 ? visualTime + room.nextRoundIn : 0;
     paused = room.paused || localPause;
   },
@@ -659,9 +664,12 @@ window.addEventListener('keydown', e => {
   if (!running || paused || (e.key === ' ' && e.target.closest?.('button'))) return;
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
   held.add(e.key.toLowerCase());
+  if (!e.repeat) sendLanDirection();
   if (e.key === ' ' && !e.repeat) placeBomb();
 });
-window.addEventListener('keyup', e => held.delete(e.key.toLowerCase()));
+window.addEventListener('keyup', e => {
+  if (held.delete(e.key.toLowerCase())) sendLanDirection();
+});
 // Phones often hide the page without a window blur, so handle both signals.
 function suspendInput() {
   held.clear();
@@ -682,6 +690,7 @@ let dpadPointer = null;
 function pressArrow(arrow) {
   arrows.forEach(a => a.classList.toggle('pressed', a === arrow));
   touchDirection = arrow ? arrow.dataset.direction.split(',').map(Number) : null;
+  sendLanDirection();
 }
 function releaseDpad() {
   dpadPointer = null;
@@ -726,6 +735,7 @@ function releaseDrag() {
   dragPointer = dragCentre = null;
   dragPad.classList.remove('active');
   if (dpadPointer === null) touchDirection = null;
+  sendLanDirection();
 }
 function steerDrag(e) {
   let dx = e.clientX - dragCentre.x,
@@ -746,6 +756,7 @@ function steerDrag(e) {
       : Math.abs(dx) > Math.abs(dy)
         ? [Math.sign(dx), 0]
         : [0, Math.sign(dy)];
+  sendLanDirection();
 }
 dragPad.onpointerdown = e => {
   if (dragPointer !== null || !running || paused) return;
@@ -766,14 +777,21 @@ dragPad.onpointerup =
       if (e.pointerId === dragPointer) releaseDrag();
     };
 let lastAudibleBomb = 0;
-function update(dt) {
+function currentDirection() {
   const axis = (positive, negative) =>
     Number(positive.some(k => held.has(k))) - Number(negative.some(k => held.has(k)));
-  const input = touchDirection ?? [
-    axis(['d', 'arrowright'], ['a', 'arrowleft']),
-    axis(['s', 'arrowdown'], ['w', 'arrowup']),
-  ];
-  game.move(humanId, ...(paused ? [0, 0] : input));
+  return (
+    touchDirection ?? [
+      axis(['d', 'arrowright'], ['a', 'arrowleft']),
+      axis(['s', 'arrowdown'], ['w', 'arrowup']),
+    ]
+  );
+}
+function sendLanDirection() {
+  if (remoteClient && inPlay()) game.move(humanId, ...currentDirection());
+}
+function update(dt) {
+  game.move(humanId, ...(paused ? [0, 0] : currentDirection()));
   const living = game.players.map(p => p.alive);
   const stats = p => p.range + p.capacity + p.speed;
   const previousPlayers = game.players,
@@ -1419,8 +1437,11 @@ function draw() {
   for (const p of drawPlayers) {
     if (!p.alive) continue;
     const alpha = running && !paused ? Math.min(1, accumulator / STEP) : 1;
-    let x = (p.previousX + (p.x - p.previousX) * alpha) * 60 + 30;
-    let y = (p.previousY + (p.y - p.previousY) * alpha) * 60 + 28;
+    const [gx, gy] = remoteClient
+      ? game.position(p, performance.now())
+      : [p.previousX + (p.x - p.previousX) * alpha, p.previousY + (p.y - p.previousY) * alpha];
+    let x = gx * 60 + 30;
+    let y = gy * 60 + 28;
     let pose = poses.get(p.id);
     if (!pose) {
       pose = { faceX: 0, faceY: 1, leanX: 0, leanY: 0, pace: 0, phase: 0 };
@@ -1435,7 +1456,7 @@ function draw() {
     if (Math.hypot(snapX, snapY) > normalStep && pose.lastX !== undefined) {
       if (game.arena === 'lab' && Math.abs(snapX) > 2 && Math.abs(snapY) < 0.01)
         pose.portal = { from: pose.lastX, to: p.x, at: visualTime };
-      else if (Math.hypot(snapX, snapY) < 2) {
+      else if (!remoteClient && Math.hypot(snapX, snapY) < 2) {
         pose.offX = (pose.offX ?? 0) - snapX;
         pose.offY = (pose.offY ?? 0) - snapY;
       }
@@ -1758,17 +1779,19 @@ function updateHud() {
           Math.sin(hazardAge * 73) * quake * 3
         }px)`
       : '';
-  const signature = game.players.map(p => Number(p.alive)).join('') + ':' + game.scores.join(',');
+  const links = game.players.map(p => remoteClient?.linkLabel?.(p.id) || '');
+  const signature =
+    links.join('/') + game.players.map(p => Number(p.alive)).join('') + ':' + game.scores.join(',');
   if (signature !== playersSignature) {
     // Sorted by round wins; each card glides from its old place to its new one.
     const board = el('players'),
       before = new Map([...board.children].map(e => [e.dataset.id, e.getBoundingClientRect().top]));
     board.innerHTML = game.players
-      .filter(p => p.active)
+      .filter(p => p.active || links[p.id] === 'Left')
       .sort((l, r) => game.scores[r.id] - game.scores[l.id] || l.id - r.id)
       .map(p => {
         const status = `${game.teamMode ? (p.team === 0 ? ', Team Mint' : ', Team Amber') : ''}${p.alive ? '' : ', out'}`;
-        return `<div class="player ${p.alive ? '' : 'is-out'}${game.teamMode ? ` team-${p.team}` : ''}" data-id="${p.id}" style="--color:${colors[p.id]}" aria-label="${escapeText(names[p.id])}${status}, ${game.scores[p.id]} of 3 round wins"><span class="player-name">${escapeText(names[p.id])}</span><span class="round-pips">${[0, 1, 2].map(i => `<i class="${i < game.scores[p.id] ? 'earned' : ''}"></i>`).join('')}</span><span class="score-count">${game.scores[p.id]} / 3</span></div>`;
+        return `<div class="player ${p.alive ? '' : 'is-out'}${game.teamMode ? ` team-${p.team}` : ''}" data-id="${p.id}" style="--color:${colors[p.id]}" aria-label="${escapeText(names[p.id])}${status}, ${game.scores[p.id]} of 3 round wins"><span class="player-identity"><span class="player-name">${escapeText(names[p.id])}</span>${links[p.id] ? `<small class="player-link">${escapeText(links[p.id])}</small>` : ''}</span><span class="round-pips">${[0, 1, 2].map(i => `<i class="${i < game.scores[p.id] ? 'earned' : ''}"></i>`).join('')}</span><span class="score-count">${game.scores[p.id]} / 3</span></div>`;
       })
       .join('');
     trackScoreList();

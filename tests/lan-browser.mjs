@@ -111,6 +111,8 @@ try {
   await b.send('Page.addScriptToEvaluateOnNewDocument', {
     source: `
     const calls=new Map();let serial=0,handler;
+    const interval=window.setInterval.bind(window);
+    window.setInterval=(fn,ms,...args)=>interval(()=>{if(!window.suspendRoomTimer || ms!==1000/30)fn(...args)},ms);
     const plugin={
       async start(){window.listening=true;window.hostPort=(window.hostPort||5553)+1;window.ad={name:"Phone's lobby",players:1,mode:'ffa',open:true};return {url:'http://192.168.1.2:'+window.hostPort}},
       async stop(){window.listening=false},
@@ -119,10 +121,16 @@ try {
       async selectCode({ip,port}){if(ip!==3232235778 || port!==5555)throw Error("Wrong code endpoint");return {url:"http://192.168.1.2:5555"};},
       async discover(){return {servers:!parent.listening || !parent.ad.open || parent.hideDiscovery?[]:[{...parent.ad,url:'http://192.168.1.2:'+parent.hostPort,version:(await (await parent.fetch('/build.json')).json()).version}]}},
       async roomRequest({endpoint,path,token,data}){
-        if(path==='state' && parent.dropNextPoll){parent.dropNextPoll=false;throw Error('Temporary Wi-Fi interruption')}
+        if(parent.cutWifi) throw Error('Wi-Fi offline');
         if(!parent.listening || endpoint!=='http://192.168.1.2:'+parent.hostPort)throw Error('Wrong native peer');
         const response=await parent.fetch('/api/'+path,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(data)});
-        return response.json();
+        const packet = await response.json();
+        if(path==='state'){
+          if(parent.dropNextPoll){parent.dropNextPoll=false;throw Error('Temporary Wi-Fi interruption')}
+          if(packet.frame && packet.room) parent.fullBytes=JSON.stringify(packet).length;
+          if(packet.base) parent.deltaBytes=JSON.stringify(packet).length;
+        }
+        return packet;
       },
       async addListener(name,fn){handler=fn;return {remove(){handler=null}}},
       async reply({id,status,body}){calls.get(id)(new Response(JSON.stringify(body),{status}));calls.delete(id)}
@@ -230,6 +238,42 @@ try {
   await b.click('[data-mode="ffa"]');
   await b.click('#launchMatch');
   await b.wait('window.guestRoom?.state?.time>.1');
+  await b.wait(
+    "window.guestRoom.state.time>.8 && document.querySelector('#countdown').hidden && phone.contentDocument.querySelector('#countdown').hidden",
+  );
+  await b.assert(
+    'window.deltaBytes < window.fullBytes / 2',
+    'Phone sends smaller updates after the first full board',
+  );
+  console.log('Sample phone snapshot/delta bytes:', await b.js('[fullBytes,deltaBytes]'));
+  // Deliver a stop before an older move. The late request must not restart the player.
+  await b.js(`(async()=>{
+    const seq=guest.inputSeq+100, p=guestRoom.state.players[guest.seat];
+    window.spawnX=p.x;window.walkKey=p.x>6?'ArrowLeft':'ArrowRight';
+    await guest.request('input',{x:0,y:0,seq:seq+1});
+    await guest.request('input',{x:-1,y:0,seq});
+    await new Promise(r=>setTimeout(r,220));
+    if(guestRoom.state.players[guest.seat].x!==spawnX) throw Error('Late movement overrode stop');
+    guest.inputSeq=seq+1;
+  })()`);
+  await b.js(
+    "phone.contentWindow.dispatchEvent(new KeyboardEvent('keydown',{key:window.walkKey}))",
+  );
+  await b.wait('Math.abs(guestRoom.state.players[guest.seat].x-spawnX)>.1');
+  await b.js("phone.contentWindow.dispatchEvent(new KeyboardEvent('keyup',{key:window.walkKey}))");
+  await b.wait(
+    "document.querySelector('.player[data-id=\"'+guest.seat+'\"] .player-link')?.textContent.includes('ms')",
+  );
+  await b.js(`window.suspendRoomTimer=true;window.hiddenAt=guestRoom.state.time;
+    Object.defineProperty(document,'hidden',{configurable:true,value:true});
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.nativeClock=phone.contentWindow.setInterval(()=>window.dispatchEvent(new Event('lan-host-clock')),32)`);
+  await b.wait(
+    "guestRoom.state.time>hiddenAt+.2 && phone.contentDocument.querySelector('#players').textContent.includes('Host away')",
+  );
+  await b.js(
+    "phone.contentWindow.clearInterval(nativeClock);delete document.hidden;window.suspendRoomTimer=false;document.dispatchEvent(new Event('visibilitychange'))",
+  );
   await b.js('window.dropNextPoll=true');
   await b.wait('!window.dropNextPoll');
   await b.js('guest.input(-1,0,true)');
@@ -238,8 +282,22 @@ try {
     'guestRoom.state.players.filter(p=>p.active).length===3',
     'Phone host and polling guest share a C++ match with the retained bot',
   );
-  await b.js("phone.contentDocument.querySelector('#confirmLeave').click();phone.remove()");
-  await b.wait("document.querySelector('#players').textContent.length>0");
+  await b.click('#pause');
+  await b.wait("!phone.contentDocument.querySelector('#pauseMenu').hidden");
+  await b.js('window.cutWifi=true');
+  await b.wait("phone.contentDocument.querySelector('#players').textContent.includes('No link')");
+  await b.wait("document.querySelector('#players').textContent.includes('Disconnected')");
+  await b.js('window.cutWifi=false');
+  await b.wait(
+    "!phone.contentDocument.querySelector('#players').textContent.includes('No link') && !document.querySelector('#players').textContent.includes('Disconnected')",
+  );
+  await b.assert(
+    "phone.contentDocument.querySelector('#players').textContent.includes('ms')",
+    'Guest resumes its seat and measured RTT after a Wi-Fi outage',
+  );
+  await b.js("phone.contentDocument.querySelector('#confirmLeave').click()");
+  await b.wait("document.querySelector('#players').textContent.includes('Left')");
+  await b.js('phone.remove()');
   await b.js("document.querySelector('#confirmLeave').click()");
   await b.wait('!window.listening');
   if (b.errors.length) throw new Error(b.errors.join('\n'));

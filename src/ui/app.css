@@ -3545,3 +3545,16 @@ body.full-screen-play .drag-pad {
     }
   }
 }
+
+.player-identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.player-link {
+  font-size: 0.72em;
+  font-weight: 600;
+  color: #c5d8e4;
+  white-space: nowrap;
+}

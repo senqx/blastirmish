@@ -28,9 +28,26 @@ public class NearbyLobby extends Plugin {
     private final ExecutorService transport = Executors.newFixedThreadPool(3);
     private volatile Map<String,Network> peers = Collections.emptyMap();
     private final Map<String,Network> selected = new ConcurrentHashMap<>();
+    private final Map<String,String> roomIds = new ConcurrentHashMap<>();
     private LobbyServices services;
     @Override public void load() { services = new LobbyServices(getContext()); }
-    private NanoHTTPD server;
+    private volatile NanoHTTPD server;
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean background;
+    // Hidden WebViews throttle JS intervals. Drive the same authoritative engine
+    // from Android's clock; keep at most one evaluation outstanding.
+    private final Runnable pulse = new Runnable() {
+        public void run() {
+            if (!background || server == null) return;
+            getBridge().getWebView().evaluateJavascript("window.dispatchEvent(new Event('lan-host-clock'))", value -> {
+                main.removeCallbacks(this);
+                if (background && server != null) main.postDelayed(this, 32);
+            });
+        }
+    };
+    private android.content.Intent serviceIntent() {
+        return new android.content.Intent(getContext(),LanHostService.class);
+    }
     private DatagramSocket listener;
     private WifiManager.MulticastLock receiveLock;
     private volatile JSONObject advert;
@@ -90,6 +107,7 @@ public class NearbyLobby extends Plugin {
                 if (listener != null) listener.close();
                 listener=null; // DNS-SD and direct joining still work.
             }
+            androidx.core.content.ContextCompat.startForegroundService(getContext(),serviceIntent());
             services.publish(advert,hostNetwork);
             call.resolve(new JSObject().put("url", "http://" + address.getHostAddress() + ":" + port));
         } catch (Exception e) { shutdown(); call.reject("LAN unavailable: " + e.getMessage()); }
@@ -183,7 +201,7 @@ public class NearbyLobby extends Plugin {
                 || (prefix<=30 && (ip==(self&mask) || ip==((self&mask)|(~mask&0xffffffffL)))))
                 throw new IOException("This code is not on your Wi-Fi subnet. Check the code and the network.");
             String endpoint="http://"+peer.getHostAddress()+":"+port;
-            selected.clear(); selected.put(endpoint,net);
+            roomIds.clear(); selected.clear(); selected.put(endpoint,net);
             call.resolve(new JSObject().put("url",endpoint));
         } catch(Exception e){ call.reject(e.getMessage()); }
     }
@@ -191,7 +209,7 @@ public class NearbyLobby extends Plugin {
         String endpoint = call.getString("endpoint",""), path = call.getString("path","");
         if ("version".equals(path)) {
             Network peer = peers.get(endpoint);
-            if (peer != null) { selected.clear(); selected.put(endpoint,peer); }
+            if (peer != null) { roomIds.clear(); selected.clear(); selected.put(endpoint,peer); }
         }
         Network network = selected.get(endpoint);
         if (network == null || !path.matches("version|join|state|chairs|input|ping|configure|start|leave|pause|leader|lobby")) {
@@ -223,11 +241,49 @@ public class NearbyLobby extends Plugin {
                         body.append(buf,0,count);
                         if (body.length()>1048576) throw new IOException("Invalid room response.");
                     }
-                    call.resolve(new JSObject(body.toString()));
+                    JSObject reply = new JSObject(body.toString());
+                    if ("version".equals(path) && code==200 && selected.get(endpoint)==network) {
+                        String id = reply.optString("id");
+                        if (!id.isEmpty()) roomIds.put(endpoint,id);
+                    }
+                    call.resolve(reply);
                 }
-            } catch(Exception e) { call.reject("Lost contact with the lobby. Check your Wi-Fi and try again."); }
+            } catch(Exception e) {
+                if ("state".equals(path)) recoverRoute(endpoint,network);
+                call.reject("Lost contact with the lobby. Check your Wi-Fi and try again."); }
             finally { if(connection!=null) connection.disconnect(); }
         });
+    }
+    // Android assigns a new Network object after Wi-Fi is disabled/re-enabled.
+    // Probe only the already selected endpoint, without sending a seat token.
+    private void recoverRoute(String endpoint, Network old) {
+        String expected = roomIds.get(endpoint);
+        if (expected == null) return;
+        HttpURLConnection probe = null;
+        try {
+            Network next = lan();
+            if (next.equals(old)) return;
+            URL url = new URL(endpoint + "/api/version");
+            LinkAddress local = ipv4(next);
+            byte[] self = local.getAddress().getAddress(), target = InetAddress.getByName(url.getHost()).getAddress();
+            if (target.length != 4 || local.getPrefixLength()==0) return;
+            for(int bit=0;bit<local.getPrefixLength();bit++)
+                if(((self[bit/8]^target[bit/8]) & (128 >> (bit%8)))!=0) return;
+            probe = (HttpURLConnection)next.openConnection(url,Proxy.NO_PROXY);
+            probe.setInstanceFollowRedirects(false);
+            probe.setUseCaches(false);
+            probe.setConnectTimeout(1000);
+            probe.setReadTimeout(1000);
+            if (probe.getResponseCode()!=200) return;
+            try (InputStream in=probe.getInputStream()) {
+                byte[] buf=new byte[512];
+                int used=0, n;
+                while(used<buf.length && (n=in.read(buf,used,buf.length-used))!=-1) used+=n;
+                if(used<buf.length && expected.equals(new JSONObject(new String(buf,0,used,StandardCharsets.UTF_8)).optString("id")))
+                    selected.replace(endpoint,old,next);
+            }
+        } catch(Exception unavailable) { /* Next poll retries while the session is live. */ }
+        finally { if(probe!=null) probe.disconnect(); }
     }
     private static NanoHTTPD.Response json(NanoHTTPD.Response.Status status, JSONObject data) {
         NanoHTTPD.Response r = NanoHTTPD.newFixedLengthResponse(status,"application/json",data.toString());
@@ -245,7 +301,7 @@ public class NearbyLobby extends Plugin {
                 return error(NanoHTTPD.Response.Status.FORBIDDEN,"Use the lobby address.");
             if (s.getMethod()==NanoHTTPD.Method.GET) {
                 if(path.equals("/api/version")){
-                    NanoHTTPD.Response r=json(NanoHTTPD.Response.Status.OK,new JSObject().put("version",version));
+                    NanoHTTPD.Response r=json(NanoHTTPD.Response.Status.OK,new JSObject().put("version",version).put("id",roomId));
                     r.addHeader("Access-Control-Allow-Origin","*");
                     return r;
                 }
@@ -297,9 +353,11 @@ public class NearbyLobby extends Plugin {
         receiveLock=null;
         if(listener!=null){listener.close();listener=null;}
         for(CompletableFuture<NanoHTTPD.Response> f: replies.values()) f.cancel(false);
-        if(server!=null){server.stop();server=null;}
+        if(server!=null){server.stop();server=null;getContext().stopService(serviceIntent());}
+        main.removeCallbacks(pulse);
     }
     @PluginMethod public void stop(PluginCall call){shutdown();call.resolve();}
-    @Override protected void handleOnPause(){endBrowse();}
+    @Override protected void handleOnPause(){endBrowse();background=true;main.removeCallbacks(pulse);if(server!=null) main.post(pulse);}
+    @Override protected void handleOnResume(){background=false;main.removeCallbacks(pulse);}
     @Override protected void handleOnDestroy(){endBrowse();shutdown();discovery.shutdownNow();transport.shutdownNow();}
 }

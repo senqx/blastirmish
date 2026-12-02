@@ -392,6 +392,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         : seat === (client?.seat ?? 0)
           ? 'YOU'
           : 'PLAYER';
+    const link = !bot && filled && client?.linkLabel?.(seat);
+    if (link) role.textContent += ' · ' + link;
     row.append(figure, name, role);
     const action = (className, text, onclick) => {
       const button = document.createElement('button');
@@ -492,16 +494,18 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     // Only the leader picks the arena and layout.
     el('arenaPicker').classList.toggle('locked', !isLeader());
     el('arenaLocked').hidden = isLeader();
-    el('lobbyHint').textContent = !isLeader()
-      ? 'Waiting for the lobby leader to start.'
-      : config.error ||
-        (client
-          ? count < 4
-            ? 'Friends can find this lobby in Connect.'
-            : 'Lobby full.'
-          : setup.mode === 'teams'
-            ? 'Choose a seat or swap with an opponent.'
-            : 'Add bots to fill the lineup. Empty slots stay empty.');
+    el('lobbyHint').textContent = client?.unreachable
+      ? 'Host unreachable. Reconnecting to your seat…'
+      : !isLeader()
+        ? 'Waiting for the lobby leader to start.'
+        : config.error ||
+          (client
+            ? count < 4
+              ? 'Friends can find this lobby in Connect.'
+              : 'Lobby full.'
+            : setup.mode === 'teams'
+              ? 'Choose a seat or swap with an opponent.'
+              : 'Add bots to fill the lineup. Empty slots stay empty.');
   }
   function chooseSeat(action, target) {
     if (busy) return;
@@ -534,6 +538,11 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   }
   function applyRoom(next) {
     if (room && next.revision < room.revision) return;
+    if (next.links && client instanceof LanClient) client.links = next.links;
+    if (next.phase === 'game' && room?.phase === 'game' && room.revision === next.revision) {
+      room = next;
+      return onRemote(next, client);
+    }
     room = next;
     client.leader = next.leader;
     chairs = [...next.chairs];
@@ -768,6 +777,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         : new LanClient(route === 'connect' ? peer : null);
     pending.onRoom = next => {
       if (!busy && ticket === joinTicket && client === pending) applyRoom(next);
+    };
+    pending.onLink = () => {
+      if (page === 'lobby' && client === pending) render();
     };
     pending.onError = message => {
       if (ticket === joinTicket && client === pending) onDisconnect(message);

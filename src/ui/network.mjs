@@ -1,3 +1,4 @@
+import { readFrame } from './room-frame.mjs';
 import { VERSION, mismatch } from './version.mjs';
 class PeerUnreachable extends Error {}
 
@@ -14,6 +15,11 @@ export class LanClient {
     this.onError = () => {};
     this.lastInput = '';
     this.lastSent = 0;
+    this.inputSeq = this.inFlight = 0;
+  }
+  linkLabel(seat) {
+    if (this.unreachable) return seat === this.seat ? 'No link' : 'Unreachable';
+    return this.links?.[seat] ?? '';
   }
   async request(path, data = {}) {
     if (this.peer) {
@@ -42,7 +48,11 @@ export class LanClient {
     } catch {
       throw new Error('Open the game through the LAN host address to connect.');
     }
-    if (!response.ok) throw new Error(reply.error || 'Connection failed.');
+    if (!response.ok) {
+      const error = new Error(reply.error || 'Connection failed.');
+      error.status = response.status;
+      throw error;
+    }
     return reply;
   }
   async join(nickname, intent = 'join') {
@@ -73,24 +83,56 @@ export class LanClient {
     this.token = reply.token;
     this.seat = reply.seat;
     this.leader = reply.room.leader;
+    const metrics = () => ({ away: document.hidden, ms: this.reportMs });
+    const measured = elapsed => {
+      this.rtt = this.rtt == null ? elapsed : this.rtt * 0.8 + elapsed * 0.2;
+      if (!(performance.now() < this.nextReport)) {
+        this.reportMs = Math.min(9999, Math.max(1, 5 * Math.round(this.rtt / 5)));
+        this.nextReport = performance.now() + 1000;
+      }
+    };
+    this.visibility = () => {
+      if (this.token) this.request('ping', metrics()).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', this.visibility);
     if (reply.poll) {
       const session = this.token;
-      let revision = reply.room.revision,
+      let previous = reply.room,
+        ack = -1,
+        revision = reply.room.revision,
         misses = 0;
       const poll = async () => {
         try {
-          const { room } = await this.request('state');
+          const sent = performance.now();
+          const packet = await this.request('state', { ack, ...metrics() });
+          const room = readFrame(previous, ack, packet);
+          const linksChanged = String(room.links) !== String(previous.links);
+          previous = room;
+          ack = packet.frame ?? -1;
           if (this.pollSession !== session) return;
+          measured(performance.now() - sent);
+          if (this.unreachable) {
+            this.unreachable = false;
+            this.onLink?.();
+          }
           misses = 0;
           this.leader = room.leader;
-          if (room.phase === 'game' || room.revision !== revision) this.onRoom(room);
+          if (linksChanged || room.phase === 'game' || room.revision !== revision)
+            this.onRoom(room);
           revision = room.revision;
-          this.pollTimer = setTimeout(poll, room.phase === 'game' ? 50 : 300);
+          this.pollTimer = setTimeout(
+            poll,
+            room.phase === 'game' ? Math.max(0, 1000 / 30 - (performance.now() - sent)) : 300,
+          );
         } catch (e) {
           if (this.pollSession !== session) return;
-          if (e instanceof PeerUnreachable && ++misses <= 2)
-            this.pollTimer = setTimeout(poll, 250 * misses);
-          else this.onError(e.message);
+          if (e instanceof PeerUnreachable) {
+            if (++misses >= 2 && !this.unreachable) {
+              this.unreachable = true;
+              this.onLink?.();
+            }
+            this.pollTimer = setTimeout(poll, Math.min(1500, 200 * misses));
+          } else this.onError(e.message);
         }
       };
       this.pollSession = session;
@@ -100,32 +142,60 @@ export class LanClient {
     this.events = new EventSource(`/api/events?token=${encodeURIComponent(this.token)}`);
     this.events.onmessage = e => {
       const room = JSON.parse(e.data);
+      this.unreachable = false;
       this.leader = room.leader;
       this.onRoom(room);
     };
-    this.heartbeat = setInterval(
-      () => this.request('ping').catch(e => this.onError(e.message)),
-      2000,
-    );
+    this.heartbeat = setInterval(() => {
+      const sent = performance.now();
+      this.request('ping', metrics())
+        .then(() => measured(performance.now() - sent))
+        .catch(e => {
+          if (this.token && e.status === 401) this.onError('Your lobby session ended.');
+        });
+    }, 2000);
     this.events.onerror = () => {
-      this.events?.close();
-      this.onError('Connection to the host was lost. Return to the menu and join again.');
+      // EventSource reconnects with the same seat token.
+      this.unreachable = true;
+      this.onLink?.();
     };
     this.leader = reply.room.leader;
     return reply.room;
   }
-  input(x, y, bomb = false) {
+  input(x, y, bomb = false, round) {
     const key = `${x},${y}`,
       now = performance.now();
     if (!bomb && key === this.lastInput && now - this.lastSent < 150) return;
     this.lastInput = key;
     this.lastSent = now;
-    this.request('input', { x, y, bomb }).catch(e => {
-      // Polling owns connection health. Never replay a lost bomb press.
+    if (this.unreachable) return;
+    if (this.ranked) {
+      this.request('input', { x, y, bomb }).catch(e => this.onError(e.message));
+      return;
+    }
+    const data = { x, y, bomb, seq: ++this.inputSeq, round };
+    if (this.inFlight >= 2) {
+      // Keep the latest intent, not a backlog of obsolete thumb positions.
+      if (this.queued?.round === round && this.queued?.bomb) data.bomb = true;
+      this.queued = data;
+    } else this.sendInput(data);
+  }
+  async sendInput(data) {
+    this.inFlight++;
+    try {
+      await this.request('input', data);
+    } catch (e) {
       if (this.token && !(e instanceof PeerUnreachable)) this.onError(e.message);
-    });
+    } finally {
+      this.inFlight--;
+      const next = this.queued;
+      this.queued = null;
+      if (next && this.token) this.sendInput(next);
+    }
   }
   close() {
+    if (this.visibility) document.removeEventListener('visibilitychange', this.visibility);
+    this.queued = null;
     this.pollSession = null;
     clearTimeout(this.pollTimer);
     clearInterval(this.heartbeat);
@@ -139,6 +209,29 @@ export class LanClient {
     this.token = null;
   }
 }
+// At most one phone-host tick of visual prediction for the local player.
+const LEAD_MS = 32;
+function localLead(state, before, p, dt) {
+  if (state.result || p.frozen || dt <= 0 || dt > 0.15) return null;
+  const dx = p.x - before.x,
+    dy = p.y - before.y;
+  if ((dx !== 0) === (dy !== 0) || Math.hypot(dx, dy) > p.speed * dt + 0.001) return null;
+  const vx = dx / dt / 1000,
+    vy = dy / dt / 1000;
+  const x = p.x + vx * LEAD_MS,
+    y = p.y + vy * LEAD_MS;
+  // Conservative clearance for the entire projected footprint. Around a
+  // bomb, blocked tile or drop, wait for the engine's collision result.
+  const loX = Math.round(Math.min(p.x, x) - 0.27),
+    hiX = Math.round(Math.max(p.x, x) + 0.27);
+  const loY = Math.round(Math.min(p.y, y) - 0.27),
+    hiY = Math.round(Math.max(p.y, y) + 0.27);
+  for (let row = loY; row <= hiY; row++)
+    for (let col = loX; col <= hiX; col++) if (state.grid[row]?.[col] !== 'floor') return null;
+  if (state.bombs.some(b => b.x >= loX && b.x <= hiX && b.y >= loY && b.y <= hiY)) return null;
+  return { vx, vy, direction: Math.sign(dx) + ',' + Math.sign(dy) };
+}
+
 export class RemoteArena {
   constructor(snapshot, client) {
     this.client = client;
@@ -147,9 +240,42 @@ export class RemoteArena {
   }
   sync() {
     if (!this.pending) return;
+    const now = performance.now();
+    if (this.players && this.pending.time > this.time) {
+      const duration = Math.max(16, Math.min(100, (this.pending.time - this.time) * 1000));
+      this.motion = this.players.map((p, i) => {
+        const next = this.pending.players[i];
+        if (!next.alive || !p.alive || Math.hypot(p.x - next.x, p.y - next.y) > 1.5) return null;
+        const [x, y] = this.position(p, now);
+        return {
+          x,
+          y,
+          since: now,
+          lead:
+            p.id === this.client.seat
+              ? localLead(this.pending, p, next, this.pending.time - this.time)
+              : null,
+          duration: p.id === this.client.seat ? Math.min(16, duration) : duration,
+        };
+      });
+    }
     Object.assign(this, this.pending);
     this.fire = new Map(this.pending.fire);
     this.pending = null;
+  }
+  // Remote players interpolate; only our own figure may lead a confirmed position.
+  position(p, now) {
+    const from = this.motion?.[p.id];
+    if (!from) return [p.x, p.y];
+    const t = Math.min(1, Math.max(0, (now - from.since) / from.duration));
+    const ms =
+      from.lead && this.client.lastInput === from.lead.direction
+        ? Math.min(LEAD_MS, Math.max(0, now - from.since))
+        : 0;
+    return [
+      from.x + (p.x - from.x) * t + (ms ? from.lead.vx * ms : 0),
+      from.y + (p.y - from.y) * t + (ms ? from.lead.vy * ms : 0),
+    ];
   }
   tick() {
     this.sync();
@@ -158,11 +284,11 @@ export class RemoteArena {
     return this.grid[y]?.[x] ?? 'solid';
   }
   move(id, x, y) {
-    this.client.input(x, y);
+    this.client.input(x, y, false, this.round);
     return true;
   }
   place() {
-    this.client.input(...(this.client.lastInput || '0,0').split(',').map(Number), true);
+    this.client.input(...(this.client.lastInput || '0,0').split(',').map(Number), true, this.round);
     return true;
   }
 }

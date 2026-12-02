@@ -32,3 +32,18 @@ java -cp build-native/tmp senqx.blastirmish.LobbyBroadcastTest eth0
 ```
 
 Replace `eth0` with the active LAN interface.
+
+## During the match (1.0.15 LAN preview)
+
+| Scenario | What to check |
+| --- | --- |
+| Players start together | Both countdowns clear after GO. Movement, releases and bombs agree on both screens. |
+| Healthy connection | Human guests have a smoothed round-trip time in ms. The host shows Host (no network hop); bots have no link measurement. |
+| Host opens Chrome | Leave Chrome open on the host for a minute, keeping Wi-Fi on. The guest should see Host away, continue playing, and see the clock and bombs progress. Returning should show the current match. |
+| Guest opens Chrome | The character stops moving. The host shows Away while presence is received, or Disconnected if the OS suspends communication. Returning to the still-running app resumes its seat. |
+| Guest loses connectivity | With the app open, interrupt its connection. The host shows Reconnecting, then Disconnected after eight seconds of silence. The guest marks its link lost and retries. The match and hazards continue; a disconnected character is not invulnerable. |
+| Guest leaves from the menu | The host shows Left beside the player's name and the engine eliminates the character. This is not a temporary interruption. |
+| Host leaves from the menu | Connected guests return to the menu with a closure message if they receive the final announcement. Lost contact alone is displayed as unreachable because it cannot distinguish network failure from a stopped host. |
+| Host is force-stopped, loses power, or changes network/address | The old endpoint cannot keep serving the match. There is no host migration or saved live arena. Create a new lobby. |
+
+Use two actual handsets for the Chrome and Wi-Fi checks. Browser integration tests can suspend the JavaScript room timer, exercise the Android tick event, and drop messages, but cannot reproduce Android firmware's background process policy.

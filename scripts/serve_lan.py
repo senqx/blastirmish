@@ -15,14 +15,36 @@ else:
 LOCK = threading.RLock()
 
 class LanRoom(Room):
+    def __init__(self, engine):
+        super().__init__(engine)
+        self.departed = set()
+
+    def leave(self, token):
+        if token in self.clients and self.phase == "game":
+            self.departed.add(self.clients[token]["seat"])
+        super().leave(token)
+    def snapshot(self):
+        room = super().snapshot()
+        now = time.monotonic()
+        links = ["Left" if self.phase == "game" and i in self.departed else None for i in range(4)]
+        for c in self.clients.values():
+            age = now - c["seen"]
+            links[c["seat"]] = ("Disconnected" if age > 8 else "Away" if c.get("away")
+                else "Reconnecting" if age > 4 else f'{c["ms"]} ms' if "ms" in c else "Measuring")
+        return {**room, "links": links}
+
     def ticker(self):
         previous = time.monotonic()
         while True:
             time.sleep(0.05)
             now = time.monotonic()
             with LOCK:
+                abandoned = all(now - c["seen"] > 90 for c in self.clients.values())
                 for token, c in list(self.clients.items()):
-                    if now - c["seen"] > 8:
+                    if self.phase == "game" and c.get("moving") and now - c["input_at"] > 0.55:
+                        self.command(f'move {c["seat"]} 0 0')
+                        c["moving"] = False
+                    if now - c["seen"] > 90 and (self.phase == "lobby" or abandoned):
                         print(f'LAN timeout: seat {c["seat"]}', flush=True)
                         self.leave(token)
                 if (
@@ -164,7 +186,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/api/version":
-            self.response(200, {"version": VERSION})
+            self.response(200, {"version": VERSION, "id": ROOM.room_id})
             return
         if url.path == "/api/info":
             self.response(
@@ -272,10 +294,19 @@ class Handler(SimpleHTTPRequestHandler):
                     self.response(401, {"error": "Your lobby session ended."})
                     return
                 client["seen"] = time.monotonic()
+                if path in ("/api/ping", "/api/state"):
+                    if type(data.get("away")) is bool:
+                        client["away"] = data["away"]
+                    ms = data.get("ms")
+                    if type(ms) is int and 0 <= ms <= 9999:
+                        client["ms"] = ms
                 seat = client["seat"]
                 host = seat == ROOM.leader
                 if path == "/api/leave":
                     ROOM.leave(token)
+                elif path == "/api/ping" and "away" in data:
+                    self.response(200, {})
+                    return
                 elif path in ("/api/ping", "/api/state"):
                     pass
                 elif path == "/api/chairs":
@@ -287,10 +318,22 @@ class Handler(SimpleHTTPRequestHandler):
                         y = int(data.get("y", 0))
                         if x not in (-1, 0, 1) or y not in (-1, 0, 1):
                             raise ValueError("Invalid movement.")
-                        ROOM.command(f"move {seat} {x} {y}")
+                        if "round" in data and data["round"] != ROOM.state["round"]:
+                            self.response(200, {})
+                            return
+                        seq = data.get("seq", client.get("move_seq", 0) + 1)
+                        if type(seq) is not int or not 0 < seq < 2**53:
+                            raise ValueError("Invalid input sequence.")
+                        if seq > client.get("move_seq", 0):
+                            client.update(move_seq=seq, input_at=time.monotonic(), moving=bool(x or y))
+                            ROOM.command(f"move {seat} {x} {y}")
                         # Nobody can place bombs before the countdown's "GO!".
-                        if data.get("bomb") and time.monotonic() >= ROOM.starts_at:
+                        if data.get("bomb") and seq > client.get("bomb_seq", 0) and time.monotonic() >= ROOM.starts_at:
+                            client["bomb_seq"] = seq
                             ROOM.command(f"bomb {seat}")
+                    if "seq" in data:
+                        self.response(200, {})
+                        return
                 elif not host:
                     raise ValueError("Only the host can change the lobby or match.")
                 elif path == "/api/offline":
@@ -370,6 +413,7 @@ class Handler(SimpleHTTPRequestHandler):
                     ROOM.layout = layout
                     ROOM.skill = skill
                     ROOM.swap = None
+                    ROOM.departed.clear()
                     ROOM.phase = "game"
                     ROOM.paused = False
                     ROOM.begin_round()
