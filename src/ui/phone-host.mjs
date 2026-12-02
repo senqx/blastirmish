@@ -1,3 +1,4 @@
+import { LanPeer } from './lan-peer.mjs';
 import { roomFrame } from './room-frame.mjs';
 import { VERSION, mismatch } from './version.mjs';
 // A phone hosts its C++ arena through WASM. The native plugin serves the game
@@ -52,6 +53,10 @@ export class PhoneHost {
       nextRoundIn,
       paused,
       state: this.state,
+      rematch: this.vote
+        ? { yes: [...this.vote.yes], left: Math.max(0, Math.ceil(this.vote.end - now())) }
+        : null,
+      closeReason: this.closeReason,
     };
   }
   add(name) {
@@ -93,7 +98,8 @@ export class PhoneHost {
             if (e.data.intent === 'create') throw Error('Use Connect to join this lobby.');
             body = this.add(e.data.nickname);
             this.publish();
-          } else body = this.command(e.path, e.data, e.token);
+          } else if (e.path === 'peer') body = await this.connectPeer(e.token, e.data.sdp);
+          else body = this.command(e.path, e.data, e.token);
         } catch (err) {
           status = 400;
           body = { error: err.message };
@@ -114,6 +120,43 @@ export class PhoneHost {
       throw e;
     }
   }
+  async connectPeer(key, offer) {
+    const c = this.clients.get(key);
+    if (!c || key === this.key || !this.accepting) throw Error('Your lobby session ended.');
+    c.peer?.close();
+    const baseline = {};
+    const peer = new LanPeer(msg => {
+      if (this.clients.get(key) !== c || c.peer !== peer) return;
+      if (msg.input) this.command('input', msg.input, key);
+      else if (Number.isFinite(msg.ping)) {
+        this.command('ping', msg, key);
+        peer.send({ pong: msg.ping });
+      }
+    });
+    c.peer = peer;
+    c.baseline = baseline;
+    try {
+      await peer.accept('offer', offer);
+      const sdp = await peer.describe();
+      if (c.peer !== peer) throw Error('LAN handshake replaced.');
+      return { sdp };
+    } catch (error) {
+      peer.close();
+      throw error;
+    }
+  }
+  pushRoom(room) {
+    for (const c of this.clients.values()) {
+      if (!c.peer?.writable) continue;
+      const frame = roomFrame(c.baseline, c.baseline.frame, room);
+      if (!c.peer.send({ frame })) c.baseline = {};
+    }
+  }
+  emitRoom() {
+    const room = this.snapshot();
+    this.pushRoom(room);
+    this.onRoom(room);
+  }
   publish() {
     this.revision++;
     const owner = this.slots[this.leader];
@@ -125,12 +168,16 @@ export class PhoneHost {
         open: this.phase === 'lobby' && this.slots.some(s => !s),
       })
       .catch(() => {});
-    this.onRoom(this.snapshot());
+    this.emitRoom();
   }
   step() {
     const t = now(),
       dt = Math.min(0.1, t - this.last);
     this.last = t;
+    if (this.phase === 'game' && this.vote && t >= this.vote.end) {
+      this.endVote('Rematch timed out.');
+      return;
+    }
     let changed = false;
     for (const [key, c] of this.clients) {
       const age = t - c.seen;
@@ -167,8 +214,14 @@ export class PhoneHost {
       }
     }
     // RTT and presence changes never invalidate a team-swap revision.
-    if (changed && (this.phase !== 'game' || this.paused)) this.onRoom(this.snapshot());
-    if (this.phase !== 'game' || this.paused) return;
+    if (changed && (this.phase !== 'game' || this.paused)) this.emitRoom();
+    if (this.phase !== 'game' || this.paused) {
+      if (t >= (this.idlePush ?? 0)) {
+        this.idlePush = t + 0.5;
+        this.pushRoom(this.snapshot());
+      }
+      return;
+    }
     if (this.countdown > 0) this.countdown = Math.max(0, this.countdown - dt);
     else if (this.state?.result && !this.state.result.matchOver) {
       this.nextRoundIn -= dt;
@@ -185,14 +238,21 @@ export class PhoneHost {
       }
     } else if (!this.state?.result) this.arena.tick(dt);
     this.sync();
-    this.onRoom(this.snapshot());
+    this.emitRoom();
   }
   sync() {
     const previous = this.state?.result;
     // RemoteArena expects the same wire representation as the desktop host.
     const { fire, ...state } = this.arena;
     this.state = { ...state, fire: [...fire] };
+    if (state.result?.matchOver && !this.vote) this.vote = { end: now() + 22, yes: new Set() };
     if (!previous && state.result && !state.result.matchOver) this.nextRoundIn = 6.8;
+  }
+  endVote(reason) {
+    this.phase = 'closed';
+    this.closeReason = reason;
+    this.vote = null;
+    this.publish();
   }
   config() {
     const slots = this.slots.map((s, i) =>
@@ -204,7 +264,12 @@ export class PhoneHost {
   }
   remove(key) {
     const c = this.clients.get(key);
+    if (this.vote) {
+      this.endVote(this.slots[c.seat].name + ' left the rematch.');
+      return;
+    }
     this.swap = null;
+    c.peer?.close();
     this.clients.delete(key);
     this.slots[c.seat] = null;
     this.links[c.seat] = this.phase === 'game' ? 'Left' : null;
@@ -280,13 +345,24 @@ export class PhoneHost {
       this.publish();
       return { room: this.snapshot() };
     }
+    if (path === 'rematch') {
+      if (!this.vote || this.phase !== 'game') throw Error('Rematch is unavailable.');
+      if (now() >= this.vote.end) this.endVote('Rematch timed out.');
+      else {
+        this.vote.yes.add(c.seat);
+        if ([...this.clients.values()].every(player => this.vote.yes.has(player.seat))) {
+          this.phase = 'lobby';
+          this.state = this.arena = this.vote = null;
+          this.paused = false;
+          this.countdown = this.nextRoundIn = 0;
+        }
+        this.publish();
+      }
+      return {};
+    }
     if (c.seat !== this.leader) throw Error('Only the leader can change the lobby.');
     if (path === 'pause' && this.phase === 'game') this.paused = !!data.paused;
-    else if (path === 'lobby' && this.phase === 'game') {
-      this.phase = 'lobby';
-      this.state = this.arena = null;
-      this.paused = false;
-    } else if (this.phase !== 'lobby') throw Error('Return to the lobby first.');
+    else if (this.phase !== 'lobby') throw Error('Return to the lobby first.');
     else if (path === 'offline') {
       if (key !== this.key || this.clients.size !== 1) throw Error('Another player is connected.');
       this.accepting = false;
@@ -369,10 +445,12 @@ export class PhoneHost {
     if (this.clients.size > 1) {
       this.phase = 'closed';
       this.revision++;
+      this.pushRoom(this.snapshot());
       await this.plugin.advertise({ open: false }).catch(() => {});
       // Give live pollers a chance to distinguish a closed room from Wi-Fi loss.
       await new Promise(resolve => setTimeout(resolve, 650));
     }
+    for (const c of this.clients.values()) c.peer?.close();
     this.clients.clear();
     try {
       await this.listener?.remove();

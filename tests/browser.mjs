@@ -436,6 +436,10 @@ try {
     'Result panel appears after celebration',
   );
   await b.assert(
+    "getComputedStyle(document.querySelector('#resultTitle span')).color === getComputedStyle(document.querySelector('.player[data-id=\"0\"] .player-name')).color",
+    'Round winner uses their scoreboard color',
+  );
+  await b.assert(
     "document.querySelector('#mainMenu').hidden && getComputedStyle(document.querySelector('#resultText')).display==='none' && document.querySelector('#nextRound').textContent.startsWith('Round 2')",
     'Between rounds the card only names the winner and announces the next round',
   );
@@ -484,11 +488,15 @@ try {
     "!document.querySelector('#overlay').hidden && document.querySelector('#resultTitle').textContent==='You win the match!'",
   );
   await b.assert(
-    "!document.querySelector('#rematch').hidden && document.querySelector('#nextRound').hidden && !document.querySelector('#toLobby').hidden && !document.querySelector('#mainMenu').hidden",
-    'A finished match offers rematch, lobby and main menu',
+    "!document.querySelector('#rematch').hidden && document.querySelector('#nextRound').hidden && !document.querySelector('#toLobby') && !document.querySelector('#mainMenu').hidden",
+    'A finished casual match offers rematch and main menu',
   );
   await restoreTick();
   await b.click('#rematch');
+  await b.wait(
+    "!document.querySelector('#lobbyPanel').hidden && !document.querySelector('#overlay').hidden",
+  );
+  await b.click('#launchMatch');
   await b.wait("document.querySelector('#overlay').hidden");
   await b.wait('readState().time > .1');
   await b.assert(

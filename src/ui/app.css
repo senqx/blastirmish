@@ -125,7 +125,7 @@ button:focus-visible {
   border-radius: 50%;
   background: var(--color);
 }
-.player span:last-child {
+.player .score-count {
   color: #e7d6b9;
   margin-left: 7px;
   font-variant-numeric: tabular-nums;
@@ -328,7 +328,7 @@ button:focus-visible {
     padding: 8px;
     gap: 4px;
   }
-  .player span:last-child {
+  .player .score-count {
     margin-left: 3px;
   }
   .attributes {
@@ -496,7 +496,7 @@ button:focus-visible {
 .player {
   min-width: 0;
 }
-.player span:last-child {
+.player .score-count {
   flex-shrink: 0;
 }
 .action-control {
@@ -545,7 +545,7 @@ button:focus-visible {
     font-size: 9px;
     gap: 3px;
   }
-  .player span:last-child {
+  .player .score-count {
     margin-left: 1px;
   }
   .brand {
@@ -3557,4 +3557,40 @@ body.full-screen-play .drag-pad {
   font-weight: 600;
   color: #c5d8e4;
   white-space: nowrap;
+}
+
+.signal-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.9em;
+  margin-inline-end: 0.35em;
+  vertical-align: baseline;
+}
+.signal-bars i {
+  width: 3px;
+  border-radius: 1px;
+  background: #6e8191;
+  opacity: 0.32;
+}
+.signal-bars i:nth-child(1) {
+  height: 42%;
+}
+.signal-bars i:nth-child(2) {
+  height: 70%;
+}
+.signal-bars i:nth-child(3) {
+  height: 100%;
+}
+.bars-1 i:first-child {
+  background: #ff827e;
+  opacity: 1;
+}
+.bars-2 i:nth-child(-n + 2) {
+  background: #ffd271;
+  opacity: 1;
+}
+.bars-3 i {
+  background: #71e3ae;
+  opacity: 1;
 }

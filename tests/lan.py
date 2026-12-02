@@ -182,5 +182,33 @@ room.phase = "game"
 room.state = {"result": {"matchOver": True}}
 room.advance(300.0, 0.05)
 room.advance(400.0, 0.05)
-assert room.phase == "game", "A finished match waits for the leader"
+assert room.phase == "game", "The shared round timer does not advance a finished match"
 print("PASS automatic next round, paused countdown and lobby fallback")
+
+from scripts.serve_lan import LanRoom
+
+def finished():
+    room = LanRoom(None)
+    room.phase = "game"
+    room.state = {"result": {"matchOver": True}}
+    for seat in range(4):
+        room.clients[str(seat)] = {"seat":seat, "seen":time.monotonic()}
+        room.slots[seat] = {"kind":"human", "name":str(seat)}
+    room.advance(time.monotonic(), 0)
+    return room
+
+room = finished()
+for seat in [0, 1, 1, 2]:
+    room.vote(seat)
+assert room.phase == "game" and room.snapshot()["rematch"]["yes"] == [0, 1, 2]
+room.vote(3)
+assert room.phase == "lobby" and room.state is None and len(room.clients) == 4
+room = finished()
+room.vote(3)
+room.leave("1")
+assert room.phase == "closed" and room.snapshot()["closeReason"]
+room = finished()
+room.vote(0)
+room.advance(room.vote_end, 0)
+assert room.phase == "closed" and not room.votes
+print("PASS four-human rematch, duplicate votes, decline and authoritative timeout")

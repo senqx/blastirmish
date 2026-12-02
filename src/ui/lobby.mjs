@@ -1,3 +1,4 @@
+import { signalBars } from './link-quality.mjs';
 import { installRanked } from './ranked.mjs';
 import { roomCode, parseRoomCode } from './room-code.mjs';
 import { VERSION, mismatch } from './version.mjs';
@@ -326,7 +327,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     page = next;
     const info = PAGES[next];
     for (const [key, { panel }] of Object.entries(PAGES)) el(panel).hidden = key !== next;
-    for (const id of ['rematch', 'nextRound', 'toLobby', 'mainMenu', 'matchStandings', 'rankAgain'])
+    for (const id of ['rematch', 'nextRound', 'mainMenu', 'matchStandings', 'rankAgain'])
       el(id).hidden = true;
     el('flowBack').hidden = next === 'home';
     document.querySelector('.flow-card').classList.toggle('lobby-view', next === 'lobby');
@@ -341,7 +342,14 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     if (next === 'nickname') setTimeout(() => el('nickname').focus(), 0);
     if (next === 'lobby' || next === 'map') mountPicker(next === 'lobby');
   }
+  let matchRadio = false;
+  function setMatchRadio(active) {
+    if (active === matchRadio) return;
+    matchRadio = active;
+    native?.matchRadio?.({ active })?.catch(() => {});
+  }
   function disconnect() {
+    setMatchRadio(false);
     if (client) closing = client.leave().catch(() => {});
     client = null;
     room = null;
@@ -393,7 +401,11 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
           ? 'YOU'
           : 'PLAYER';
     const link = !bot && filled && client?.linkLabel?.(seat);
-    if (link) role.textContent += ' · ' + link;
+    if (link) {
+      role.append(' · ');
+      role.insertAdjacentHTML('beforeend', signalBars(link));
+      role.append(link);
+    }
     row.append(figure, name, role);
     const action = (className, text, onclick) => {
       const button = document.createElement('button');
@@ -538,6 +550,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   }
   function applyRoom(next) {
     if (room && next.revision < room.revision) return;
+    if (room?.phase !== next.phase || room?.revision !== next.revision)
+      setMatchRadio(
+        next.phase === 'game' && next.slots.filter(s => s?.kind === 'human').length > 1,
+      );
     if (next.links && client instanceof LanClient) client.links = next.links;
     if (next.phase === 'game' && room?.phase === 'game' && room.revision === next.revision) {
       room = next;
@@ -551,10 +567,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     );
     setup.mode = next.mode;
     setup.skill = next.skill;
-    if (next.phase === 'closed') return onDisconnect('The host left the room.');
+    if (next.phase === 'closed') return onDisconnect(next.closeReason || 'The host left the room.');
     if (next.phase === 'game') return onRemote(next, client);
     onWaiting();
-    if (page !== 'lobby') show('lobby');
+    if (document.body.dataset.menuPage !== 'lobby') show('lobby');
     render();
   }
 

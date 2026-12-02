@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One guest LAN room, static game assets and an authoritative native engine."""
-import argparse, json, secrets, threading, time, socket, ipaddress
+import argparse, math, json, secrets, threading, time, socket, ipaddress
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
@@ -18,11 +18,51 @@ class LanRoom(Room):
     def __init__(self, engine):
         super().__init__(engine)
         self.departed = set()
+        self.vote_end = None
+        self.votes = set()
+        self.close_reason = None
+
+    def end_vote(self, phase, reason=None):
+        self.phase = phase
+        self.close_reason = reason
+        self.votes.clear()
+        self.vote_end = None
+        self.state = None
+        self.paused = False
+        self.result_at = None
+        self.revision += 1
+
+    def advance(self, now, elapsed):
+        if self.phase == "game" and self.state and (self.state["result"] or {}).get("matchOver"):
+            if self.vote_end is None:
+                self.vote_end = now + 22
+            elif now >= self.vote_end:
+                self.end_vote("closed", "Rematch timed out.")
+            return
+        super().advance(now, elapsed)
+
+    def vote(self, seat):
+        if self.phase != "game" or not self.state or not (self.state["result"] or {}).get("matchOver"):
+            raise ValueError("Rematch is unavailable.")
+        now = time.monotonic()
+        self.advance(now, 0)
+        if self.vote_end is None:
+            raise ValueError("Rematch is unavailable.")
+        self.votes.add(seat)
+        if all(c["seat"] in self.votes for c in self.clients.values()):
+            self.end_vote("lobby")
+        else:
+            self.revision += 1
 
     def leave(self, token):
         if token in self.clients and self.phase == "game":
-            self.departed.add(self.clients[token]["seat"])
+            seat = self.clients[token]["seat"]
+            self.departed.add(seat)
+            if self.state and (self.state["result"] or {}).get("matchOver"):
+                self.end_vote("closed", self.slots[seat]["name"] + " left the rematch.")
         super().leave(token)
+        if not self.clients:
+            self.close_reason = None
     def snapshot(self):
         room = super().snapshot()
         now = time.monotonic()
@@ -31,7 +71,9 @@ class LanRoom(Room):
             age = now - c["seen"]
             links[c["seat"]] = ("Disconnected" if age > 8 else "Away" if c.get("away")
                 else "Reconnecting" if age > 4 else f'{c["ms"]} ms' if "ms" in c else "Measuring")
-        return {**room, "links": links}
+        vote = None if self.vote_end is None else {
+            "yes": sorted(self.votes), "left": max(0, math.ceil(self.vote_end - now))}
+        return {**room, "links": links, "rematch": vote, "closeReason": self.close_reason}
 
     def ticker(self):
         previous = time.monotonic()
@@ -44,7 +86,7 @@ class LanRoom(Room):
                     if self.phase == "game" and c.get("moving") and now - c["input_at"] > 0.55:
                         self.command(f'move {c["seat"]} 0 0')
                         c["moving"] = False
-                    if now - c["seen"] > 90 and (self.phase == "lobby" or abandoned):
+                    if now - c["seen"] > 90 and (self.phase != "game" or abandoned):
                         print(f'LAN timeout: seat {c["seat"]}', flush=True)
                         self.leave(token)
                 if (
@@ -334,6 +376,8 @@ class Handler(SimpleHTTPRequestHandler):
                     if "seq" in data:
                         self.response(200, {})
                         return
+                elif path == "/api/rematch":
+                    ROOM.vote(seat)
                 elif not host:
                     raise ValueError("Only the host can change the lobby or match.")
                 elif path == "/api/offline":
@@ -417,15 +461,6 @@ class Handler(SimpleHTTPRequestHandler):
                     ROOM.phase = "game"
                     ROOM.paused = False
                     ROOM.begin_round()
-                    ROOM.revision += 1
-                elif path == "/api/lobby":
-                    # Rounds continue automatically; a finished match returns to the lobby.
-                    if not ROOM.state or not (ROOM.state["result"] or {}).get(
-                        "matchOver"
-                    ):
-                        raise ValueError("The match is still running.")
-                    ROOM.phase = "lobby"
-                    ROOM.paused = False
                     ROOM.revision += 1
                 elif path == "/api/pause":
                     ROOM.set_paused(bool(data.get("paused")))

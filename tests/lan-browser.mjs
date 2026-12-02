@@ -121,6 +121,11 @@ try {
       async selectCode({ip,port}){if(ip!==3232235778 || port!==5555)throw Error("Wrong code endpoint");return {url:"http://192.168.1.2:5555"};},
       async discover(){return {servers:!parent.listening || !parent.ad.open || parent.hideDiscovery?[]:[{...parent.ad,url:'http://192.168.1.2:'+parent.hostPort,version:(await (await parent.fetch('/build.json')).json()).version}]}},
       async roomRequest({endpoint,path,token,data}){
+        if(path==='peer' && parent.blockDirect) throw Error('Direct channel unavailable');
+        if(path==='state'){
+          parent.polls=(parent.polls||0)+1;
+          await new Promise(r=>setTimeout(r,100));
+        }
         if(parent.cutWifi) throw Error('Wi-Fi offline');
         if(!parent.listening || endpoint!=='http://192.168.1.2:'+parent.hostPort)throw Error('Wrong native peer');
         const response=await parent.fetch('/api/'+path,{method:'POST',headers:{Authorization:'Bearer '+token},body:JSON.stringify(data)});
@@ -241,11 +246,16 @@ try {
   await b.wait(
     "window.guestRoom.state.time>.8 && document.querySelector('#countdown').hidden && phone.contentDocument.querySelector('#countdown').hidden",
   );
-  await b.assert(
-    'window.deltaBytes < window.fullBytes / 2',
-    'Phone sends smaller updates after the first full board',
+  await b.wait('guest.streaming && guest.direct.channel.readyState==="open"');
+  await b.js(`window.pushCount=0;window.pushStart=performance.now();window.startPolls=window.polls;
+    guest.direct.channel.addEventListener('message',e=>{if(JSON.parse(e.data).frame) window.pushCount++})`);
+  await b.delay(2000);
+  const sample = await b.js(
+    '({hz:pushCount*1000/(performance.now()-pushStart),polls:polls-startPolls})',
   );
-  console.log('Sample phone snapshot/delta bytes:', await b.js('[fullBytes,deltaBytes]'));
+  if (sample.hz < 14 || sample.polls > 1)
+    throw Error('State stream stalled: ' + JSON.stringify(sample));
+  console.log('Pushed state updates/sec with 100 ms RPC delay:', sample);
   // Deliver a stop before an older move. The late request must not restart the player.
   await b.js(`(async()=>{
     const seq=guest.inputSeq+100, p=guestRoom.state.players[guest.seat];
@@ -274,10 +284,24 @@ try {
   await b.js(
     "phone.contentWindow.clearInterval(nativeClock);delete document.hidden;window.suspendRoomTimer=false;document.dispatchEvent(new Event('visibilitychange'))",
   );
-  await b.js('window.dropNextPoll=true');
-  await b.wait('!window.dropNextPoll');
-  await b.js('guest.input(-1,0,true)');
+  await b.assert(
+    '!!phone.contentDocument.querySelector(".player-link .signal-bars")',
+    'Measured game link displays quality bars',
+  );
+  await b.js('guest.input(0,0,true,guestRoom.state.round)');
   await b.wait('guestRoom.state.bombs.some(b=>b.owner===guest.seat)');
+  await b.js('window.blockDirect=true;guest.direct.close();window.dropNextPoll=true');
+  await b.wait('!window.dropNextPoll && !guest.streaming');
+  await b.js('window.startPolls=polls;window.pollStart=performance.now()');
+  await b.delay(2000);
+  console.log(
+    'Fallback requests/sec with same 100 ms delay:',
+    await b.js('(polls-startPolls)*1000/(performance.now()-pollStart)'),
+  );
+  await b.assert(
+    'deltaBytes < fullBytes/2',
+    'Polling fallback resynchronizes and resumes compact deltas',
+  );
   await b.assert(
     'guestRoom.state.players.filter(p=>p.active).length===3',
     'Phone host and polling guest share a C++ match with the retained bot',
@@ -291,15 +315,45 @@ try {
   await b.wait(
     "!phone.contentDocument.querySelector('#players').textContent.includes('No link') && !document.querySelector('#players').textContent.includes('Disconnected')",
   );
+  await b.wait("phone.contentDocument.querySelector('#players').textContent.includes('ms')");
   await b.assert(
     "phone.contentDocument.querySelector('#players').textContent.includes('ms')",
     'Guest resumes its seat and measured RTT after a Wi-Fi outage',
   );
-  await b.js("phone.contentDocument.querySelector('#confirmLeave').click()");
-  await b.wait("document.querySelector('#players').textContent.includes('Left')");
-  await b.js('phone.remove()');
-  await b.js("document.querySelector('#confirmLeave').click()");
-  await b.wait('!window.listening');
+  // End the engine match on demand; room protocol, two UIs and votes remain real.
+  await b.js(`(async()=>{
+    const {PhoneHost}=await import('/phone-host.mjs');
+    const sync=PhoneHost.prototype.sync;
+    PhoneHost.prototype.sync=function(){
+      if(window.finishMatch) this.arena.result={winner:0,matchWinner:0,matchOver:true};
+      sync.call(this);
+    };
+    window.finishMatch=true;
+    document.querySelector('#resume').click();
+  })()`);
+  await b.wait(
+    "!document.querySelector('#overlay').hidden && !phone.contentDocument.querySelector('#rematch').hidden",
+  );
+  await b.js("phone.contentDocument.querySelector('#rematch').click()");
+  await b.wait(
+    "phone.contentDocument.querySelector('#rematch').disabled && document.querySelector('#resultText').textContent.includes('Phone 2')",
+  );
+  await b.js("window.finishMatch=false;document.querySelector('#rematch').click()");
+  await b.wait(
+    "!document.querySelector('#lobbyPanel').hidden && !phone.contentDocument.querySelector('#lobbyPanel').hidden",
+  );
+  await b.assert(
+    "document.querySelector('#lobbyCount').textContent==='3 / 4 players'",
+    'Unanimous human rematch returns both players and bot to their shared lobby',
+  );
+  await b.js("window.finishMatch=true;document.querySelector('#launchMatch').click()");
+  await b.wait(
+    "!document.querySelector('#rematch').hidden && !phone.contentDocument.querySelector('#mainMenu').hidden",
+  );
+  await b.js("phone.contentDocument.querySelector('#mainMenu').click()");
+  await b.wait(
+    "document.body.dataset.menuPage==='home' && phone.contentDocument.body.dataset.menuPage==='home' && !window.listening",
+  );
   if (b.errors.length) throw new Error(b.errors.join('\n'));
   console.log('LAN browser checks passed');
 } finally {

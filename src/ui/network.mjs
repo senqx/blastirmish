@@ -1,3 +1,4 @@
+import { LanPeer } from './lan-peer.mjs';
 import { readFrame } from './room-frame.mjs';
 import { VERSION, mismatch } from './version.mjs';
 class PeerUnreachable extends Error {}
@@ -16,6 +17,11 @@ export class LanClient {
     this.lastInput = '';
     this.lastSent = 0;
     this.inputSeq = this.inFlight = 0;
+  }
+  get transportLabel() {
+    if (!this.pollSession || !this.peer) return '';
+    if (this.unreachable) return 'LAN · Reconnecting';
+    return this.streaming ? 'LAN · Direct stream' : 'LAN · Polling';
   }
   linkLabel(seat) {
     if (this.unreachable) return seat === this.seat ? 'No link' : 'Unreachable';
@@ -101,32 +107,104 @@ export class LanClient {
         ack = -1,
         revision = reply.room.revision,
         misses = 0;
-      const poll = async () => {
+      const deliver = room => {
+        const linksChanged = String(room.links) !== String(previous.links);
+        previous = room;
+        if (this.unreachable) {
+          this.unreachable = false;
+          this.onLink?.();
+        }
+        misses = 0;
+        this.leader = room.leader;
+        if (linksChanged || room.phase === 'game' || room.revision !== revision) this.onRoom(room);
+        revision = room.revision;
+      };
+      // Keep the HTTP fallback warm until the first authoritative push arrives.
+      // An in-flight fallback reply must never overwrite a newer pushed frame.
+      let generation = 0,
+        retryAt = 0,
+        lastFrame = 0,
+        lastPong = -1,
+        directAck = -1,
+        directRoom;
+      const connect = async () => {
+        if (!this.peer || !globalThis.RTCPeerConnection || performance.now() < retryAt) return;
+        retryAt = performance.now() + 15000;
+        let peer;
         try {
-          const sent = performance.now();
-          const packet = await this.request('state', { ack, ...metrics() });
-          const room = readFrame(previous, ack, packet);
-          const linksChanged = String(room.links) !== String(previous.links);
-          previous = room;
-          ack = packet.frame ?? -1;
+          this.direct?.close();
+          peer = new LanPeer(packet => {
+            if (this.pollSession !== session || this.direct !== peer) return;
+            if (packet.pong !== undefined) {
+              if (
+                Number.isFinite(packet.pong) &&
+                packet.pong > lastPong &&
+                packet.pong <= this.pingSent
+              ) {
+                lastPong = packet.pong;
+                measured(performance.now() - packet.pong);
+              }
+              return;
+            }
+            const room = readFrame(directRoom, directAck, packet.frame);
+            directAck = packet.frame.frame;
+            directRoom = room;
+            generation++;
+            lastFrame = performance.now();
+            this.streaming = true;
+            deliver(room);
+          });
+          this.direct = peer;
+          directAck = -1;
+          directRoom = null;
+          const offer = await peer.describe();
           if (this.pollSession !== session) return;
-          measured(performance.now() - sent);
-          if (this.unreachable) {
-            this.unreachable = false;
-            this.onLink?.();
+          const { sdp } = await this.request('peer', { sdp: offer });
+          if (this.pollSession === session) await peer.accept('answer', sdp);
+        } catch {
+          peer?.close(); // Some Wi-Fi policies disable direct data channels.
+        }
+      };
+      const poll = async () => {
+        if (this.pollSession !== session) return;
+        if (
+          this.streaming &&
+          this.direct?.channel.readyState === 'open' &&
+          performance.now() - lastFrame < 1600
+        ) {
+          this.pingSent = performance.now();
+          this.direct.send({ ping: this.pingSent, ...metrics() });
+          this.pollTimer = setTimeout(poll, 500);
+          return;
+        }
+        if (this.streaming) {
+          this.direct?.close();
+          this.streaming = false;
+          ack = -1;
+          retryAt = performance.now() + 1500;
+        }
+        void connect();
+        try {
+          const sent = performance.now(),
+            before = generation;
+          const packet = await this.request('state', { ack, ...metrics() });
+          if (this.pollSession !== session) return;
+          if (generation === before) {
+            const room = readFrame(previous, ack, packet);
+            ack = packet.frame ?? -1;
+            measured(performance.now() - sent);
+            deliver(room);
           }
-          misses = 0;
-          this.leader = room.leader;
-          if (linksChanged || room.phase === 'game' || room.revision !== revision)
-            this.onRoom(room);
-          revision = room.revision;
+          if (this.pollSession !== session) return;
           this.pollTimer = setTimeout(
             poll,
-            room.phase === 'game' ? Math.max(0, 1000 / 30 - (performance.now() - sent)) : 300,
+            previous.phase === 'game' ? Math.max(0, 1000 / 30 - (performance.now() - sent)) : 300,
           );
         } catch (e) {
           if (this.pollSession !== session) return;
-          if (e instanceof PeerUnreachable) {
+          if (this.streaming) {
+            this.pollTimer = setTimeout(poll, 0);
+          } else if (e instanceof PeerUnreachable) {
             if (++misses >= 2 && !this.unreachable) {
               this.unreachable = true;
               this.onLink?.();
@@ -174,6 +252,7 @@ export class LanClient {
       return;
     }
     const data = { x, y, bomb, seq: ++this.inputSeq, round };
+    if (this.streaming && this.direct?.send({ input: data })) return;
     if (this.inFlight >= 2) {
       // Keep the latest intent, not a backlog of obsolete thumb positions.
       if (this.queued?.round === round && this.queued?.bomb) data.bomb = true;
@@ -197,6 +276,8 @@ export class LanClient {
     if (this.visibility) document.removeEventListener('visibilitychange', this.visibility);
     this.queued = null;
     this.pollSession = null;
+    this.streaming = false;
+    this.direct?.close();
     clearTimeout(this.pollTimer);
     clearInterval(this.heartbeat);
     this.heartbeat = null;

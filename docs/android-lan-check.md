@@ -33,7 +33,7 @@ java -cp build-native/tmp senqx.blastirmish.LobbyBroadcastTest eth0
 
 Replace `eth0` with the active LAN interface.
 
-## During the match (1.0.15 LAN preview)
+## During the match (1.0.16 LAN preview)
 
 | Scenario | What to check |
 | --- | --- |
@@ -47,3 +47,29 @@ Replace `eth0` with the active LAN interface.
 | Host is force-stopped, loses power, or changes network/address | The old endpoint cannot keep serving the match. There is no host migration or saved live arena. Create a new lobby. |
 
 Use two actual handsets for the Chrome and Wi-Fi checks. Browser integration tests can suspend the JavaScript room timer, exercise the Android tick event, and drop messages, but cannot reproduce Android firmware's background process policy.
+
+## Hotspot latency check
+
+Install the same test APK on both phones. On the guest, pause and look above
+“Paused”: **LAN · Direct stream** means host ticks and controls travel on a
+persistent WebRTC data channel; **LAN · Polling** means the HTTP fallback is
+in use. Both work without an internet relay. The host still decides movement,
+collisions, bomb placement, and results. Pausing the guest locally doesn't
+pause the host's engine.
+
+During play, note the guest's usual RTT and spikes over a minute, then swap
+hosts and repeat. This is an application round trip (including both game
+runtimes), not Wi-Fi signal strength or input-to-display delay. Direct mode
+times an echo on the game channel; fallback times the state RPC. Up to 60 ms
+shows three green bars, 61–120 ms two yellow, above 120 ms one red.
+Host, away and disconnected states are labeled rather than assigned a made-up
+ping. Interrupt Wi-Fi and reconnect during a round: the guest should retain
+its seat, resume on a complete snapshot and renegotiate direct mode when
+possible. Low-latency Wi-Fi mode is requested during human LAN matches on
+Android 10+; whether it affects a tethering radio depends on the handset.
+
+After a casual match, have one guest tap Rematch. The other players should
+see their name and the countdown. The last human vote restores the shared
+lobby with its seats intact; it does not start the next game. Repeat once
+with a player choosing Main menu and once with someone ignoring the vote:
+everyone should land on the main menu. Bots never cast a vote.

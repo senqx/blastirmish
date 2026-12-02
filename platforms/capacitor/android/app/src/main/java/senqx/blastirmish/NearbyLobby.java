@@ -87,6 +87,11 @@ public class NearbyLobby extends Plugin {
             hostNetwork = network;
             address = ipv4(network).getAddress();
             server = new NanoHTTPD(address.getHostAddress(), 0) {
+                @Override protected ClientHandler createClientHandler(Socket socket, InputStream stream) {
+                    // Small RPC replies should not wait for the previous segment's ACK.
+                    try { socket.setTcpNoDelay(true); } catch (SocketException ignored) {}
+                    return super.createClientHandler(socket, stream);
+                }
                 @Override public Response serve(IHTTPSession s) { return handle(s); }
             };
             server.start(4000, true);
@@ -111,6 +116,25 @@ public class NearbyLobby extends Plugin {
             services.publish(advert,hostNetwork);
             call.resolve(new JSObject().put("url", "http://" + address.getHostAddress() + ":" + port));
         } catch (Exception e) { shutdown(); call.reject("LAN unavailable: " + e.getMessage()); }
+    }
+    private WifiManager.WifiLock matchLock;
+    private synchronized void setMatchRadio(boolean active) {
+        if (!active) {
+            if (matchLock != null && matchLock.isHeld()) matchLock.release();
+            matchLock=null;
+            return;
+        }
+        if (matchLock!=null || android.os.Build.VERSION.SDK_INT<29) return;
+        WifiManager wifi=(WifiManager)getContext().getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        if (wifi==null) return;
+        try {
+            matchLock=wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY,"Blastirmish match");
+            matchLock.acquire();
+        } catch (RuntimeException unsupported) { matchLock=null; }
+    }
+    @PluginMethod public void matchRadio(PluginCall call) {
+        setMatchRadio(call.getBoolean("active", false));
+        call.resolve();
     }
     private WifiManager.MulticastLock multicast(String tag) {
         WifiManager wifi=(WifiManager)getContext().getApplicationContext().getSystemService(Context.WIFI_SERVICE);
@@ -212,7 +236,7 @@ public class NearbyLobby extends Plugin {
             if (peer != null) { roomIds.clear(); selected.clear(); selected.put(endpoint,peer); }
         }
         Network network = selected.get(endpoint);
-        if (network == null || !path.matches("version|join|state|chairs|input|ping|configure|start|leave|pause|leader|lobby")) {
+        if (network == null || !path.matches("version|join|peer|state|chairs|input|ping|configure|start|leave|pause|leader|rematch")) {
             call.reject("Find the lobby in Connect and try again."); return;
         }
         transport.execute(() -> {
@@ -318,7 +342,7 @@ public class NearbyLobby extends Plugin {
                 };
                 return NanoHTTPD.newChunkedResponse(NanoHTTPD.Response.Status.OK,mime,getContext().getAssets().open("public"+path));
             }
-            if (s.getMethod()!=NanoHTTPD.Method.POST || !path.matches("/api/(join|state|chairs|input|ping|configure|start|leave|pause|leader|lobby)"))
+            if (s.getMethod()!=NanoHTTPD.Method.POST || !path.matches("/api/(join|peer|state|chairs|input|ping|configure|start|leave|pause|leader|rematch)"))
                 return error(NanoHTTPD.Response.Status.NOT_FOUND,"Unknown room command.");
             String origin=s.getHeaders().get("origin");
             if(origin!=null && !origin.equals("http://"+authority))
@@ -346,6 +370,7 @@ public class NearbyLobby extends Plugin {
         call.resolve();
     }
     private void shutdown(){
+        setMatchRadio(false);
         advert=null;
         services.publish(null,null);
         hostNetwork=null;

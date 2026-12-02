@@ -1,3 +1,4 @@
+import { signalBars } from './link-quality.mjs';
 import { installScrollCues } from './scroll-cues.mjs';
 import { paintScene } from './depth.mjs';
 import { RemoteArena } from './network.mjs';
@@ -188,7 +189,8 @@ floorContext.translate(PAD, PAD);
 let terrainArena = null,
   terrainRevision = -1,
   playersSignature = '';
-let matchConfig = null,
+let voteState = null,
+  localVoteEnd = 0,
   humanId = 0,
   remoteClient = null,
   localPause = false,
@@ -224,6 +226,8 @@ async function keepAwake(on) {
 }
 function leaveMatch() {
   audio.music('menu');
+  voteState = null;
+  localVoteEnd = 0;
   sandbox.show(false);
   running = false;
   game = null;
@@ -264,13 +268,15 @@ const lobby = installLobby({
     config.names.forEach((name, i) => (names[i] = name || `Bot ${i}`));
     humanId = 0;
     remoteClient = null;
-    matchConfig = config;
+
     game = newMatch(config);
     start();
   },
   onRemote: (room, client) => {
     humanId = client.seat;
     remoteClient = client;
+    voteState = room.rematch;
+    if (voteState) localVoteEnd = performance.now() + voteState.left * 1000;
     room.slots.forEach((slot, i) => {
       if (slot) names[i] = slot.name || `Bot ${i}`;
     });
@@ -464,34 +470,24 @@ function showResult(result) {
   lobby.showResult();
   const you = id => id === humanId && !game.teamMode;
   setText('flowEyebrow', result.matchOver ? 'MATCH OVER' : `ROUND ${game.round} OF 7`);
+  const stage = result.matchOver ? 'match' : 'round';
+  if (champion === null) setText('resultTitle', result.matchOver ? 'Match drawn' : 'Round drawn');
+  else {
+    const name = document.createElement('span');
+    name.textContent = you(champion) ? 'You' : winnerName(champion);
+    name.style.color = game.teamMode
+      ? [colors[0], colors[1]][game.players[champion].team]
+      : colors[champion];
+    el('resultTitle').replaceChildren(
+      name,
+      ` ${you(champion) ? 'win' : 'wins'} the ${stage}${you(champion) && result.matchOver ? '!' : ''}`,
+    );
+  }
   if (result.matchOver) {
-    const winner = result.matchWinner;
-    setText(
-      'resultTitle',
-      winner === null
-        ? 'Match drawn'
-        : you(winner)
-          ? 'You win the match!'
-          : `${winnerName(winner)} wins the match`,
-    );
-    setText(
-      'resultText',
-      winner === null
-        ? 'Seven rounds, and still level at the top.'
-        : remoteClient
-          ? 'The lobby leader can take everyone back to the lobby.'
-          : 'Play again with the same lineup and arena, or change the setup.',
-    );
+    if (!remoteClient) localVoteEnd = performance.now() + 22000;
+    el('rematch').disabled = false;
   } else {
     const winner = result.winner;
-    setText(
-      'resultTitle',
-      winner === null
-        ? 'Round drawn'
-        : you(winner)
-          ? 'You win the round'
-          : `${winnerName(winner)} wins the round`,
-    );
     setText(
       'resultText',
       winner === null
@@ -499,12 +495,11 @@ function showResult(result) {
         : 'First to three round wins takes the match.',
     );
   }
-  // Rounds continue on their own. Offline matches end with a rematch; LAN
-  // matches return everyone to the shared lobby, chosen by the leader.
+  // A match ends with a vote; individual rounds still advance automatically.
   // Between rounds the card only names the winner and announces the next
   // round; leaving is in the pause menu, so it is not offered here.
   document.body.classList.toggle('round-break', !result.matchOver);
-  el('rematch').hidden = !result.matchOver || !!remoteClient;
+  el('rematch').hidden = !result.matchOver || !!remoteClient?.ranked;
   el('matchStandings').hidden = !result.matchOver;
   if (result.matchOver) {
     const podium = game.players
@@ -558,8 +553,6 @@ function showResult(result) {
     }
   }
   el('rankAgain').hidden = !result.matchOver || !remoteClient?.ranked;
-  el('toLobby').hidden = !result.matchOver || !!remoteClient?.ranked;
-  el('toLobby').disabled = !isLeader();
   el('mainMenu').hidden = !result.matchOver;
   el('nextRound').hidden = result.matchOver;
   setText('nextRound', `Round ${game.round + 1} is coming up`);
@@ -572,13 +565,30 @@ function nextRound() {
   game.resetRound();
   start();
 }
+function renderRematch() {
+  if (remoteClient?.ranked || !shownResult || !game?.result?.matchOver) return;
+  const left = localVoteEnd ? Math.ceil((localVoteEnd - performance.now()) / 1000) : null;
+  // A host that has exited cannot notify a guest whose Wi-Fi was off.
+  // Allow the final lobby transition to arrive before expiring the guest locally.
+  if (left !== null && left <= (remoteClient ? -3 : 0)) return showMainMenu();
+  const yes = voteState?.yes || [];
+  const agreed = yes.includes(humanId);
+  setText('rematch', agreed ? 'Rematch requested' : 'Rematch');
+  el('rematch').disabled = agreed;
+  const votes = yes.map(id => (id === humanId ? 'You' : names[id]));
+  const status = votes.length
+    ? votes.join(', ') + (votes.length === 1 && !agreed ? ' wants' : ' want') + ' a rematch'
+    : 'Rematch returns to the lobby';
+  setText('resultText', left == null ? status : status + ' · ' + Math.max(0, left) + 's');
+}
 el('rematch').onclick = () => {
-  game = newMatch(matchConfig);
-  start();
-};
-el('toLobby').onclick = () => {
-  if (remoteClient)
-    return remoteClient.request('lobby').catch(e => setText('resultText', e.message));
+  if (remoteClient) {
+    const client = remoteClient;
+    return client.request('rematch').catch(e => {
+      if (remoteClient === client) setText('resultText', e.message);
+    });
+  }
+  if (performance.now() >= localVoteEnd) return showMainMenu();
   leaveMatch();
   lobby.returnToLobby();
 };
@@ -1706,6 +1716,7 @@ function updateHud() {
   if (game.sandbox) sandbox.render();
   setText('pauseLabel', paused ? 'Resume' : 'Pause');
   el('pauseMenu').hidden = !(paused && running);
+  if (paused) setText('pauseConnection', remoteClient?.transportLabel || 'TAKE A BREATHER');
   el('pause').setAttribute('aria-label', paused ? 'Resume game' : 'Pause game');
   const arenaInfo = ARENAS.find(a => a.id === game.arena);
   setText(
@@ -1791,7 +1802,7 @@ function updateHud() {
       .sort((l, r) => game.scores[r.id] - game.scores[l.id] || l.id - r.id)
       .map(p => {
         const status = `${game.teamMode ? (p.team === 0 ? ', Team Mint' : ', Team Amber') : ''}${p.alive ? '' : ', out'}`;
-        return `<div class="player ${p.alive ? '' : 'is-out'}${game.teamMode ? ` team-${p.team}` : ''}" data-id="${p.id}" style="--color:${colors[p.id]}" aria-label="${escapeText(names[p.id])}${status}, ${game.scores[p.id]} of 3 round wins"><span class="player-identity"><span class="player-name">${escapeText(names[p.id])}</span>${links[p.id] ? `<small class="player-link">${escapeText(links[p.id])}</small>` : ''}</span><span class="round-pips">${[0, 1, 2].map(i => `<i class="${i < game.scores[p.id] ? 'earned' : ''}"></i>`).join('')}</span><span class="score-count">${game.scores[p.id]} / 3</span></div>`;
+        return `<div class="player ${p.alive ? '' : 'is-out'}${game.teamMode ? ` team-${p.team}` : ''}" data-id="${p.id}" style="--color:${colors[p.id]}" aria-label="${escapeText(names[p.id])}${status}, ${game.scores[p.id]} of 3 round wins"><span class="player-identity"><span class="player-name">${escapeText(names[p.id])}</span>${links[p.id] ? `<small class="player-link">${signalBars(links[p.id])}${escapeText(links[p.id])}</small>` : ''}</span><span class="round-pips">${[0, 1, 2].map(i => `<i class="${i < game.scores[p.id] ? 'earned' : ''}"></i>`).join('')}</span><span class="score-count">${game.scores[p.id]} / 3</span></div>`;
       })
       .join('');
     trackScoreList();
@@ -1859,6 +1870,7 @@ export function renderFrame(now) {
   lastCount = count;
   if (ducked !== (running && paused)) audio.duck((ducked = running && paused));
   setText('countdown', intro > 0 ? String(Math.ceil(intro)) : 'GO!');
+  renderRematch();
   if (game) {
     draw();
     updateHud();
