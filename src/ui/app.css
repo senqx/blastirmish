@@ -3504,6 +3504,40 @@ body.full-screen-play .drag-pad {
 #rankRoster {
   color: #a8dfda;
 }
+#rematchNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  background: #203543;
+  border-radius: 8px;
+  text-align: left;
+}
+#rematchStatus {
+  overflow-wrap: anywhere;
+}
+#rematchClock {
+  color: #ffe1a0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+[data-menu-page='result'] #resultText:empty {
+  display: none;
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  [data-menu-page='result'] .flow-card {
+    padding: 8px 16px 12px;
+  }
+  [data-menu-page='result'] .flow-card > small {
+    display: none;
+  }
+  [data-menu-page='result'] .flow-card h1 {
+    font-size: 24px;
+    margin: 2px 0;
+  }
+}
 #matchStandings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

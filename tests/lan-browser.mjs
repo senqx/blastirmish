@@ -336,6 +336,21 @@ try {
     "phone.contentDocument.querySelector('#players').textContent.includes('ms')",
     'Guest resumes its seat and measured RTT after a Wi-Fi outage',
   );
+  await b.send('Emulation.setDeviceMetricsOverride', {
+    width: 740,
+    height: 360,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await b.js(`phone.style.cssText='position:fixed;inset:0;width:100vw;height:100dvh;border:0;pointer-events:none';
+    window.bothResults=[document,phone.contentDocument];
+    window.visibleOnCard=(doc,id)=>{
+      const el=doc.querySelector(id), r=el.getBoundingClientRect(), card=doc.querySelector('.flow-card').getBoundingClientRect();
+      return el.checkVisibility() && r.width>0 && r.height>0 &&
+        r.top>=Math.max(0,card.top) && r.bottom<=Math.min(doc.defaultView.innerHeight,card.bottom) &&
+        r.left>=0 && r.right<=doc.defaultView.innerWidth;
+    };
+    window.seconds=doc=>Number(doc.querySelector('#rematchClock').textContent.match(/(\\d+)s/)?.[1]);`);
   // End the engine match on demand; room protocol, two UIs and votes remain real.
   await b.js(`(async()=>{
     const {PhoneHost}=await import('/phone-host.mjs');
@@ -350,11 +365,23 @@ try {
   await b.wait(
     "!document.querySelector('#overlay').hidden && !phone.contentDocument.querySelector('#rematch').hidden",
   );
-  await b.js("phone.contentDocument.querySelector('#rematch').click()");
   await b.wait(
-    "phone.contentDocument.querySelector('#rematch').disabled && document.querySelector('#resultText').textContent.includes('Phone 2')",
+    "bothResults.every(d=>['#rematchClock','#rematchStatus','#rematch','#mainMenu'].every(id=>visibleOnCard(d,id)) && seconds(d)>0)",
   );
-  await b.js("window.finishMatch=false;document.querySelector('#rematch').click()");
+  await b.js(
+    "window.initialTimes=bothResults.map(seconds);document.querySelector('#rematch').click()",
+  );
+  await b.wait(
+    "document.querySelector('#rematch').disabled && phone.contentDocument.querySelector('#rematchStatus').textContent==='Phone wants a rematch' && phone.contentDocument.querySelector('#rematch').textContent==='Accept rematch'",
+  );
+  await b.wait(
+    "bothResults.every((d,i)=>seconds(d)<initialTimes[i] && visibleOnCard(d,'#rematchClock') && visibleOnCard(d,'#rematchStatus'))",
+  );
+  await b.assert(
+    'Math.abs(seconds(document)-seconds(phone.contentDocument))<=1',
+    'Both landscape players see the offer and the same ticking vote window',
+  );
+  await b.js("window.finishMatch=false;phone.contentDocument.querySelector('#rematch').click()");
   await b.wait(
     "!document.querySelector('#lobbyPanel').hidden && !phone.contentDocument.querySelector('#lobbyPanel').hidden",
   );
@@ -365,6 +392,10 @@ try {
   await b.js("window.finishMatch=true;document.querySelector('#launchMatch').click()");
   await b.wait(
     "!document.querySelector('#rematch').hidden && !phone.contentDocument.querySelector('#mainMenu').hidden",
+  );
+  await b.js("phone.contentDocument.querySelector('#rematch').click()");
+  await b.wait(
+    "document.querySelector('#rematchStatus').textContent==='Phone 2 wants a rematch' && visibleOnCard(document,'#rematchStatus') && document.querySelector('#rematch').textContent==='Accept rematch'",
   );
   await b.js("phone.contentDocument.querySelector('#mainMenu').click()");
   await b.wait(

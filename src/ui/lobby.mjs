@@ -346,7 +346,14 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     page = next;
     const info = PAGES[next];
     for (const [key, { panel }] of Object.entries(PAGES)) el(panel).hidden = key !== next;
-    for (const id of ['rematch', 'nextRound', 'mainMenu', 'matchStandings', 'rankAgain'])
+    for (const id of [
+      'rematchNotice',
+      'rematch',
+      'nextRound',
+      'mainMenu',
+      'matchStandings',
+      'rankAgain',
+    ])
       el(id).hidden = true;
     el('flowBack').hidden = next === 'home';
     document.querySelector('.flow-card').classList.toggle('lobby-view', next === 'lobby');
@@ -1058,6 +1065,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       show('lobby');
     },
     showResult() {
+      document.querySelector('.flow-card').classList.remove('lobby-view');
       for (const { panel } of Object.values(PAGES)) el(panel).hidden = true;
       el('flowBack').hidden = true;
       document.body.dataset.menuPage = 'result';

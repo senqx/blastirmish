@@ -275,8 +275,12 @@ const lobby = installLobby({
   onRemote: (room, client) => {
     humanId = client.seat;
     remoteClient = client;
+    if (room.rematch) {
+      const deadline = performance.now() + room.rematch.left * 1000;
+      // The host rounds up to seconds. Repeated snapshots must not extend the vote.
+      localVoteEnd = voteState ? Math.min(localVoteEnd, deadline) : deadline;
+    } else localVoteEnd = 0;
     voteState = room.rematch;
-    if (voteState) localVoteEnd = performance.now() + voteState.left * 1000;
     room.slots.forEach((slot, i) => {
       if (slot) names[i] = slot.name || `Bot ${i}`;
     });
@@ -481,6 +485,7 @@ function showResult(result) {
   }
   if (result.matchOver) {
     if (!remoteClient) localVoteEnd = performance.now() + 22000;
+    setText('resultText', '');
     el('rematch').disabled = false;
   } else {
     const winner = result.winner;
@@ -496,6 +501,7 @@ function showResult(result) {
   // round; leaving is in the pause menu, so it is not offered here.
   document.body.classList.toggle('round-break', !result.matchOver);
   el('rematch').hidden = !result.matchOver || !!remoteClient?.ranked;
+  el('rematchNotice').hidden = el('rematch').hidden;
   el('matchStandings').hidden = !result.matchOver;
   if (result.matchOver) {
     const podium = game.players
@@ -569,13 +575,24 @@ function renderRematch() {
   if (left !== null && left <= (remoteClient ? -3 : 0)) return showMainMenu();
   const yes = voteState?.yes || [];
   const agreed = yes.includes(humanId);
-  setText('rematch', agreed ? 'Rematch requested' : 'Rematch');
-  el('rematch').disabled = agreed;
+  const expired = left !== null && left <= 0;
+  setText(
+    'rematch',
+    expired
+      ? 'Voting closed'
+      : agreed
+        ? 'Rematch requested'
+        : yes.length
+          ? 'Accept rematch'
+          : 'Rematch',
+  );
+  el('rematch').disabled = agreed || expired;
   const votes = yes.map(id => (id === humanId ? 'You' : names[id]));
   const status = votes.length
     ? votes.join(', ') + (votes.length === 1 && !agreed ? ' wants' : ' want') + ' a rematch'
     : 'Rematch returns to the lobby';
-  setText('resultText', left == null ? status : status + ' · ' + Math.max(0, left) + 's');
+  setText('rematchStatus', status);
+  setText('rematchClock', left == null ? '' : 'Time left: ' + Math.max(0, left) + 's');
 }
 el('rematch').onclick = () => {
   if (remoteClient) {
