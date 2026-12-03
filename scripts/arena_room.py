@@ -3,7 +3,7 @@ import json, secrets, subprocess, time
 
 ROUND_INTRO = 3.0  # Seconds of "3, 2, 1" before each round, matching offline play.
 # Seconds from a round result to the next round: celebration, then a countdown.
-ROUND_BREAK = 6.8
+ROUND_BREAK = 3.0
 
 
 def unique_name(name, slots):
@@ -30,7 +30,7 @@ class Room:
         self.leader = None
         self.slots = [None] * 4
         self.mode = "ffa"
-        self.theme = 0
+        self.theme = 4
         self.layout = 0
         self.skill = 60
         self.phase = "lobby"

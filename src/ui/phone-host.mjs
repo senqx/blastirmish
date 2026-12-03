@@ -28,6 +28,8 @@ export class PhoneHost {
     this.revision = 0;
     this.mode = 'ffa';
     this.skill = 60;
+    this.theme = 4;
+    this.layout = 0;
     this.phase = 'lobby';
     this.links = [null, null, null, null];
     this.onRoom = this.onError = () => {};
@@ -46,6 +48,8 @@ export class PhoneHost {
       swap: this.swap,
       mode,
       skill,
+      theme: this.theme,
+      layout: this.layout,
       phase,
       leader,
       revision,
@@ -258,7 +262,7 @@ export class PhoneHost {
     const { fire, ...state } = this.arena;
     this.state = { ...state, fire: [...fire] };
     if (state.result?.matchOver && !this.vote) this.vote = { end: now() + 22, yes: new Set() };
-    if (!previous && state.result && !state.result.matchOver) this.nextRoundIn = 6.8;
+    if (!previous && state.result && !state.result.matchOver) this.nextRoundIn = 3;
   }
   endVote(reason) {
     this.phase = 'closed';
@@ -391,6 +395,9 @@ export class PhoneHost {
       this.leader = data.seat;
     } else if (path === 'configure') {
       if (
+        (data.theme !== undefined &&
+          (!Number.isInteger(data.theme) || data.theme < 0 || data.theme > 5)) ||
+        (data.layout !== undefined && ![0, 1].includes(data.layout)) ||
         !Array.isArray(data.slots) ||
         data.slots.length !== 4 ||
         !['ffa', 'teams'].includes(data.mode) ||
@@ -419,6 +426,8 @@ export class PhoneHost {
       this.slots = slots;
       this.skill = data.skill;
       this.mode = data.mode;
+      this.theme = data.theme ?? this.theme;
+      this.layout = data.layout ?? this.layout;
     } else if (path === 'start') {
       if (this.clients.size < 2) throw Error('The guest left. Start again to play offline.');
       if (
@@ -430,6 +439,7 @@ export class PhoneHost {
         throw Error('Invalid map.');
       this.links = this.links.map((label, i) => (this.slots[i]?.kind === 'human' ? label : null));
       this.theme = data.theme;
+      this.layout = data.layout;
       const cfg = this.config();
       if (cfg.error) throw Error(cfg.error);
       this.arena = new Arena(data.layout, this.skill, cfg);

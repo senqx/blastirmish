@@ -248,11 +248,13 @@ export function createAudio() {
       let note = chord;
       while (note > 43) note -= 12;
       if (beat >= 12) note += bar % 2 ? 7 : 12;
+      else if (!kick && bar % 2)
+        note += t.kit === 'kit' ? 7 : t.kit === 'frame' ? 1 : t.kit === 'circuit' ? 12 : 0;
       const f = NOTE(note),
         attack = kick ? 0.028 : 0.009,
         decay = len * (beat === 0 ? 2.9 : 1.85);
       // Fundamental for headphones; second and third partials carry the line on a phone.
-      tone({ at, freq: f, peak: 0.23, attack, decay, bus });
+      tone({ at, freq: f, peak: 0.255, attack, decay, bus });
       tone({ at, freq: f * 2, wave: 'triangle', peak: 0.135, attack, decay: decay * 0.88, bus });
       tone({ at, freq: f * 3, peak: 0.051, attack, decay: decay * 0.75, bus });
     }
@@ -285,9 +287,13 @@ export function createAudio() {
         for (const n of [third, 7]) instrument('keys', NOTE(chord + n), at, len * 2, 0.48, -0.22);
     }
     const response = bar % 2 === 1;
-    for (const [when, degree, duration] of response ? t.replies : t.calls) {
+    for (const [when, degree, duration] of bar === 4 || bar === 6
+      ? t.bridge
+      : response
+        ? t.replies
+        : t.calls) {
       if (when !== beat || (bar === 7 && beat > 12)) continue;
-      const d = (degree + (bar === 4 || bar === 5 ? 2 : 0)) % t.scale.length;
+      const d = (degree + (bar === 5 ? 2 : 0)) % t.scale.length;
       instrument(
         response && bar >= 3 ? t.partner : t.voice,
         NOTE(t.root + t.scale[d] + (song === 'volcano' ? 0 : 12)),
@@ -431,10 +437,38 @@ export function createAudio() {
       );
       startAmbience(arena);
     },
-    explosion(size = 1, pan = 0) {
+    explosion(size = 1, pan = 0, arena = 'classic') {
       if (!ready() || !throttle('boom', 0.07)) return;
       const weight = Math.min(1.4, 0.7 + size * 0.12);
       const at = context.currentTime;
+      // Different materials ring at different pitches; retain the shared, low impact cue.
+      const [body, overtone, tail] = {
+        classic: [138, 216, 0.13],
+        volcano: [92, 158, 0.23],
+        jungle: [154, 262, 0.15],
+        ice: [210, 1230, 0.19],
+        lab: [128, 690, 0.12],
+        desert: [112, 355, 0.18],
+      }[arena] ?? [138, 216, 0.13];
+      tone({
+        at,
+        freq: body,
+        to: body * 0.52,
+        glide: 0.085,
+        wave: 'triangle',
+        peak: 0.2 * weight,
+        decay: tail,
+        pan,
+      });
+      tone({
+        at: at + 0.028,
+        freq: overtone,
+        to: overtone * (arena === 'lab' ? 0.38 : 0.88),
+        glide: tail,
+        peak: 0.11 * weight,
+        decay: tail,
+        pan,
+      });
       // A sharp pressure front, a midrange punch audible on phone speakers,
       // then a darker reflection. Keep the tail below the next placement cue.
       hiss({

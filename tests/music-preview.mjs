@@ -23,7 +23,7 @@ try {
     rec.ondataavailable=e=>parts.push(e.data);rec.start();
     window.measure=async()=>{let low=0,mid=0,peak=0;
       const samples=new Float32Array(analyzer.fftSize),freq=new Float32Array(analyzer.frequencyBinCount);
-      for(let n=0;n<28;n++){
+      for(let n=0;n<66;n++){
         await new Promise(r=>setTimeout(r,180));
         analyzer.getFloatTimeDomainData(samples);analyzer.getFloatFrequencyData(freq);
         for(const s of samples)peak=Math.max(peak,Math.abs(s));

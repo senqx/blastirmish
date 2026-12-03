@@ -58,9 +58,15 @@ try {
   await b.js(
     "(async()=>{const {RemoteArena}=await import('/network.mjs');const tick=RemoteArena.prototype.tick;RemoteArena.prototype.tick=function(...args){tick.apply(this,args);window.lanState=this;};await document.querySelector('#peer').contentWindow.eval(`(async()=>{const {RemoteArena}=await import('/network.mjs');const tick=RemoteArena.prototype.tick;RemoteArena.prototype.tick=function(...args){tick.apply(this,args);window.lanState=this;};})()`);})()",
   );
-  await b.js(
-    "document.querySelector('[data-arena=\"3\"]').click();document.querySelector('#launchMatch').click()",
-  );
+  await b.click('[data-arena="3"]');
+  await b.wait(`guestDoc.querySelector('[data-arena="3"]').getAttribute('aria-selected')==='true'`);
+  await b.click('[data-layout="1"]');
+  await b.wait(`guestDoc.querySelector('[data-layout="1"]').getAttribute('aria-checked')==='true'`);
+  console.log('PASS Guest sees the selected Lab map and small layout before launch');
+  // Restore the large layout for the spawn-coordinate checks below.
+  await b.click('[data-layout="0"]');
+  await b.wait("!document.querySelector('#launchMatch').disabled");
+  await b.click('#launchMatch');
   await b.wait(
     "window.lanState?.time>.1 && document.querySelector('#peer').contentWindow.lanState?.time>.1",
   );
@@ -241,6 +247,16 @@ try {
     'Consensual team swap preserves host role and guest identity',
   );
   await b.click('[data-mode="ffa"]');
+  await b.click('[data-arena="5"]');
+  await b.wait(
+    `phone.contentDocument.querySelector('[data-arena="5"]').getAttribute('aria-selected')==='true'`,
+  );
+  await b.click('[data-layout="1"]');
+  await b.wait(
+    `phone.contentDocument.querySelector('[data-layout="1"]').getAttribute('aria-checked')==='true'`,
+  );
+  await b.click('[data-layout="0"]');
+  await b.wait("!document.querySelector('#launchMatch').disabled");
   await b.click('#launchMatch');
   await b.wait('window.guestRoom?.state?.time>.1');
   await b.wait(

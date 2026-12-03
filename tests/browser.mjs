@@ -20,6 +20,24 @@ try {
   await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
   // First launch: the nickname is asked once, before the main menu.
+  await b.assert(
+    `(async()=>{
+    const {RemoteArena}=await import('/network.mjs');
+    const client={seat:0,lastInput:'1,0',input(x,y){this.lastInput=x+','+y}};
+    const state={time:1,round:1,grid:[Array(8).fill('floor')],bombs:[],fire:[],
+      players:[{id:0,x:2,y:0,speed:6.25,alive:true}]};
+    const arena=new RemoteArena(state,client);
+    arena.pending={...state,time:1.04,players:[{...state.players[0],x:2.24}]};arena.sync();
+    const p=arena.players[0],start=arena.motion[0].since;
+    const samples=[0,10,20,30,40].map(ms=>arena.position(p,start+ms)[0]);
+    if(samples.some((x,i)=>i>1&&Math.abs(x-samples[i-1]-(samples[1]-samples[0]))>.00001))return false;
+    arena.motion[0].since-=100;
+    const before=arena.position(p,performance.now())[0];
+    arena.move(0,-1,0);
+    return before>p.x && before===arena.position(p,performance.now())[0] && p.x===2.24;
+  })()`,
+    'LAN sprite moves evenly between snapshots and does not rewind on reversal',
+  );
   await b.js("localStorage.removeItem('blastirmish.nickname')");
   await b.send('Page.reload');
   await b.wait("document.body?.dataset.ready==='true'");
@@ -425,11 +443,6 @@ try {
     'Winner celebrates before result panel appears',
   );
   await b.screenshot('winner-celebration.png');
-  await b.delay(1300);
-  await b.assert(
-    "document.querySelector('#overlay').hidden",
-    'Three hops finish before showing next-round button',
-  );
   await b.wait("!document.querySelector('#overlay').hidden");
   await b.assert(
     "document.querySelector('#resultTitle').textContent==='Nova wins the round'",

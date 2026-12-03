@@ -199,7 +199,7 @@ let voteState = null,
   wakeLock = null;
 // Seconds of "3, 2, 1" before each round, and of results before the next one.
 const ROUND_INTRO = 3,
-  AUTO_ADVANCE = 5;
+  ROUND_BREAK = 3;
 const newMatch = config => new Arena(config.layout, config.skill, config);
 const isLeader = () => !remoteClient || remoteClient.seat === remoteClient.leader;
 const escapeText = value =>
@@ -553,8 +553,8 @@ function showResult(result) {
   el('nextRound').hidden = result.matchOver;
   setText('nextRound', `Round ${game.round + 1} is coming up`);
   celebrationAt = result.winner === null ? -Infinity : visualTime;
-  revealAt = visualTime + (result.winner === null ? 1.1 : 1.8);
-  advanceAt = !result.matchOver && !remoteClient ? revealAt + AUTO_ADVANCE : 0;
+  revealAt = visualTime + (result.matchOver ? 1.8 : result.winner === null ? 0.4 : 1.35);
+  advanceAt = !result.matchOver && !remoteClient ? visualTime + ROUND_BREAK : 0;
 }
 function nextRound() {
   advanceAt = 0;
@@ -809,6 +809,7 @@ function update(dt) {
   const statsBefore = stats(game.players[humanId]);
   const oldGrid = game.grid,
     oldRevision = game.terrainRevision;
+  const previousBombs = game.bombs;
   const oldTime = game.time;
   game.tick(dt);
   if (oldTime < RULES.hazardStart && game.time >= RULES.hazardStart) {
@@ -896,7 +897,14 @@ function update(dt) {
     cooling.set(cell, trail);
   }
   for (const cell of fireBirths.keys()) if (!game.fire.has(cell)) fireBirths.delete(cell);
-  if (newFire) audio.explosion(newFire / 5, panOf(fireX / newFire));
+  if (newFire) {
+    audio.explosion(newFire / 5, panOf(fireX / newFire), game.arena);
+    for (const b of previousBombs) {
+      const mark = fireBirths.get(key(b.x, b.y));
+      if (mark && mark.at === visualTime && !game.bombs.some(live => live.id === b.id))
+        mark.origin = true;
+    }
+  }
   // Local placement may have updated the WASM snapshot before this frame.
   let newest = lastAudibleBomb;
   for (const b of game.bombs)
@@ -1334,6 +1342,26 @@ function draw() {
   }
   for (const c of game.fire.keys())
     at(Math.floor(c / WIDTH) * TILE + 30, () => {
+      const mark = fireBirths.get(c);
+      const pulse = (visualTime - (mark?.at ?? 0)) / 0.19;
+      if (mark?.origin && pulse < 1 && !reduceMotion()) {
+        ctx.save();
+        ctx.globalAlpha = 0.48 * (1 - pulse);
+        ctx.strokeStyle = game.arena === 'lab' || game.arena === 'desert' ? '#b7edff' : '#fff3c4';
+        ctx.lineWidth = 3 - 2 * pulse;
+        ctx.beginPath();
+        ctx.ellipse(
+          ((c % WIDTH) + 0.5) * TILE,
+          (Math.floor(c / WIDTH) + 0.56) * TILE,
+          12 + 25 * pulse,
+          6 + 11 * pulse,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
       if (game.arena === 'lab')
         chemicalSmoke(
           ctx,

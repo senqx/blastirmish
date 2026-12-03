@@ -241,7 +241,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     card.querySelector('strong').textContent = arena.name;
     card.querySelector('small').textContent = arena.tagline;
     card.querySelector('p').textContent = arena.description;
-    card.onclick = () => selectArena(index, true);
+    card.onclick = () => chooseArena(index, true);
     return card;
   });
   el('arenaTrack').replaceChildren(...slides);
@@ -258,6 +258,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     el('arenaNext').disabled = at === slides.length - 1;
     el('mapError').hidden = true;
     if (scroll) {
+      userScroll = false;
+      clearTimeout(settle);
       const track = el('arenaTrack'),
         card = slides[at];
       track.scrollTo({
@@ -266,9 +268,15 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       });
     }
   }
+  function chooseArena(index, scroll) {
+    if (page === 'lobby' && (!isLeader() || busy)) return;
+    if (setup.arena === index) return;
+    selectArena(index, scroll);
+    if (page === 'lobby') changed();
+  }
   const stepArena = by => {
     const at = ARENA_ORDER.indexOf(setup.arena) + by;
-    if (at >= 0 && at < slides.length) selectArena(ARENA_ORDER[at], true);
+    if (at >= 0 && at < slides.length) chooseArena(ARENA_ORDER[at], true);
   };
   el('arenaPrev').onclick = () => stepArena(-1);
   el('arenaNext').onclick = () => stepArena(1);
@@ -279,9 +287,19 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     }
   };
   // After a swipe settles, the card nearest the centre is selected.
-  let settle = 0;
+  let settle = 0,
+    userScroll = false;
+  for (const type of ['pointerdown', 'wheel'])
+    el('arenaTrack').addEventListener(
+      type,
+      () => {
+        userScroll = true;
+      },
+      { passive: true },
+    );
   el('arenaTrack').onscroll = () => {
     clearTimeout(settle);
+    if (!userScroll) return;
     settle = setTimeout(() => {
       const track = el('arenaTrack');
       if (!track.clientWidth) return;
@@ -294,7 +312,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         )
           nearest = i;
       });
-      if (ARENA_ORDER[nearest] !== setup.arena) selectArena(ARENA_ORDER[nearest], false);
+      userScroll = false;
+      if (ARENA_ORDER[nearest] !== setup.arena) chooseArena(ARENA_ORDER[nearest], false);
     }, 90);
   };
   selectArena(setup.arena, false);
@@ -506,6 +525,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     // Only the leader picks the arena and layout.
     el('arenaPicker').classList.toggle('locked', !isLeader());
     el('arenaLocked').hidden = isLeader();
+    el('arenaTrack').closest('.arena-carousel').inert = !editable;
+    el('layoutChoice').inert = !editable;
+    paintLayout();
     el('lobbyHint').textContent = client?.unreachable
       ? 'Host unreachable. Reconnecting to your seat…'
       : !isLeader()
@@ -530,7 +552,15 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   function changed() {
     render();
     if (client && isLeader())
-      request(() => client.request('configure', { slots, mode: setup.mode, skill: setup.skill }));
+      request(() =>
+        client.request('configure', {
+          slots,
+          mode: setup.mode,
+          skill: setup.skill,
+          theme: setup.arena,
+          layout: setup.layout,
+        }),
+      );
   }
   async function request(send) {
     busy = true;
@@ -576,6 +606,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     );
     setup.mode = next.mode;
     setup.skill = next.skill;
+    if (next.phase === 'lobby') {
+      setup.layout = next.layout;
+      if (next.theme !== setup.arena) selectArena(next.theme, true);
+    }
     if (next.phase === 'closed') return onDisconnect(next.closeReason || 'The host left the room.');
     if (next.phase === 'game') return onRemote(next, client);
     onWaiting();
@@ -608,14 +642,20 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     el('skillLabel').textContent = `${setup.skill}% · ${skillName(setup.skill)}`;
   };
   el('botSkill').onchange = changed;
-  // Layout: two large radio buttons instead of a system picker.
+  function paintLayout() {
+    document
+      .querySelectorAll('[data-layout]')
+      .forEach(b =>
+        b.setAttribute('aria-checked', String(Number(b.dataset.layout) === setup.layout)),
+      );
+  }
   document.querySelectorAll('[data-layout]').forEach(
     button =>
       (button.onclick = () => {
+        if (page === 'lobby' && (!isLeader() || busy)) return;
         setup.layout = Number(button.dataset.layout);
-        document
-          .querySelectorAll('[data-layout]')
-          .forEach(b => b.setAttribute('aria-checked', String(b === button)));
+        paintLayout();
+        if (page === 'lobby') changed();
       }),
   );
 
@@ -753,6 +793,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     el('launchMatch').disabled = false;
     el('arenaPicker').classList.remove('locked');
     el('arenaLocked').hidden = true;
+    el('arenaTrack').closest('.arena-carousel').inert = false;
+    el('layoutChoice').inert = false;
+    paintLayout();
     el('launchMatch').textContent = 'Start sandbox';
     show('map');
   };
@@ -843,6 +886,8 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         const configured = await pending.request('configure', {
           slots,
           chairs,
+          theme: setup.arena,
+          layout: setup.layout,
           mode: setup.mode,
           skill: setup.skill,
         });
@@ -932,7 +977,13 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     if (client && slots.some((slot, seat) => seat !== client.seat && slot.connected)) {
       el('launchMatch').disabled = true;
       try {
-        await client.request('configure', { slots, mode: setup.mode, skill: setup.skill });
+        await client.request('configure', {
+          slots,
+          mode: setup.mode,
+          skill: setup.skill,
+          theme: setup.arena,
+          layout: setup.layout,
+        });
         await client.request('start', match);
       } catch (e) {
         el('mapError').textContent = e.message;

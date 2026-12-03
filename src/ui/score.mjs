@@ -2,6 +2,12 @@
 // percussion and comping have their own pocket. Chords are [root offset, third].
 export const SONGS = {
   menu: {
+    bridge: [
+      [0, 4, 3],
+      [4, 3, 1],
+      [6, 1, 4],
+      [12, 2, 3],
+    ],
     root: 60,
     bpm: 106,
     voice: 'keys',
@@ -36,6 +42,14 @@ export const SONGS = {
     ],
   },
   classic: {
+    bridge: [
+      [0, 0, 1],
+      [2, 0, 1],
+      [4, 3, 2],
+      [7, 5, 2],
+      [11, 4, 1],
+      [13, 2, 3],
+    ],
     root: 62,
     bpm: 124,
     voice: 'pluck',
@@ -72,6 +86,13 @@ export const SONGS = {
     ],
   },
   volcano: {
+    bridge: [
+      [0, 0, 3],
+      [3, 0, 1],
+      [6, 2, 2],
+      [9, 1, 1],
+      [12, 0, 4],
+    ],
     root: 55,
     bpm: 128,
     voice: 'guitar',
@@ -107,6 +128,12 @@ export const SONGS = {
     ],
   },
   jungle: {
+    bridge: [
+      [2, 6, 3],
+      [6, 4, 1],
+      [9, 3, 2],
+      [12, 1, 3],
+    ],
     root: 62,
     bpm: 116,
     voice: 'flute',
@@ -141,6 +168,11 @@ export const SONGS = {
     ],
   },
   ice: {
+    bridge: [
+      [0, 5, 6],
+      [8, 2, 4],
+      [14, 1, 2],
+    ],
     root: 65,
     bpm: 102,
     voice: 'piano',
@@ -174,6 +206,13 @@ export const SONGS = {
     ],
   },
   lab: {
+    bridge: [
+      [1, 0, 1],
+      [3, 4, 1],
+      [6, 1, 2],
+      [10, 5, 1],
+      [14, 3, 1],
+    ],
     root: 60,
     bpm: 122,
     voice: 'orbit',
@@ -207,6 +246,13 @@ export const SONGS = {
     ],
   },
   desert: {
+    bridge: [
+      [0, 4, 4],
+      [5, 3, 1],
+      [6, 2, 1],
+      [8, 1, 4],
+      [13, 0, 3],
+    ],
     root: 57,
     bpm: 114,
     voice: 'lute',

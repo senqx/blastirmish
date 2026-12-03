@@ -333,15 +333,22 @@ export class RemoteArena {
         const next = this.pending.players[i];
         if (!next.alive || !p.alive || Math.hypot(p.x - next.x, p.y - next.y) > 1.5) return null;
         const [x, y] = this.position(p, now);
+        const lead =
+          p.id === this.client.seat
+            ? localLead(this.pending, p, next, this.pending.time - this.time)
+            : null;
+        const ms =
+          lead && lead.direction === this.client.lastInput ? Math.min(LEAD_MS, duration) : 0;
+        // One continuous segment. Adding prediction on top of a faster interpolation
+        // produced a burst of speed followed by a stall between snapshots.
         return {
           x,
           y,
           since: now,
-          lead:
-            p.id === this.client.seat
-              ? localLead(this.pending, p, next, this.pending.time - this.time)
-              : null,
-          duration: p.id === this.client.seat ? Math.min(16, duration) : duration,
+          duration,
+          endX: next.x + (ms ? lead.vx * ms : 0),
+          endY: next.y + (ms ? lead.vy * ms : 0),
+          predicted: !!ms,
         };
       });
     }
@@ -357,14 +364,7 @@ export class RemoteArena {
     const from = this.motion?.[p.id];
     if (!from) return [p.x, p.y];
     const t = Math.min(1, Math.max(0, (now - from.since) / from.duration));
-    const ms =
-      from.lead && this.client.lastInput === from.lead.direction
-        ? Math.min(LEAD_MS, Math.max(0, now - from.since))
-        : 0;
-    return [
-      from.x + (p.x - from.x) * t + (ms ? from.lead.vx * ms : 0),
-      from.y + (p.y - from.y) * t + (ms ? from.lead.vy * ms : 0),
-    ];
+    return [from.x + (from.endX - from.x) * t, from.y + (from.endY - from.y) * t];
   }
   tick() {
     this.sync();
@@ -373,6 +373,13 @@ export class RemoteArena {
     return this.grid[y]?.[x] ?? 'solid';
   }
   move(id, x, y) {
+    const motion = this.motion?.[id];
+    if (motion?.predicted && this.client.lastInput !== x + ',' + y) {
+      // Stop leading immediately without rewinding the displayed position.
+      const at = performance.now();
+      const [px, py] = this.position(this.players[id], at);
+      this.motion[id] = { x: px, y: py, endX: px, endY: py, since: at, duration: 1 };
+    }
     this.client.input(x, y, false, this.round);
     return true;
   }

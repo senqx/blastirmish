@@ -431,6 +431,10 @@ class Handler(SimpleHTTPRequestHandler):
                     skill = int(data.get("skill", ROOM.skill))
                     if skill not in range(111):
                         raise ValueError("Invalid bot skill.")
+                    theme, layout = data.get("theme", ROOM.theme), data.get("layout", ROOM.layout)
+                    if type(theme) is not int or theme not in range(6) or type(layout) is not int or layout not in range(2):
+                        raise ValueError("Invalid arena settings.")
+                    ROOM.theme, ROOM.layout = theme, layout
                     ROOM.swap = None
                     ROOM.chairs = chairs
                     ROOM.slots = updated
