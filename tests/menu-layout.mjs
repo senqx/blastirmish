@@ -43,6 +43,21 @@ try {
         );
       if (info.overflow > 2 || info.back !== 'flowBack' || info.keyboard)
         throw Error('Menu does not fit or Back is obstructed.');
+      if (info.page === 'play') {
+        await b.js('document.fonts.ready.then(()=>true)');
+        await b.assert(
+          `[...document.querySelectorAll('.play-modes h2')].every(h=>{
+          const style=getComputedStyle(h),range=document.createRange();
+          range.selectNodeContents(h);
+          const text=range.getBoundingClientRect(), card=h.parentElement.getBoundingClientRect();
+          return [...document.fonts].some(f=>f.family.includes('Montserrat') && f.status==='loaded') &&
+            (style.letterSpacing==='normal' || parseFloat(style.letterSpacing)>=0) && text.left>=card.left && text.right<=card.right &&
+            text.bottom<=h.nextElementSibling.getBoundingClientRect().top;
+        })`,
+          'Both mode headings fit their cards with the bundled font',
+        );
+        if (width === 740) await b.screenshot('play-headings.png');
+      }
       if (info.page === 'lobby') {
         await b.js(
           "document.querySelector('[data-mode=teams]').click();document.querySelector('[data-chair=\"1\"]').click()",

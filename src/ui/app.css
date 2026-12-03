@@ -3590,6 +3590,14 @@ body.full-screen-play .drag-pad {
   opacity: 1;
 }
 
+/* Only the small mode headings use this local face; the HUD keeps its own typography. */
+@font-face {
+  font-family: 'Montserrat';
+  src: url('./fonts/montserrat-semibold-latin.woff') format('woff');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
 .play-modes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3606,7 +3614,11 @@ body.full-screen-play .drag-pad {
 }
 .play-modes h2 {
   margin: 0 0 4px;
-  font-size: 17px;
+  font:
+    600 17px/1.3 'Montserrat',
+    system-ui,
+    sans-serif;
+  letter-spacing: normal;
 }
 .flow-card .play-modes button {
   margin: 0;
