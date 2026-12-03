@@ -24,6 +24,7 @@ try {
     });
     for (const [route, back] of [
       [['menuSettings'], 1],
+      [['openTutorial'], 1],
       [['playMenu'], 1],
       [['playMenu', 'sandboxPlay'], 2],
       [['playMenu', 'createLobby'], 2],

@@ -363,9 +363,31 @@ preference('.reduce-motion', 'blastirmish.reduceMotion', false, value =>
 let haptics = true,
   lastTick = -Infinity;
 preference('.haptics', 'blastirmish.haptics', true, value => (haptics = value));
-preference('.drag-controls', 'blastirmish.dragControls', false, value =>
-  document.body.classList.toggle('drag-controls', value),
-);
+const movementChoices = [...document.querySelectorAll('.movement-choice')];
+function setMovement(value) {
+  const mode = ['drag', 'joystick'].includes(value) ? value : 'arrows';
+  document.body.dataset.movement = mode;
+  el('dpad').setAttribute(
+    'aria-label',
+    mode === 'joystick' ? 'Movement joystick' : 'Movement arrows',
+  );
+  for (const choice of movementChoices) choice.value = mode;
+}
+let savedMovement;
+try {
+  savedMovement =
+    localStorage.getItem('blastirmish.movement') ??
+    (localStorage.getItem('blastirmish.dragControls') === 'true' ? 'drag' : 'arrows');
+} catch {}
+setMovement(savedMovement);
+for (const choice of movementChoices)
+  choice.onchange = () => {
+    releaseDpad();
+    setMovement(choice.value);
+    try {
+      localStorage.setItem('blastirmish.movement', choice.value);
+    } catch {}
+  };
 // Sound: two volume sliders (music, effects), each shown in both settings pages.
 const audio = createAudio();
 const volumes = { music: 50, sound: 80 };
@@ -717,6 +739,8 @@ function pressArrow(arrow) {
 }
 function releaseDpad() {
   dpadPointer = null;
+  dpad.style.removeProperty('--stick-x');
+  dpad.style.removeProperty('--stick-y');
   pressArrow(null);
   releaseDrag();
 }
@@ -724,6 +748,11 @@ function steerDpad(e) {
   const r = dpad.getBoundingClientRect(),
     dx = e.clientX - r.left - r.width / 2,
     dy = e.clientY - r.top - r.height / 2;
+  if (document.body.dataset.movement === 'joystick') {
+    const scale = Math.min(1, (r.width * 0.28) / (Math.hypot(dx, dy) || 1));
+    dpad.style.setProperty('--stick-x', dx * scale + 'px');
+    dpad.style.setProperty('--stick-y', dy * scale + 'px');
+  }
   // A small dead zone in the centre stops movement without lifting the thumb.
   if (Math.hypot(dx, dy) < r.width * 0.12) return pressArrow(null);
   const direction = Math.abs(dx) > Math.abs(dy) ? `${Math.sign(dx)},0` : `0,${Math.sign(dy)}`;

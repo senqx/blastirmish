@@ -12,7 +12,8 @@ export const ARENAS = [
     id: 'volcano',
     name: 'Volcano',
     tagline: 'Lava & collapsing rock',
-    description: 'An island over a lava lake. At 1:20 the ground starts cracking and falling in.',
+    description:
+      'You stop at lava edges. When the clock runs out, move off cracking rock before it falls.',
     hazard: 'GROUND UNSTABLE',
     message: 'The volcano is breaking apart!',
   },
@@ -57,7 +58,7 @@ export const ARENAS = [
     name: 'Dunes',
     tagline: 'Blast worms & giant worm',
     description:
-      'Blasts can wake a sandworm that bursts out across the sand. At 1:20 a giant worm eats the arena.',
+      'Blasts can wake sandworms. You stop at open pits, but a giant worm can swallow the sand beneath you.',
     hazard: 'GIANT WORM',
     message: 'The giant worm is feeding!',
   },
@@ -74,8 +75,14 @@ const PAGES = {
   home: { panel: 'homePanel', title: 'Blastirmish', text: 'Outsmart your rivals—and the arena.' },
   play: {
     panel: 'playPanel',
-    title: 'Choose your adventure',
-    text: 'Same rules. Your choice of rivals.',
+    title: 'Choose how to play',
+    text: 'Play offline or meet friends on the same Wi-Fi.',
+  },
+  tutorial: {
+    panel: 'tutorialPanel',
+    title: 'How to play',
+    eyebrow: 'FIELD GUIDE',
+    text: 'Three things to know before your first blast.',
   },
   settings: { panel: 'menuSettingsPanel', title: 'Settings', text: 'Make yourself comfortable.' },
   discovery: {
@@ -791,6 +798,9 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
 
   el('playMenu').onclick = () => show('play');
   el('menuSettings').onclick = () => show('settings');
+  el('openTutorial').onclick = () => show('tutorial');
+  el('tutorialDone').onclick = () => show('home');
+  el('offlinePlay').onclick = () => ask('offline');
   el('createLobby').onclick = () => ask('host');
   // Sandbox goes straight to the arena; the human plays alone.
   el('sandboxPlay').onclick = () => {
@@ -839,7 +849,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     } catch {}
     onName(name);
     el('currentName').textContent = name;
-    if (namePurpose === 'first') show('home');
+    if (namePurpose === 'first') show('tutorial');
     else if (namePurpose === 'rename') show('settings');
     else enter();
   };
@@ -847,7 +857,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
   async function connectClient(ticket) {
     await closing;
     const pending =
-      route === 'host' && native
+      route !== 'connect' && native
         ? new (await import('./phone-host.mjs')).PhoneHost(native)
         : new LanClient(route === 'connect' ? peer : null);
     pending.onRoom = next => {
@@ -921,7 +931,7 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
     let pending = null;
     try {
       // A host started from the LAN launcher opens a LAN room automatically.
-      if (route === 'host') capability = await hostInfo();
+      if (route === 'host' || route === 'offline') capability = await hostInfo();
       if (ticket !== joinTicket) return;
       if (route === 'connect' || (route === 'host' && capability?.lan)) {
         pending = await connectClient(ticket);
@@ -931,7 +941,10 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
         room = null;
         return applyRoom(joined);
       }
-      openLocal();
+      openLocal(route === 'offline' ? (setup.mode === 'teams' ? 3 : 1) : 0);
+      if (route === 'host')
+        el('lobbyHint').textContent =
+          'Offline lobby. To host on Wi-Fi, use the Android app or the LAN launcher.';
     } catch (error) {
       await pending?.leave();
       if (client === pending) client = null;
@@ -953,13 +966,12 @@ export function installLobby({ onLaunch, onHome, onName, onRemote, onDisconnect,
       if (ticket === joinTicket) el('enterLobby').disabled = false;
     }
   }
-  function openLocal() {
+  function openLocal(botCount = 0) {
     chairs = initialChairs();
-    slots = [0, 1, 2, 3].map(i =>
-      i === 0
-        ? { kind: 'host', team: chairTeam(chairs[i]) }
-        : { kind: 'empty', team: chairTeam(chairs[i]) },
-    );
+    slots = chairs.map((chair, i) => ({
+      kind: i === 0 ? 'host' : i <= botCount ? 'bot' : 'empty',
+      team: chairTeam(chair),
+    }));
     render();
     show('lobby');
   }

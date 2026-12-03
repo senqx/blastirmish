@@ -218,6 +218,7 @@ export function installRanked({ arenas, show, name, onGame, onExit }) {
     };
   }
   if (identity) {
+    el('rankPreview').hidden = true;
     el('rankOpen').hidden = false;
     el('rankOpen').onclick = open;
     el('rankOpen').disabled = true;

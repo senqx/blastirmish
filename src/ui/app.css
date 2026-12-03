@@ -1918,28 +1918,6 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   width: 24px;
   fill: currentColor;
 }
-.play-options {
-  display: grid;
-  gap: 12px;
-}
-.play-option {
-  min-height: 94px !important;
-  text-align: left !important;
-  border-radius: 17px !important;
-  padding: 20px !important;
-  margin: 0 !important;
-}
-.play-option strong {
-  display: block;
-  font-size: 22px;
-}
-.play-option small {
-  display: block;
-  font-size: 12px;
-  margin-top: 7px;
-  font-weight: 500;
-  line-height: 1.4;
-}
 .flow-card .primary,
 #pauseMenu .primary {
   background: linear-gradient(#a1ebcf, #65c6aa);
@@ -2102,13 +2080,6 @@ body[data-theme]:not([data-theme='volcano']) .board-frame canvas {
   }
   .hero-button {
     min-height: 62px !important;
-  }
-  .play-option {
-    min-height: 86px !important;
-    padding: 17px !important;
-  }
-  .play-option strong {
-    font-size: 19px;
   }
   .ambient-toy {
     width: 80px;
@@ -2794,10 +2765,10 @@ textarea {
   touch-action: none;
   user-select: none;
 }
-body.drag-controls .drag-pad {
+body[data-movement='drag'] .drag-pad {
   display: block;
 }
-body.drag-controls .dpad {
+body[data-movement='drag'] .dpad {
   display: none;
 }
 body.full-screen-play .drag-pad {
@@ -3309,17 +3280,6 @@ body.full-screen-play .drag-pad {
   .in-menu[data-menu-page='play'] .flow-card {
     width: min(820px, 100%);
   }
-  .play-options {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .play-options .play-option {
-    padding: 14px !important;
-    min-height: 104px !important;
-  }
-  .play-option strong {
-    font-size: 19px;
-  }
 }
 
 .team-line {
@@ -3430,6 +3390,7 @@ body.full-screen-play .drag-pad {
   .lobby-lineup #botControls {
     grid-column: 1;
     align-self: center;
+    gap: 4px;
     padding: 2px 4px;
   }
   .lobby-lineup #skillControls {
@@ -3627,4 +3588,130 @@ body.full-screen-play .drag-pad {
 .bars-3 i {
   background: #71e3ae;
   opacity: 1;
+}
+
+.play-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.play-modes section {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  border: 1px solid #577181;
+  background: #1c2e3c;
+  border-radius: 14px;
+  padding: 10px;
+}
+.play-modes h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+.flow-card .play-modes button {
+  margin: 0;
+  min-height: 44px;
+}
+.flow-card .rank-preview {
+  display: inline-flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  margin: 12px auto 0;
+  padding: 6px 14px;
+  color: #b7c6cc;
+  background: #253341;
+  border: 1px solid #506171;
+  border-radius: 10px;
+  cursor: default;
+}
+.rank-preview small {
+  font-weight: bold;
+  border-radius: 12px;
+  background: #465269;
+  padding: 3px 8px;
+  color: #f3dfae;
+}
+.field-guide {
+  padding-left: 1.6em;
+  text-align: left;
+  line-height: 1.4;
+}
+.field-guide li {
+  padding-left: 4px;
+  margin: 8px 0;
+}
+.field-guide strong {
+  display: block;
+  color: #a5e8d7;
+}
+.motion-setting:has(.movement-choice) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.menu-card select.movement-choice {
+  width: auto;
+  min-height: 36px;
+  margin: 0;
+  padding: 4px 7px;
+  border: 1px solid #68828e;
+  border-radius: 8px;
+  background: #213542;
+  color: #f6f2de;
+  font: inherit;
+}
+.stick-knob {
+  display: none;
+}
+body[data-movement='joystick'] .dpad {
+  position: relative;
+  border: 3px solid #8996ad;
+  border-radius: 50%;
+  background: radial-gradient(circle, #394c61, #263747);
+  box-shadow: inset 0 0 0 5px #17273966;
+}
+body[data-movement='joystick'] .dpad-arrow {
+  display: none;
+}
+body[data-movement='joystick'] .stick-knob {
+  display: block;
+  pointer-events: none;
+  position: absolute;
+  inset: 28%;
+  border-radius: 50%;
+  border: 2px solid #d0efe6;
+  background: linear-gradient(#a1e6d7, #4f9d94);
+  box-shadow: 0 3px 0 #284e53;
+  transform: translate(var(--stick-x, 0px), var(--stick-y, 0px));
+}
+.lobby-screen .lobby-slot strong {
+  align-self: end;
+  min-width: 0;
+}
+.lobby-screen .slot-role {
+  align-self: start;
+}
+@media (orientation: landscape) {
+  .lobby-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .lobby-footer #launchMatch {
+    min-width: clamp(120px, 18vw, 180px);
+  }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  .in-menu[data-menu-page='tutorial'] .flow-card {
+    width: min(760px, 100%);
+  }
+  .field-guide {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    margin: 8px 0;
+    font-size: 13px;
+  }
 }

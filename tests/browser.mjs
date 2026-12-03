@@ -48,6 +48,18 @@ try {
   await b.js(
     "document.querySelector('#nickname').value='Nova';document.querySelector('#nicknameForm').requestSubmit()",
   );
+  await b.wait("!document.querySelector('#tutorialPanel').hidden");
+  await b.click('#tutorialDone');
+  await b.send('Page.reload');
+  await b.wait(
+    "document.body?.dataset.ready==='true' && !document.querySelector('#homePanel').hidden",
+  );
+  await b.click('#openTutorial');
+  await b.assert(
+    "!document.querySelector('#tutorialPanel').hidden",
+    'Tutorial opens automatically once and can be reopened',
+  );
+  await b.click('#flowBack');
   await b.wait("!document.querySelector('#homePanel').hidden");
   await b.js(
     "(async()=>{window.readState=(await import('/engine/bridge.mjs')).readState;window.startLocal=async()=>{document.querySelector('#playMenu').click();document.querySelector('#createLobby').click();while(document.querySelector('#lobbyPanel').hidden)await new Promise(r=>setTimeout(r,10));for(let i=0;i<3;i++)document.querySelector('#botPlus').click();document.querySelector('[data-arena=\"0\"]').click();document.querySelector('#launchMatch').click();};})()",
@@ -257,9 +269,11 @@ try {
       `(()=>{const r=document.querySelector('.dpad-${name}').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`,
     );
   // Start from the default arrow pad (a saved setting may survive a failed run).
-  await b.js(
-    "document.body.classList.contains('drag-controls')&&document.querySelector('#dragControls').click()",
-  );
+  const movement = mode =>
+    b.js(
+      `(()=>{const field=document.querySelector('#pauseMovement');field.value=${JSON.stringify(mode)};field.dispatchEvent(new Event('change'));})()`,
+    );
+  await movement('arrows');
   const right = await arrow('right'),
     down = await arrow('down');
   const padStart = await b.js('readState().players[0].x');
@@ -314,9 +328,9 @@ try {
   await b.assert("!document.querySelector('.dpad-arrow.pressed')", 'Arrows clear on release');
   // Drag to move, from a fresh spawn (the tile to its right is always clear):
   // the landing point is the centre; sliding right walks right.
-  await b.js("document.querySelector('#dragControls').click()");
+  await movement('drag');
   await b.assert(
-    "document.body.classList.contains('drag-controls') && getComputedStyle(document.querySelector('#dpad')).display==='none' && document.querySelector('#dragPad').getBoundingClientRect().width>0",
+    "document.body.dataset.movement==='drag' && getComputedStyle(document.querySelector('#dpad')).display==='none' && document.querySelector('#dragPad').getBoundingClientRect().width>0",
     'Drag to move replaces the arrow pad',
   );
   await b.assert(
@@ -346,7 +360,30 @@ try {
   await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   if (!dragged) throw new Error('Sliding right from the landing point walks right');
   console.log('PASS Sliding right from the landing point walks right');
-  await b.js("document.querySelector('#dragControls').click()");
+  await movement('joystick');
+  await b.assert(
+    "document.querySelector('#menuMovement').value==='joystick' && localStorage.getItem('blastirmish.movement')==='joystick'",
+    'Joystick selection is saved and shared between settings screens',
+  );
+  const stick = await b.js(
+    "(()=>{const r=document.querySelector('#dpad').getBoundingClientRect();return {x:r.left+r.width*.18,y:r.top+r.height/2}})()",
+  );
+  const beforeStick = await b.js('readState().players[0].x');
+  await b.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ ...stick, id: 4 }],
+  });
+  await b.delay(100);
+  await b.assert(
+    `readState().players[0].x<${beforeStick} && parseFloat(document.querySelector('#dpad').style.getPropertyValue('--stick-x'))<0`,
+    'Fixed joystick moves left on contact and its thumb follows',
+  );
+  await b.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await b.assert(
+    "!document.querySelector('#dpad').style.getPropertyValue('--stick-x')",
+    'Joystick recentres on release',
+  );
+  await movement('arrows');
   const art = await b.js(
     `(async()=>{const v=await import('/visuals.mjs');const canvas=document.createElement('canvas');canvas.width=480;canvas.height=240;const c=canvas.getContext('2d');v.lavaSurface(c,480,240,1);const floor=document.createElement('canvas');floor.width=480;floor.height=240;const f=floor.getContext('2d');f.fillStyle='#283440';f.fillRect(0,0,480,240);f.save();f.translate(20,45);v.lavaHoles(f,[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1]]);f.restore();if(f.getImageData(80,100,1,1).data[3]!==0 || f.getImageData(80,51,1,1).data[3]!==255 || f.getImageData(80,164,1,1).data[3]!==0)throw Error('Hole must reveal lava, retain the visible south-facing wall, and hide the north-facing wall');c.drawImage(floor,0,0);v.floorCrack(c,230,50,.7);v.floorCrack(c,300,50,.3);for(let i=0;i<4;i++)v.explorer(c,250+i*52,180,i,['#5dd9c0','#f4b565','#b497f5','#ee879f'][i],1,{faceX:i===1?1:0,faceY:i===2?-1:1,pace:1,phase:1,leanX:i===1?1:0});return canvas.toDataURL('image/png');})()`,
   );
@@ -396,19 +433,11 @@ try {
 
   await b.js("document.querySelector('#confirmLeave').click();window.startLocal()");
   await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'a', code: 'KeyA' });
-  await b.wait('!readState().players[0].alive');
+  await b.wait('readState().time>.35');
   await b.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'a', code: 'KeyA' });
   await b.assert(
-    'readState().players[0].deathX===(readState().layout==="small"?2:1)',
-    'Miner falls into the outer lava',
-  );
-  await b.delay(400);
-  await b.screenshot('miner-lava-splash.png');
-  await b.delay(900);
-  await b.screenshot('floating-pickaxe.png');
-  await b.assert(
-    '!readState().players[0].alive && readState().players[0].deathX===(readState().layout==="small"?2:1)',
-    'Lava death retains its location after the splash',
+    "readState().players[0].alive && readState().grid[Math.round(readState().players[0].y)][Math.round(readState().players[0].x)]==='floor'",
+    'Walking toward exposed lava stops on safe ground',
   );
   await b.js(
     `(async()=>{const {Arena}=await import('/engine/bridge.mjs');document.querySelector('#confirmLeave').click();window.startLocal();window.originalTick=Arena.prototype.tick;Arena.prototype.tick=function(dt){originalTick.call(this,dt);this.time=80;};})()`,

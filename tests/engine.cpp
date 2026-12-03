@@ -675,7 +675,23 @@ int main() {
         "Arena is surrounded by lava holes");
   island.move(0, -1, 0);
   island.tick(.2, false);
-  check(!island.players[0].alive, "Walking off the island is lethal");
+  check(island.players[0].alive, "Volcano rim prevents walking into lava");
+  for (Theme theme : {Theme::Volcano, Theme::Desert, Theme::Ice}) {
+    Arena gap;
+    empty(gap);
+    gap.theme = theme;
+    gap.grid[1][2] = Void;
+    gap.move(0, 1, 0);
+    gap.tick(.3, false);
+    check(gap.players[0].alive == (theme != Theme::Ice),
+          "Only Frostfall permits stepping into an existing hole on these maps");
+    if (gap.players[0].alive) {
+      gap.move(0, 0, 0);
+      gap.hazardCells = {{Width + 1, gap.time + SimulationStep}};
+      gap.tick(.05, false);
+      check(!gap.players[0].alive, "A protected edge does not protect against a new collapse");
+    }
+  }
   Arena fragile;
   empty(fragile);
   fragile.grid[1][2] = Fragile;
@@ -725,6 +741,25 @@ int main() {
   teamArena.players[0].alive = teamArena.players[3].alive = false;
   teamArena.tick(.01, false);
   check(teamArena.result.winner == -1, "Last team dying inside confirmation window draws");
+  // Check random crate groups and gate placement, not only one favourable seed.
+  for (int theme = 0; theme < ThemeCount; ++theme)
+    for (int layout = 0; layout < 2; ++layout)
+      for (unsigned seed = 1; seed <= 32; ++seed) {
+        Arena board(seed, layout);
+        board.configureMatch(theme, 15, 0, -1);
+        for (int y = 0; y < Height; ++y)
+          for (int x = 0; x < Width; ++x)
+            check(board.tile(x, y) == board.tile(Width - 1 - x, y) &&
+                      board.tile(x, y) == board.tile(x, Height - 1 - y),
+                  "Opening terrain must match across all four seats");
+        for (const auto &p : board.players) {
+          const int x = int(p.x), y = int(p.y);
+          check(board.tile(x, y) == Floor &&
+                    board.tile(x + (x < Width / 2 ? 1 : -1), y) == Floor &&
+                    board.tile(x, y + (y < Height / 2 ? 1 : -1)) == Floor,
+                "Each starting corner has two clear inward exits");
+        }
+      }
   for (int theme = 0; theme < ThemeCount; ++theme)
     for (int layout = 0; layout < 2; ++layout) {
       Arena themed(42, layout, 1);

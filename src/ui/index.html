@@ -428,7 +428,7 @@
           </svg>
           <div>
             <span
-              >BLAST
+              >BLAST RANGE
               <span class="level-cells" id="blastCells" role="img"
                 ><i></i><i></i><i></i><i></i><i></i></span
               ><small id="blastMax" class="max-chip" hidden>MAX</small></span
@@ -456,7 +456,8 @@
           </svg>
           <div>
             <span
-              >BOMBS <span class="level-cells" id="bombCells" role="img"><i></i><i></i><i></i></span
+              >BOMB SLOTS
+              <span class="level-cells" id="bombCells" role="img"><i></i><i></i><i></i></span
               ><small id="bombMax" class="max-chip" hidden>MAX</small></span
             ><strong id="bombValue">1 / 1</strong>
           </div>
@@ -464,6 +465,7 @@
       </section>
       <section class="controls" aria-label="Touch controls">
         <div id="dpad" class="dpad" role="group" aria-label="Movement arrows">
+          <span class="stick-knob" aria-hidden="true"></span>
           <span class="dpad-arrow dpad-up" data-direction="0,-1"
             ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 21 17H3Z" /></svg
           ></span>
@@ -512,6 +514,7 @@
                 <path d="m11 6 16 10-16 10Z" />
               </svg></button
             ><button id="menuSettings" class="secondary hero-button">Settings</button>
+            <button id="openTutorial" class="secondary">How to play</button>
           </div>
           <div id="rankedPanel" hidden>
             <p id="rankStatus" role="status"></p>
@@ -523,17 +526,43 @@
             <div id="rankMaps"></div>
           </div>
           <div id="playPanel" hidden>
-            <div class="play-options">
-              <button id="createLobby" class="primary play-option">
-                <strong>Create lobby</strong
-                ><small>Create a lobby · invite friends or add bots</small></button
-              ><button id="connectPlay" class="secondary play-option">
-                <strong>Connect</strong><small>Find a lobby on your local network</small></button
-              ><button id="sandboxPlay" class="secondary play-option">
-                <strong>Sandbox</strong
-                ><small>Test any arena · edit the map, upgrades and hazards</small>
-              </button>
+            <div class="play-modes">
+              <section>
+                <h2>Offline</h2>
+                <button id="offlinePlay" class="primary">Play against bots</button>
+                <button id="sandboxPlay" class="secondary">Sandbox</button>
+              </section>
+              <section>
+                <h2>Multiplayer · LAN</h2>
+                <button id="createLobby" class="primary">Host a lobby</button>
+                <button id="connectPlay" class="secondary">Join on Wi-Fi</button>
+              </section>
             </div>
+            <button id="rankPreview" class="rank-preview" disabled>
+              Ranked multiplayer <small>Coming soon</small>
+            </button>
+          </div>
+          <div id="tutorialPanel" hidden>
+            <ol class="field-guide">
+              <li>
+                <strong>Move and plant</strong
+                ><span class="keys-only"
+                  >Use WASD or the arrows to move. Press Space to plant a bomb.</span
+                ><span class="touch-only"
+                  >Steer with your left thumb. Tap the bomb button with your right. Choose arrows,
+                  drag or joystick in Settings.</span
+                >
+              </li>
+              <li>
+                <strong>Turn a corner</strong>Blasts travel in straight lines. Plant beside a crate,
+                then get behind cover. Pick up upgrades for speed, blast range and bomb slots.
+              </li>
+              <li>
+                <strong>Outlast your rivals</strong>Watch the hazard clock. Win three rounds to take
+                the match, alone or as a team. Try Sandbox offline to practise safely.
+              </li>
+            </ol>
+            <button id="tutorialDone" class="primary">Got it</button>
           </div>
           <div id="menuSettingsPanel" hidden>
             <div class="name-setting">
@@ -577,17 +606,21 @@
             </div>
             <div class="preference">
               <label class="motion-setting"
-                ><input id="menuDragControls" class="drag-controls" type="checkbox" /> Drag to
-                move</label
+                >Touch movement
+                <select id="menuMovement" class="movement-choice">
+                  <option value="arrows">Arrows</option>
+                  <option value="drag">Drag to move</option>
+                  <option value="joystick">Joystick</option>
+                </select></label
               >
-              <p>Slide from wherever your thumb lands to move.</p>
+              <p>Choose where your thumb steers from.</p>
             </div>
             <div class="controls-guide">
               <strong>Controls</strong>
               <p>
                 <span class="keys-only">Move with WASD or arrow keys. Space places a bomb.</span
                 ><span class="touch-only"
-                  >Use the arrow pad or drag to move. Tap the bomb button to place.</span
+                  >Use your movement pad to steer. Tap the bomb button to place.</span
                 >
               </p>
             </div>
@@ -775,13 +808,17 @@
               ><input id="haptics" class="haptics" type="checkbox" checked /> Vibration on
               explosions and hazards</label
             ><label class="motion-setting"
-              ><input id="dragControls" class="drag-controls" type="checkbox" /> Drag to move
-              instead of the arrow pad</label
+              >Touch movement
+              <select id="pauseMovement" class="movement-choice">
+                <option value="arrows">Arrows</option>
+                <option value="drag">Drag to move</option>
+                <option value="joystick">Joystick</option>
+              </select></label
             >
             <p>
               <span class="keys-only">Move with WASD or arrow keys. Space places a bomb.</span
               ><span class="touch-only"
-                >Use the arrow pad or drag to move. Tap the bomb button to place.</span
+                >Use your movement pad to steer. Tap the bomb button to place.</span
               >
             </p>
           </div>
@@ -809,15 +846,16 @@
           <section>
             <h3>Upgrades</h3>
             <div class="sandbox-row" data-power="0">
-              <span>Speed</span><button data-step="-1" aria-label="Lower speed">−</button
+              <span>Move speed</span><button data-step="-1" aria-label="Lower speed">−</button
               ><output></output><button data-step="1" aria-label="Raise speed">+</button>
             </div>
             <div class="sandbox-row" data-power="1">
-              <span>Blast</span><button data-step="-1" aria-label="Lower blast range">−</button
-              ><output></output><button data-step="1" aria-label="Raise blast range">+</button>
+              <span>Blast range</span
+              ><button data-step="-1" aria-label="Lower blast range">−</button><output></output
+              ><button data-step="1" aria-label="Raise blast range">+</button>
             </div>
             <div class="sandbox-row" data-power="2">
-              <span>Bombs</span><button data-step="-1" aria-label="Fewer bombs">−</button
+              <span>Bomb slots</span><button data-step="-1" aria-label="Fewer bombs">−</button
               ><output></output><button data-step="1" aria-label="More bombs">+</button>
             </div>
           </section>

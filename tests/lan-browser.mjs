@@ -411,6 +411,17 @@ try {
     "!document.querySelector('.player-link')",
     'Starting against bots closes the LAN listener and runs offline',
   );
+  await b.js(
+    "document.querySelector('#confirmLeave').click();document.querySelector('#playMenu').click()",
+  );
+  await b.click('#offlinePlay');
+  await b.wait(
+    "!document.querySelector('#lobbyPanel').hidden && Number(document.querySelector('#botCount').textContent)>0",
+  );
+  await b.assert(
+    "!window.listening && !document.querySelector('#launchMatch').disabled",
+    'Offline play creates a ready bot lobby without advertising a LAN server',
+  );
   if (b.errors.length) throw new Error(b.errors.join('\n'));
   console.log('LAN browser checks passed');
 } finally {

@@ -28,6 +28,7 @@ try {
   await b.js(
     "document.querySelector('#nickname').value='<Guest>';document.querySelector('#nicknameForm').requestSubmit()",
   );
+  await b.click('#tutorialDone');
   await b.wait("!document.querySelector('#homePanel').hidden");
   await b.assert(
     "document.querySelector('#rematch').hidden",

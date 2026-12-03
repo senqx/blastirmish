@@ -72,7 +72,14 @@ int Arena::portalDestination(int c) const {
   }
   return -1;
 }
+// A known drop is a movement boundary on sand and volcanic rock. Ice has
+// no such footing. Collapsing terrain still resolves under the player's feet.
+static bool guardedEdge(Theme theme, Tile tile) {
+  return tile == Void && (theme == Theme::Volcano || theme == Theme::Desert);
+}
 bool Arena::canOccupy(int id, double x, double y) const {
+  if (guardedEdge(theme, tile(tileCoordinate(x), tileCoordinate(y))))
+    return false;
   if (theme == Theme::Lab && (x < 0 || y < 0 || x > Width - 1 || y > Height - 1))
     return false;
   // Lab: past an edge portal there is only empty space; nobody walks into it.
@@ -202,7 +209,8 @@ void Arena::step(double dt, bool enableBots) {
       double vx = 0, vy = 0, limit = remaining;
       const double cx = std::round(p.x), cy = std::round(p.y);
       auto open = [&](int x, int y) {
-        if (tile(x, y) != Floor && tile(x, y) != Void && tile(x, y) != Hazard)
+        const Tile next = tile(x, y);
+        if (guardedEdge(theme, next) || (next != Floor && next != Void && next != Hazard))
           return false;
         for (const auto &bomb : bombs)
           if (bomb.x == x && bomb.y == y && !bomb.passable[p.id])

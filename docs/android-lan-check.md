@@ -4,10 +4,10 @@ Install the same stable **Blastirmish** APK on both phones. If the older
 **Blastirmish Test** app is also installed, open the regular game. Use a distinct nickname on each phone. Keep both apps
 in the foreground and connect both phones to the same Wi-Fi network.
 
-1. On the guest, open **Play → Connect** before the host creates a room. On the
+1. On the guest, open **Play → Join on Wi-Fi** before the host creates a room. On the
    host, create a lobby, leave **LAN on** and keep at least one seat empty.
    Within several seconds the host's room should appear without tapping Refresh.
-2. Keep Connect open. Turn the host's LAN switch **off**. The room should
+2. Keep the lobby list open. Turn the host's LAN switch **off**. The room should
    disappear. Turn it **on**; exactly one room should reappear. Tap that room,
    without using a code. Both phones should show both names, in different seats.
 3. Start a two-human match. On each phone, move and place a bomb. Both screens

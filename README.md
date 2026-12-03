@@ -12,11 +12,11 @@ Android: download the signed APK from the [latest release](https://github.com/se
 
 ## Playing
 
-The game opens with a short logo animation and a main menu with **Play** and
-**Settings**. Play offers three routes:
+New players pick a nickname and see a short tutorial. Reopen **How to play**
+from the main menu at any time. **Play** separates two modes:
 
-- **Create lobby:** add bots or wait for players. On Android or the LAN launcher the lobby is discoverable immediately. Tap **LAN** to go offline, or **OFFLINE** to host the same lineup again.
-- **Connect:** find LAN lobbies on the same network and join one as a guest.
+- **Offline → Play against bots:** opens a ready lobby without hosting a server. Change the lineup, skill, mode or map before starting.
+- **Multiplayer · LAN:** **Host a lobby** advertises a room on Android or the LAN launcher. **Join on Wi-Fi** finds rooms on the same network. An empty host lobby can be switched offline. Public guest builds mark ranked matchmaking as **Coming soon**.
 - **Sandbox:** play any arena and layout alone to test things. A tools panel
   raises or lowers your upgrades within the power-up limits, jumps the clock
   to 10 seconds before the final hazard or straight to it (every bomb and
@@ -61,8 +61,7 @@ step back through menus. Losing focus or hiding the page pauses offline play,
 and the screen stays awake during matches.
 
 Controls: WASD or arrow keys to move, Space to place a bomb, P to pause. Phones
-get an arrow pad (or, in Settings, drag-to-move from wherever the thumb lands) and a bomb
-button; both work at the same time. Landscape is the main layout: the arena fills the
+can choose arrows, drag from wherever the thumb lands, or a fixed joystick in Settings. Each uses the same movement speed and a separate bomb button; both work at the same time. Landscape is the main layout: the arena fills the
 screen height and the HUD sits in the side columns. Portrait is also supported.
 
 ## Rules
@@ -85,12 +84,12 @@ are placed at random every round and mirror across both axes. Details are in [ar
 
 | Arena     | Mechanics                                                                                         | Final hazard                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Volcano   | Open lava edge; players fall when their center crosses a hole                                     | Ground fractures and drops into lava, favoring exposed edges                       |
+| Volcano   | Players stop at exposed lava; a tile collapsing underfoot is lethal                                     | Ground fractures and drops into lava, favoring exposed edges                       |
 | Classic   | Only stone pillars and brick blocks                                                               | Walls drop one at a time in a spiral from a random corner and crush anyone beneath |
 | Wildgrove | Temple maze with one-way gates (random side each round) and spike traps; the temple hides players | Poison water spreads out of the temple over the floor; closed gates hold it back   |
 | Frostfall | Slippery ice, protective ice shell after five seconds still, cracking floor                       | An avalanche from a random, announced direction                                    |
 | Lab       | Looping conveyors with edge portals; flasks push players along the belt                           | The core becomes a black hole and swallows the lab                                 |
-| Dunes     | Plasma bombs; 33% of blasts summon a sandworm that tunnels in and leaps across three tiles   | A giant worm eats the arena chunk by chunk                                         |
+| Dunes     | Players stop at existing sand pits. Plasma bombs; 33% of blasts summon a sandworm that tunnels in and leaps across three tiles   | A giant worm eats the arena chunk by chunk                                         |
 
 ## Build and run
 
@@ -120,7 +119,7 @@ Round generation fills 50–80% of crate-eligible floor, favoring the upper end 
 
 The Android app wraps the same `dist/app` build in a Capacitor shell
 (`senqx.blastirmish`, Android 7 / API 24 and later, WebView 109+). It runs fully
-offline with a bots-only lobby and Sandbox. On Wi-Fi, Create lobby opens a room on the phone. Friends can discover it from the Android app or desktop launcher, or open its address in a browser. On Android, open Play → Connect and tap the room name; the guest stays in the app. The LAN switch takes a room without guests offline. Android uses DNS-SD plus UDP discovery. If the list stays empty, the host can tap **Room code** and the guest can open **Join with room code** in Connect. The code contacts the host directly on the same subnet. Office and guest Wi-Fi can block connections between phones even on the same SSID; try a private Wi-Fi network in that case. Only identical game versions can join. The app keeps the screen on and hides the system bars during play. See the [two-phone Wi-Fi acceptance check](docs/android-lan-check.md) to verify discovery, switching and guest gameplay on physical devices.
+offline with a bots-only lobby and Sandbox. On Wi-Fi, Host a lobby opens a room on the phone. Friends can discover it from the Android app or desktop launcher, or open its address in a browser. On Android, open Play → Join on Wi-Fi and tap the room name; the guest stays in the app. The LAN switch takes a room without guests offline. Android uses DNS-SD plus UDP discovery. If the list stays empty, the host can tap **Room code** and the guest can open **Join with room code** in Connect. The code contacts the host directly on the same subnet. Office and guest Wi-Fi can block connections between phones even on the same SSID; try a private Wi-Fi network in that case. Only identical game versions can join. The app keeps the screen on and hides the system bars during play. See the [two-phone Wi-Fi acceptance check](docs/android-lan-check.md) to verify discovery, switching and guest gameplay on physical devices.
 
 Requirements: Node.js 22+, JDK 21, and the Android SDK (platform 36, build tools
 35). Set `ANDROID_HOME` or write `sdk.dir=...` into an untracked
