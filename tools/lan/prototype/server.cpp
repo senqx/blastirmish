@@ -81,6 +81,13 @@ int main(int argc, char **argv) {
   double virtualTime = 1000;
   auto now = [&] { return scripted ? virtualTime : seconds(); };
   httplib::Server server;
+#ifdef __linux__
+  // Match the Python listener so either host can take over the port after shutdown.
+  server.set_socket_options([](int fd) {
+    const int on = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+  });
+#endif
   server.new_task_queue = [] { return new httplib::ThreadPool(12); };
   server.set_payload_max_length(8192);
   server.set_write_timeout(3);
