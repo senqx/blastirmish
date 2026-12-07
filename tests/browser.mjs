@@ -1,6 +1,9 @@
 import fs from 'node:fs/promises';
 import { connectBrowser } from './cdp.mjs';
-const b = await connectBrowser('http://127.0.0.1:18801', 'build-browser');
+const b = await connectBrowser(
+  process.env.BLAST_CHROME_URL || 'http://127.0.0.1:18801',
+  'build-browser',
+);
 try {
   await b.send('Page.enable');
   await b.send('Runtime.enable');
@@ -17,7 +20,7 @@ try {
   });
   // Chrome delivers synthetic touches only if touch emulation is on at load.
   await b.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
+  await b.send('Page.navigate', { url: process.env.BLAST_STATIC_URL || 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
   // First launch: the nickname is asked once, before the main menu.
   await b.assert(

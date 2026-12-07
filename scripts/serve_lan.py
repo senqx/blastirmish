@@ -77,30 +77,35 @@ class LanRoom(Room):
             "yes": sorted(self.votes), "left": max(0, math.ceil(self.vote_end - now))}
         return {**room, "links": links, "rematch": vote, "closeReason": self.close_reason}
 
-    def ticker(self):
+    def ticker(self, timing_log=None):
         previous = time.monotonic()
         while True:
             time.sleep(0.05)
-            now = time.monotonic()
             with LOCK:
-                abandoned = all(now - c["seen"] > 90 for c in self.clients.values())
-                for token, c in list(self.clients.items()):
-                    if self.phase == "game" and c.get("moving") and now - c["input_at"] > 0.55:
-                        self.command(f'move {c["seat"]} 0 0')
-                        c["moving"] = False
-                    if now - c["seen"] > 90 and (self.phase != "game" or abandoned):
-                        print(f'LAN timeout: seat {c["seat"]}', flush=True)
-                        self.leave(token)
-                if (
-                    self.phase == "game"
-                    and not self.paused
-                    and now >= self.starts_at
-                    and self.state
-                    and not self.state["result"]
-                ):
-                    self.command(f"tick {min(.1,now-previous)}")
-                self.advance(now, now - previous)
+                now = time.monotonic()
+                self.tick(now, now - previous)
+            if timing_log is not None:
+                print(now - previous, file=timing_log, flush=True)
             previous = now
+
+    def tick(self, now, elapsed):
+        abandoned = all(now - c["seen"] > 90 for c in self.clients.values())
+        for token, c in list(self.clients.items()):
+            if self.phase == "game" and c.get("moving") and now - c["input_at"] > 0.55:
+                self.command(f'move {c["seat"]} 0 0')
+                c["moving"] = False
+            if now - c["seen"] > 90 and (self.phase != "game" or abandoned):
+                print(f'LAN timeout: seat {c["seat"]}', flush=True)
+                self.leave(token)
+        if (
+            self.phase == "game"
+            and not self.paused
+            and now >= self.starts_at
+            and self.state
+            and not self.state["result"]
+        ):
+            self.command(f"tick {min(.1,elapsed)}")
+        self.advance(now, elapsed)
 
 
 DISCOVERY_PORT = 37088
@@ -504,14 +509,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=18810)
     parser.add_argument("--bind", default="0.0.0.0")
+    parser.add_argument("--engine", type=Path, default=ROOT / "build-native/lan_engine")
+    parser.add_argument("--tick-log", type=argparse.FileType("w"), help="record tick intervals in seconds")
     args = parser.parse_args()
-    engine = ROOT / "build-native/lan_engine"
+    engine = args.engine
     if not engine.exists():
         raise SystemExit(
             "Build first: cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release && cmake --build build-native -j2"
         )
     ROOM = LanRoom(engine)
-    threading.Thread(target=ROOM.ticker, daemon=True).start()
+    threading.Thread(target=ROOM.ticker, args=(args.tick_log,), daemon=True).start()
     threading.Thread(target=discovery_listener, args=(args.port,), daemon=True).start()
     server = ThreadingHTTPServer((args.bind, args.port), Handler)
     server.daemon_threads = True

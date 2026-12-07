@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-import json, threading, time, urllib.request, urllib.error
+import os, json, threading, time, urllib.request, urllib.error
 
-BASE = "http://127.0.0.1:18810"
+BASE = os.environ.get("BLAST_TEST_URL", "http://127.0.0.1:18810").rstrip("/")
 
 
 def call(path, data={}, token=None, expect=200):
@@ -21,11 +21,22 @@ def call(path, data={}, token=None, expect=200):
     except urllib.error.HTTPError as error:
         status = error.code
         body = json.load(error)
-    assert status == expect, (path, status, body)
+    assert status in ((expect,) if isinstance(expect, int) else expect), (path, status, body)
     return body
 
 
-call("join", {"nickname":"Old", "version":"1.0.10"}, expect=409)
+def read_event(stream):
+    data = []
+    for line in stream:
+        line = line.decode().rstrip("\r\n")
+        if not line and data:
+            return json.loads("\n".join(data))
+        if line.startswith("data:"):
+            data.append(line[5:].lstrip(" "))
+    raise EOFError("Room stream ended before a complete event")
+
+
+call("join", {"nickname":"Old", "version":"1.1.1"}, expect=409)
 call("join", {"nickname":"Missing", "version":None}, expect=409)
 host = call("join", {"nickname": "Host"})
 guest = call("join", {"nickname": "Guest"})
@@ -64,25 +75,21 @@ try:
     snapshots = []
     for token in (h, g):
         req = urllib.request.Request(BASE + "/api/events?token=" + token)
-        stream = urllib.request.urlopen(req, timeout=5)
-        first = json.loads(stream.readline().decode()[6:])
-        assert "room" in first and "frame" in first, "Each SSE connection starts with a full baseline"
-        second = json.loads(stream.readline().decode()[6:])
-        assert second.get("base") == first["frame"] and "room" not in second, "Subsequent SSE events are deltas"
-        snapshots.append(first["room"])
-        stream.close()
+        with urllib.request.urlopen(req, timeout=5) as stream:
+            first = read_event(stream)
+            assert "room" in first and "frame" in first
+            second = read_event(stream)
+            assert second.get("base") == first["frame"] and "room" not in second
+            snapshots.append(first["room"])
     assert all(s["state"]["arena"] == "ice" and s["phase"] == "game" for s in snapshots)
     call("leave", {}, g)
     state = call("input", {}, h)["room"]["state"]
     assert not state["players"][1]["alive"]
     call("leave", {}, h)
 finally:
-    call("leave", {}, g, 401)
-    # Host may already have been removed by stream closure.
-    try:
-        call("leave", {}, h)
-    except AssertionError:
-        pass
+    for token in (g, h):
+        call("leave", {}, token, (200, 401))
+
 print(
     "PASS LAN join, host permissions, human-only 1v1, input ownership, bombs, pause, snapshots and disconnect"
 )

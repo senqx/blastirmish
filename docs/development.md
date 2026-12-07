@@ -63,3 +63,79 @@ python3 tests/discovery.py    # local lobby discovery
 ```
 
 For bot experiments, use the [separate training guide](../tools/bot-training/README.md).
+
+## Desktop host comparison
+
+The shipping desktop host runs the C++ arena as a child of the Python HTTP server.
+The optional native host runs the same arena in its HTTP process. It binds to
+loopback and lists only its own lobby. Use the Python host for physical LAN play.
+
+Build the web app first, then build and compare both desktop hosts. The optional
+target fetches two checksum-pinned headers on its first configure. For offline
+builds, point `BLAST_HOST_HEADERS` at a directory containing the pinned
+`httplib.h` and `json.hpp`.
+
+```sh
+python3 scripts/build_app.py --docker
+cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DBLASTIRMISH_NATIVE_HOST=ON
+cmake --build build-native -j2
+ctest --test-dir build-native --output-on-failure
+python3 tests/room_frame.py
+python3 tests/host/parity.py build-native
+python3 tests/host/load.py build-native
+```
+
+The replay uses a fixed seed and clock, compares every sampled HTTP room and
+passes selected SSE packets through the shipped JavaScript decoder. The Linux
+load test starts each host twice in Python/native/native/Python order. Each
+trial runs four four-seat match cycles, with three active readers and one small
+receive window left unread. It records TCP send queues, tick intervals, input
+acknowledgements, reconnect baselines, process resources and the effect of a
+200 ms process suspension. The suspension covers the child engine for Python
+and the entire native host for C++. The two cases represent the respective
+engine process boundaries.
+
+To test an individual server, run either command in a separate terminal.
+
+```sh
+python3 scripts/serve_lan.py --bind 127.0.0.1 --port 18810
+build-native/tools/lan/prototype/native_host dist/app 18810
+```
+
+Run `tests/lan.py` and `tests/lan-browser.mjs` against that server using the
+commands above. Override `BLAST_TEST_URL`, `BLAST_STATIC_URL` and
+`BLAST_CHROME_URL` to use different host, static and Chrome debugging ports.
+On a fresh room, measure four-seat movement with one rendered client:
+
+```sh
+node tests/host/movement.mjs http://127.0.0.1:18801 http://127.0.0.1:18810
+```
+
+### Local comparison on 7 December 2026
+
+| Measurement | Python host | C++ prototype |
+| --- | ---: | ---: |
+| Input acknowledgement p95, two trials of 64 requests | 5.0–5.1 ms | 2.9–3.2 ms |
+| Tick interval p95, 50 ms target | 52.2–52.9 ms | 50.8–50.9 ms |
+| Slowest reconnect to a complete room, per trial | 6.3–7.1 ms | 2.2–2.7 ms |
+| Input acknowledgement during a 200 ms engine suspension | 202–203 ms | 204–205 ms |
+| CPU time during each active sample, including the child engine | 410–430 ms | 170–200 ms |
+| Keydown to first movement sampled on an animation frame, p95 across two runs | 97–107 ms | 76–93 ms |
+| Largest continued travel in the old direction across eight reversals in the second run | 0.49 tiles | 0.13 tiles |
+
+Each movement run sampled 24 alternating inputs per host on desktop Chrome.
+It measures the same interpolated coordinate used for drawing. A physical
+display and Wi-Fi add delays outside this measurement. Every slow reader
+accumulated queued bytes while healthy clients continued receiving updates.
+After each cycle, thread and socket counts returned to their idle levels and
+Python released its engine child. Python RSS grew by about 0.6 MiB across
+four cycles in each trial. Native RSS ended at its starting value. Four cycles
+give limited evidence about long-running memory growth.
+
+Keep Python as the desktop default. The C++ prototype reduced CPU and local
+request latency. Both hosts delayed gameplay during an engine stall, and
+shipping the prototype would require maintaining a second implementation of
+the room rules. Real Android Wi-Fi play and discovery remain device checks.
+On two phones, host and join over Wi-Fi, reverse direction, place bombs, pause,
+background and resume the guest, complete a rematch, and swap host and guest.
+Record device models, versions, observed stalls and reconnect outcomes.

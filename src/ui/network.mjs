@@ -228,9 +228,7 @@ export class LanClient {
     };
     this.events.onmessage = e => {
       const packet = JSON.parse(e.data);
-      const room = Number.isSafeInteger(packet.frame)
-        ? readFrame(previous, ack, packet)
-        : packet; // Compatibility with an older full-snapshot host.
+      const room = Number.isSafeInteger(packet.frame) ? readFrame(previous, ack, packet) : packet; // Compatibility with an older full-snapshot host.
       if (Number.isSafeInteger(packet.frame)) {
         previous = room;
         ack = packet.frame;

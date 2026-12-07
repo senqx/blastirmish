@@ -1,5 +1,8 @@
 import { connectBrowser } from './cdp.mjs';
-const b = await connectBrowser('http://127.0.0.1:18801', 'build-browser/lan');
+const b = await connectBrowser(
+  process.env.BLAST_CHROME_URL || 'http://127.0.0.1:18801',
+  'build-browser/lan',
+);
 try {
   await b.send('Page.enable');
   await b.send('Runtime.enable');
@@ -13,7 +16,7 @@ try {
   });
   await b.send('Page.navigate', { url: 'about:blank' });
   await b.delay(400);
-  await b.send('Page.navigate', { url: 'http://127.0.0.1:18810' });
+  await b.send('Page.navigate', { url: process.env.BLAST_TEST_URL || 'http://127.0.0.1:18810' });
   await b.wait("document.body?.dataset.ready==='true'");
   await b.signIn('Host');
   await b.click('#playMenu');
@@ -153,7 +156,7 @@ try {
       : network(url,options);
   `,
   });
-  await b.send('Page.navigate', { url: 'http://127.0.0.1:18800' });
+  await b.send('Page.navigate', { url: process.env.BLAST_STATIC_URL || 'http://127.0.0.1:18800' });
   await b.wait("document.body?.dataset.ready==='true'");
   await b.signIn('Phone');
   await b.click('#playMenu');

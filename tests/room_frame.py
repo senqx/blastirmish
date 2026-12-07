@@ -63,3 +63,15 @@ new_round["state"]["round"] += 1
 full = room_frame(peer, new_round)
 assert full["room"] == new_round and "base" not in full
 print("PASS SSE full baselines, compact deltas, terrain edits and round resynchronization")
+
+assert terrain_delta["frame"] == delta["frame"] + 1
+resized = copy.deepcopy(terrain)
+resized["state"]["grid"] = [["floor"]]
+reset = room_frame(peer, resized)
+assert reset["room"] == resized
+resized["state"]["grid"][0][0] = "void"
+assert reset["room"]["state"]["grid"] == [["floor"]]
+changed_lobby["slots"][0]["name"] = "Renamed"
+assert room_frame(lobby_peer, changed_lobby)["patch"]["slots"][0]["name"] == "Renamed"
+assert room_frame(lobby_peer, changed_lobby) is None
+assert room_frame({}, changed_lobby) == {"frame": 1, "room": changed_lobby}

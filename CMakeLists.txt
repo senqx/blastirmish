@@ -32,3 +32,8 @@ if(BLASTIRMISH_BUILD_TRAINER AND NOT EMSCRIPTEN)
  target_link_libraries(bot_trainer PRIVATE skirmish_engine Threads::Threads)
  target_compile_options(bot_trainer PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+option(BLASTIRMISH_NATIVE_HOST "Build the experimental desktop LAN host" OFF)
+if(BLASTIRMISH_NATIVE_HOST AND NOT EMSCRIPTEN)
+  add_subdirectory(tools/lan/prototype)
+endif()

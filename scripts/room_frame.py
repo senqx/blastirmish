@@ -10,6 +10,12 @@ def _changes(previous, current, excluded=()):
     return patch
 
 
+def _baseline(peer, room, frame):
+    snapshot = deepcopy(room)
+    peer.update(frame=frame, room=snapshot)
+    return {"frame": frame, "room": snapshot}
+
+
 def room_frame(peer, room):
     """Return a full baseline or a delta from this connection's prior frame.
 
@@ -26,9 +32,7 @@ def room_frame(peer, room):
         or (previous.get("state") or {}).get("round")
         != (current.get("state") or {}).get("round")
     ):
-        peer["frame"] = frame
-        peer["room"] = deepcopy(current)
-        return {"frame": frame, "room": deepcopy(current)}
+        return _baseline(peer, current, frame)
 
     packet = {"frame": frame, "base": frame - 1}
     patch = _changes(previous, current, {"state"})
@@ -38,9 +42,7 @@ def room_frame(peer, room):
     old_state = previous.get("state")
     new_state = current.get("state")
     if (old_state is None) != (new_state is None):
-        peer["frame"] = frame
-        peer["room"] = deepcopy(current)
-        return {"frame": frame, "room": deepcopy(current)}
+        return _baseline(peer, current, frame)
     if new_state is None:
         if len(packet) <= 2:
             return None
@@ -51,16 +53,12 @@ def room_frame(peer, room):
     old_grid = old_state.get("grid")
     new_grid = new_state.get("grid")
     if (old_grid is None) != (new_grid is None):
-        peer["frame"] = frame
-        peer["room"] = deepcopy(current)
-        return {"frame": frame, "room": deepcopy(current)}
+        return _baseline(peer, current, frame)
     if old_grid is not None:
         old_shape = (len(old_grid), tuple(map(len, old_grid)))
         new_shape = (len(new_grid), tuple(map(len, new_grid)))
         if old_shape != new_shape:
-            peer["frame"] = frame
-            peer["room"] = deepcopy(current)
-            return {"frame": frame, "room": deepcopy(current)}
+            return _baseline(peer, current, frame)
 
     state = _changes(old_state, new_state, {"players", "grid"})
     if state:
