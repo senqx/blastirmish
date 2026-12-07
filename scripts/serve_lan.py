@@ -276,7 +276,9 @@ class Handler(SimpleHTTPRequestHandler):
                     if token not in ROOM.clients:
                         break
                     room = ROOM.snapshot()
-                packet = room_frame(baseline, room)
+                    # Snapshot and advance this connection's baseline while the
+                    # room lock protects mutable lobby metadata and engine state.
+                    packet = room_frame(baseline, room)
                 now = time.monotonic()
                 if packet is not None:
                     self.wfile.write(("data: " + json.dumps(packet, separators=(",", ":")) + "\n\n").encode())
