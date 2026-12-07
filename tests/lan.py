@@ -65,8 +65,11 @@ try:
     for token in (h, g):
         req = urllib.request.Request(BASE + "/api/events?token=" + token)
         stream = urllib.request.urlopen(req, timeout=5)
-        line = stream.readline().decode()
-        snapshots.append(json.loads(line[6:]))
+        first = json.loads(stream.readline().decode()[6:])
+        assert "room" in first and "frame" in first, "Each SSE connection starts with a full baseline"
+        second = json.loads(stream.readline().decode()[6:])
+        assert second.get("base") == first["frame"] and "room" not in second, "Subsequent SSE events are deltas"
+        snapshots.append(first["room"])
         stream.close()
     assert all(s["state"]["arena"] == "ice" and s["phase"] == "game" for s in snapshots)
     call("leave", {}, g)

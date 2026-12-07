@@ -9,8 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "dist/app/build.json").read_text())["version"]
 if __package__:
     from .arena_room import Room, unique_name
+    from .room_frame import room_frame
 else:
     from arena_room import Room, unique_name
+    from room_frame import room_frame
 
 LOCK = threading.RLock()
 
@@ -263,15 +265,32 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
+        # SSE is an ordered TCP stream: each connection owns its baseline.
+        # A reconnect starts with a full snapshot; subsequent events carry only
+        # changed room fields, player fields and terrain cells.
+        baseline = {}
+        heartbeat_at = time.monotonic()
         try:
             while True:
                 with LOCK:
                     if token not in ROOM.clients:
                         break
-                    data = ROOM.snapshot()
-                self.wfile.write(("data: " + json.dumps(data) + "\n\n").encode())
-                self.wfile.flush()
-                time.sleep(0.05 if data["phase"] == "game" else 0.3)
+                    room = ROOM.snapshot()
+                    # Snapshot and advance this connection's baseline while the
+                    # room lock protects mutable lobby metadata and engine state.
+                    packet = room_frame(baseline, room)
+                now = time.monotonic()
+                if packet is not None:
+                    self.wfile.write(("data: " + json.dumps(packet, separators=(",", ":")) + "\n\n").encode())
+                    self.wfile.flush()
+                    heartbeat_at = now
+                elif now - heartbeat_at >= 15:
+                    # SSE comments keep intermediaries from timing out idle rooms
+                    # without dispatching redundant application-level frames.
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                    heartbeat_at = now
+                time.sleep(0.05 if room["phase"] == "game" else 0.3)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass
         # Explicit leave and missed heartbeats own seat lifetime. A closed

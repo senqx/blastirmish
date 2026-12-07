@@ -35,7 +35,10 @@ From the repository root, after the native build above:
 ctest --test-dir build-native --output-on-failure
 npm ci
 npm run lint
+python3 tests/room_frame.py
 ```
+
+The LAN event stream sends a full snapshot when a client connects, followed by compact deltas over the ordered SSE/TCP stream. Each connection has its own baseline; reconnecting starts with a new full snapshot. The frame encoder check covers changed player fields, terrain edits, and round-boundary resynchronization.
 
 The [native engine tests](../tests/engine.cpp) cover gameplay rules, arena generation, hazards, and scoring. To check the UI or networking, start the LAN launcher on port 18810, then run the following in **separate terminals** with the built app and a recent Chrome installation:
 
@@ -54,7 +57,7 @@ node tests/browser.mjs        # gameplay, input, results
 node tests/menu-layout.mjs    # controls and menus on landscape phones
 node tests/maps-browser.mjs   # map mechanics and rendering
 node tests/audio-browser.mjs  # sound effects and music
-node tests/lan-browser.mjs    # host and guest in the same match
+node tests/lan-browser.mjs   # host and guest in the same match
 python3 tests/lan.py          # LAN room protocol
 python3 tests/discovery.py    # local lobby discovery
 ```
