@@ -269,6 +269,7 @@ class Handler(SimpleHTTPRequestHandler):
         # A reconnect starts with a full snapshot; subsequent events carry only
         # changed room fields, player fields and terrain cells.
         baseline = {}
+        heartbeat_at = time.monotonic()
         try:
             while True:
                 with LOCK:
@@ -276,8 +277,17 @@ class Handler(SimpleHTTPRequestHandler):
                         break
                     room = ROOM.snapshot()
                 packet = room_frame(baseline, room)
-                self.wfile.write(("data: " + json.dumps(packet, separators=(",", ":")) + "\n\n").encode())
-                self.wfile.flush()
+                now = time.monotonic()
+                if packet is not None:
+                    self.wfile.write(("data: " + json.dumps(packet, separators=(",", ":")) + "\n\n").encode())
+                    self.wfile.flush()
+                    heartbeat_at = now
+                elif now - heartbeat_at >= 15:
+                    # SSE comments keep intermediaries from timing out idle rooms
+                    # without dispatching redundant application-level frames.
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                    heartbeat_at = now
                 time.sleep(0.05 if room["phase"] == "game" else 0.3)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass

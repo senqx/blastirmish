@@ -38,17 +38,23 @@ def room_frame(peer, room):
 
     old_state = previous.get("state")
     new_state = current.get("state")
-    if new_state is None:
-        return packet
-    if old_state is None:
+    if (old_state is None) != (new_state is None):
         return {"frame": frame, "room": current}
+    if new_state is None:
+        return None
+
+    old_grid = old_state.get("grid")
+    new_grid = new_state.get("grid")
+    if old_grid is not None and new_grid is not None:
+        old_shape = (len(old_grid), len(old_grid[0]) if old_grid else 0)
+        new_shape = (len(new_grid), len(new_grid[0]) if new_grid else 0)
+        if old_shape != new_shape:
+            return {"frame": frame, "room": current}
 
     state = _changes(old_state, new_state, {"players", "grid"})
     if state:
         packet["state"] = state
 
-    old_grid = old_state.get("grid")
-    new_grid = new_state.get("grid")
     if (
         old_grid is not None
         and new_grid is not None
@@ -78,4 +84,7 @@ def room_frame(peer, room):
                 players[player_id] = diff
     if players:
         packet["players"] = players
-    return packet
+
+    # Do not send empty numbered frames just to keep the stream alive. The
+    # HTTP handler emits an SSE comment heartbeat separately.
+    return packet if len(packet) > 2 else None

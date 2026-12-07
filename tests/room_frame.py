@@ -34,6 +34,10 @@ assert delta["state"] == {"time": 0.05, "fire": [[1, 2.0]]}
 assert delta["players"] == {0: {"x": 1.25}}
 assert "grid" not in delta["state"]
 
+# An unchanged frame carries no application data; the SSE handler keeps an
+# idle connection alive with a comment rather than empty numbered frames.
+assert room_frame(peer, next_room) is None
+
 # Terrain changes transmit only edited cells, while the retained baseline
 # remains immutable for subsequent comparisons.
 terrain = copy.deepcopy(next_room)
