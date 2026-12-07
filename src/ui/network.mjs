@@ -218,8 +218,23 @@ export class LanClient {
       return reply.room;
     }
     this.events = new EventSource(`/api/events?token=${encodeURIComponent(this.token)}`);
+    // Each EventSource connection begins with a full baseline. TCP preserves
+    // event order; reconnecting creates a new server-side baseline as well.
+    let previous = null,
+      ack = -1;
+    this.events.onopen = () => {
+      previous = null;
+      ack = -1;
+    };
     this.events.onmessage = e => {
-      const room = JSON.parse(e.data);
+      const packet = JSON.parse(e.data);
+      const room = Number.isSafeInteger(packet.frame)
+        ? readFrame(previous, ack, packet)
+        : packet; // Compatibility with an older full-snapshot host.
+      if (Number.isSafeInteger(packet.frame)) {
+        previous = room;
+        ack = packet.frame;
+      }
       this.unreachable = false;
       this.leader = room.leader;
       this.onRoom(room);

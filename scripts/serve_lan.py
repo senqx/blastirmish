@@ -9,8 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "dist/app/build.json").read_text())["version"]
 if __package__:
     from .arena_room import Room, unique_name
+    from .room_frame import room_frame
 else:
     from arena_room import Room, unique_name
+    from room_frame import room_frame
 
 LOCK = threading.RLock()
 
@@ -263,15 +265,20 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
+        # SSE is an ordered TCP stream: each connection owns its baseline.
+        # A reconnect starts with a full snapshot; subsequent events carry only
+        # changed room fields, player fields and terrain cells.
+        baseline = {}
         try:
             while True:
                 with LOCK:
                     if token not in ROOM.clients:
                         break
-                    data = ROOM.snapshot()
-                self.wfile.write(("data: " + json.dumps(data) + "\n\n").encode())
+                    room = ROOM.snapshot()
+                packet = room_frame(baseline, room)
+                self.wfile.write(("data: " + json.dumps(packet, separators=(",", ":")) + "\n\n").encode())
                 self.wfile.flush()
-                time.sleep(0.05 if data["phase"] == "game" else 0.3)
+                time.sleep(0.05 if room["phase"] == "game" else 0.3)
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             pass
         # Explicit leave and missed heartbeats own seat lifetime. A closed
