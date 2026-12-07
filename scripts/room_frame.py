@@ -19,7 +19,7 @@ def room_frame(peer, room):
     """
     frame = peer.get("frame", 0) + 1
     previous = peer.get("room")
-    current = deepcopy(room)
+    current = room
     if (
         previous is None
         or previous.get("phase") != current.get("phase")
@@ -27,8 +27,8 @@ def room_frame(peer, room):
         != (current.get("state") or {}).get("round")
     ):
         peer["frame"] = frame
-        peer["room"] = current
-        return {"frame": frame, "room": current}
+        peer["room"] = deepcopy(current)
+        return {"frame": frame, "room": deepcopy(current)}
 
     packet = {"frame": frame, "base": frame - 1}
     patch = _changes(previous, current, {"state"})
@@ -39,8 +39,8 @@ def room_frame(peer, room):
     new_state = current.get("state")
     if (old_state is None) != (new_state is None):
         peer["frame"] = frame
-        peer["room"] = current
-        return {"frame": frame, "room": current}
+        peer["room"] = deepcopy(current)
+        return {"frame": frame, "room": deepcopy(current)}
     if new_state is None:
         return None
 
@@ -93,5 +93,5 @@ def room_frame(peer, room):
     if len(packet) <= 2:
         return None
     peer["frame"] = frame
-    peer["room"] = current
+    peer["room"] = deepcopy(current)
     return packet
