@@ -20,15 +20,14 @@ def room_frame(peer, room):
     frame = peer.get("frame", 0) + 1
     previous = peer.get("room")
     current = deepcopy(room)
-    peer["frame"] = frame
-    peer["room"] = current
-
     if (
         previous is None
         or previous.get("phase") != current.get("phase")
         or (previous.get("state") or {}).get("round")
         != (current.get("state") or {}).get("round")
     ):
+        peer["frame"] = frame
+        peer["room"] = current
         return {"frame": frame, "room": current}
 
     packet = {"frame": frame, "base": frame - 1}
@@ -39,6 +38,8 @@ def room_frame(peer, room):
     old_state = previous.get("state")
     new_state = current.get("state")
     if (old_state is None) != (new_state is None):
+        peer["frame"] = frame
+        peer["room"] = current
         return {"frame": frame, "room": current}
     if new_state is None:
         return None
@@ -49,6 +50,8 @@ def room_frame(peer, room):
         old_shape = (len(old_grid), len(old_grid[0]) if old_grid else 0)
         new_shape = (len(new_grid), len(new_grid[0]) if new_grid else 0)
         if old_shape != new_shape:
+            peer["frame"] = frame
+            peer["room"] = current
             return {"frame": frame, "room": current}
 
     state = _changes(old_state, new_state, {"players", "grid"})
@@ -87,4 +90,8 @@ def room_frame(peer, room):
 
     # Do not send empty numbered frames just to keep the stream alive. The
     # HTTP handler emits an SSE comment heartbeat separately.
-    return packet if len(packet) > 2 else None
+    if len(packet) <= 2:
+        return None
+    peer["frame"] = frame
+    peer["room"] = current
+    return packet
