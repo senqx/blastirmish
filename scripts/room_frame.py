@@ -42,7 +42,11 @@ def room_frame(peer, room):
         peer["room"] = deepcopy(current)
         return {"frame": frame, "room": deepcopy(current)}
     if new_state is None:
-        return None
+        if len(packet) <= 2:
+            return None
+        peer["frame"] = frame
+        peer["room"] = deepcopy(current)
+        return packet
 
     old_grid = old_state.get("grid")
     new_grid = new_state.get("grid")
