@@ -119,7 +119,7 @@ with ExitStack() as stack:
     candidate = Host(
         args.port + 1,
         [
-            build / "tools/lan/prototype/native_host",
+            build / "tools/lan/host/native_host",
             ROOT / "dist/app",
             str(args.port + 1),
             "--scripted",

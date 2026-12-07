@@ -58,7 +58,7 @@ def trial(kind, port):
             args.build / "lan_engine",
         ]
         if kind == "python"
-        else [args.build / "tools/lan/prototype/native_host", "dist/app", str(port)]
+        else [args.build / "tools/lan/host/native_host", "dist/app", str(port)]
     )
     timing = tempfile.NamedTemporaryFile(mode="r")
     command.extend(["--tick-log", timing.name])

@@ -1,4 +1,4 @@
-// Opt-in desktop host for comparing desktop room implementations.
+// Desktop LAN host with an in-process arena and HTTP/SSE clients.
 #include "room.hpp"
 #include <chrono>
 #include <fstream>
@@ -12,7 +12,7 @@
 #include <unistd.h>
 #endif
 
-using namespace prototype;
+using namespace blastirmish::lan;
 using Clock = std::chrono::steady_clock;
 static double seconds() {
   return std::chrono::duration<double>(Clock::now().time_since_epoch()).count();

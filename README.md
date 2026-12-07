@@ -33,6 +33,16 @@ Each arena has a **Big** and **Small** layout. Starting terrain and crates mirro
 | **Lab** | Conveyors carry players and flasks through paired portals. When containment fails, the central black hole pulls the floor into orbit. |
 | **Dunes** | A blast can wake a sandworm. Later, a giant worm swallows whole patches of ground, including anyone still standing there. |
 
+## Host a LAN game on Linux
+
+Download and extract the [C++ desktop host for Linux x86-64](https://github.com/senqx/blastirmish/releases/tag/v1.1.2-desktop). From the extracted directory run:
+
+```sh
+./native_host app 18810 --bind 0.0.0.0
+```
+
+Open the desktop’s Wi-Fi address on port 18810 and choose **Play → Host a lobby**. Friends can open the same address in a browser or join through **Connect** in the matching Android 1.1.2 client.
+
 ## Run in a browser
 
 From a checkout of this repository, with Python 3.10+ and Docker installed:

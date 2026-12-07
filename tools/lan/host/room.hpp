@@ -7,7 +7,7 @@
 #include <set>
 #include <string>
 
-namespace prototype {
+namespace blastirmish::lan {
 using Json = nlohmann::json;
 struct Failure : std::runtime_error {
   int status;
@@ -48,4 +48,4 @@ private:
   void start(const Json &data, double now);
 };
 Json frame(const Json &before, const Json &now, unsigned sequence);
-} // namespace prototype
+} // namespace blastirmish::lan

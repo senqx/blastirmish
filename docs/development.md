@@ -9,10 +9,10 @@ Build the web app first. Then, from the repository root, use CMake 3.16+ and a C
 ```sh
 cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release
 cmake --build build-native --parallel
-python3 scripts/serve_lan.py --port 18810
+build-native/tools/lan/host/native_host dist/app 18810 --bind 0.0.0.0
 ```
 
-Open **http://localhost:18810** and choose **Play → Host a lobby**. Friends running the same game version can discover the room on the same Wi-Fi. Browser guests can also open the local network address printed by the launcher. The [two-phone check](android-lan-check.md) covers joining, room codes, and what to expect during a disconnect.
+Open **http://localhost:18810** and choose **Play → Host a lobby**. Friends running the same game version can discover the room on the same Wi-Fi. Browser guests can also open http:// followed by the desktop Wi-Fi address and port 18810. The [two-phone check](android-lan-check.md) covers joining, room codes, and what to expect during a disconnect.
 
 ## Build for Android
 
@@ -66,14 +66,13 @@ For bot experiments, use the [separate training guide](../tools/bot-training/REA
 
 ## Desktop host comparison
 
-The shipping desktop host runs the C++ arena as a child of the Python HTTP server.
-The optional native host runs the same arena in its HTTP process. It binds to
+The desktop host runs the C++ arena in its HTTP process. The Python reference host runs the arena as a child process for comparison tests. It binds to
 loopback by default and lists its own lobby. For an Android playtest on a private
 Wi-Fi network, run one desktop host at a time. On Linux the native host also
 answers Android discovery probes when started with an explicit bind address.
 
 ```sh
-build-native/tools/lan/prototype/native_host dist/app 18810 --bind 0.0.0.0
+build-native/tools/lan/host/native_host dist/app 18810 --bind 0.0.0.0
 ```
 
 Open the desktop's Wi-Fi address on port 18810, choose **Play → Host a lobby**,
@@ -81,7 +80,7 @@ then choose **Play → Connect** on the Android device using the matching build.
 The Python host uses the same flow. Allow TCP 18810 and UDP 37088 on the private
 network. A phone browser can also open the desktop URL directly.
 
-Build the web app first, then build and compare both desktop hosts. The optional
+Build the web app first, then build and compare both desktop hosts. The desktop
 target fetches two checksum-pinned headers on its first configure. For offline
 builds, point `BLAST_HOST_HEADERS` at a directory containing the pinned
 `httplib.h` and `json.hpp`.
@@ -110,7 +109,7 @@ To test an individual server, run either command in a separate terminal.
 
 ```sh
 python3 scripts/serve_lan.py --bind 127.0.0.1 --port 18810
-build-native/tools/lan/prototype/native_host dist/app 18810
+build-native/tools/lan/host/native_host dist/app 18810
 ```
 
 Run `tests/lan.py` and `tests/lan-browser.mjs` against that server using the
@@ -143,10 +142,7 @@ Python released its engine child. Python RSS grew by about 0.6 MiB across
 four cycles in each trial. Native RSS ended at its starting value. Four cycles
 give limited evidence about long-running memory growth.
 
-Keep Python as the desktop default. The C++ prototype reduced CPU and local
-request latency. Both hosts delayed gameplay during an engine stall, and
-shipping the prototype would require maintaining a second implementation of
-the room rules. Real Android Wi-Fi play and discovery remain device checks.
+The C++ host is the desktop default. Both hosts delayed gameplay during an engine stall. Real Android Wi-Fi play and discovery remain device checks.
 On two phones, host and join over Wi-Fi, reverse direction, place bombs, pause,
 background and resume the guest, complete a rematch, and swap host and guest.
 Record device models, versions, observed stalls and reconnect outcomes.

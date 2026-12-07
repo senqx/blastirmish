@@ -4,7 +4,7 @@
 #include <iomanip>
 #include <sstream>
 
-namespace prototype {
+namespace blastirmish::lan {
 static void require(bool ok, const char *why) {
   if (!ok)
     throw Failure(400, why);
@@ -437,4 +437,4 @@ Json frame(const Json &before, const Json &now, unsigned sequence) {
   }
   return packet.size() == 2 ? Json(nullptr) : packet;
 }
-} // namespace prototype
+} // namespace blastirmish::lan
