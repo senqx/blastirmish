@@ -50,9 +50,13 @@ def room_frame(peer, room):
 
     old_grid = old_state.get("grid")
     new_grid = new_state.get("grid")
-    if old_grid is not None and new_grid is not None:
-        old_shape = (len(old_grid), len(old_grid[0]) if old_grid else 0)
-        new_shape = (len(new_grid), len(new_grid[0]) if new_grid else 0)
+    if (old_grid is None) != (new_grid is None):
+        peer["frame"] = frame
+        peer["room"] = deepcopy(current)
+        return {"frame": frame, "room": deepcopy(current)}
+    if old_grid is not None:
+        old_shape = (len(old_grid), tuple(map(len, old_grid)))
+        new_shape = (len(new_grid), tuple(map(len, new_grid)))
         if old_shape != new_shape:
             peer["frame"] = frame
             peer["room"] = deepcopy(current)
