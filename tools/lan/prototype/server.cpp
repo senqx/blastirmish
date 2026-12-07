@@ -1,4 +1,4 @@
-// Opt-in loopback host for comparing desktop room implementations.
+// Opt-in desktop host for comparing desktop room implementations.
 #include "room.hpp"
 #include <chrono>
 #include <fstream>
@@ -6,6 +6,11 @@
 #include <iostream>
 #include <mutex>
 #include <thread>
+#ifdef __linux__
+#include <arpa/inet.h>
+#include <poll.h>
+#include <unistd.h>
+#endif
 
 using namespace prototype;
 using Clock = std::chrono::steady_clock;
@@ -17,16 +22,57 @@ static void reply(httplib::Response &res, const Json &body, int status = 200) {
   res.set_header("Cache-Control", "no-store");
   res.set_content(body.dump(), "application/json");
 }
+// Android probes the Wi-Fi broadcast port and connects to the reply's source address.
+#ifdef __linux__
+static void advertise(const std::atomic<bool> &running, const std::function<Json()> &lobby) {
+  const int fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (fd < 0)
+    return;
+  sockaddr_in local{};
+  local.sin_family = AF_INET;
+  local.sin_port = htons(37088);
+  if (bind(fd, reinterpret_cast<sockaddr *>(&local), sizeof(local)) != 0) {
+    std::cerr << "Discovery port unavailable; join by address instead.\n";
+    close(fd);
+    return;
+  }
+  const std::string prefix = "BLASTIRMISH_DISCOVERY_V1 ";
+  pollfd ready{fd, POLLIN, 0};
+  while (running) {
+    if (poll(&ready, 1, 250) <= 0)
+      continue;
+    char buffer[256];
+    sockaddr_in remote{};
+    socklen_t size = sizeof(remote);
+    auto count =
+        recvfrom(fd, buffer, sizeof(buffer), 0, reinterpret_cast<sockaddr *>(&remote), &size);
+    if (count != static_cast<ssize_t>(prefix.size() + 16))
+      continue;
+    std::string query(buffer, count);
+    if (query.compare(0, prefix.size(), prefix) != 0 ||
+        query.find_first_not_of("0123456789abcdefABCDEF", prefix.size()) != std::string::npos)
+      continue;
+    auto reply = lobby();
+    if (reply.is_null())
+      continue;
+    reply["nonce"] = query.substr(prefix.size());
+    const auto data = reply.dump();
+    sendto(fd, data.data(), data.size(), 0, reinterpret_cast<sockaddr *>(&remote), size);
+  }
+  close(fd);
+}
+#endif
 int main(int argc, char **argv) {
   if (argc < 3 || argc > 5) {
-    std::cerr << "native_host WEB_ROOT PORT [--scripted | --tick-log FILE]\n";
+    std::cerr << "native_host WEB_ROOT PORT [--scripted | --tick-log FILE | --bind ADDRESS]\n";
     return 2;
   }
   const bool scripted = argc == 4 && std::string(argv[3]) == "--scripted";
   std::ofstream tickLog;
   if (argc == 5 && std::string(argv[3]) == "--tick-log")
     tickLog.open(argv[4]);
-  if ((argc == 4 && !scripted) || (argc == 5 && !tickLog.is_open()))
+  const bool bindAddress = argc == 5 && std::string(argv[3]) == "--bind";
+  if ((argc == 4 && !scripted) || (argc == 5 && !bindAddress && !tickLog.is_open()))
     return 2;
   const std::string root = argv[1];
   const std::string version = Json::parse(std::ifstream(root + "/build.json")).at("version");
@@ -43,32 +89,42 @@ int main(int argc, char **argv) {
     return 2;
   server.set_file_extension_and_mimetype_mapping("mjs", "text/javascript");
   server.set_file_extension_and_mimetype_mapping("wasm", "application/wasm");
-  auto info = [&] {
-    return Json{{"lan", true}, {"addresses", Json::array()}, {"engineRunning", room.running()}};
-  };
-  server.Get("/api/version", [&](const auto &, auto &res) {
-    reply(res, {{"version", version}, {"id", "prototype"}});
-  });
-  server.Get("/api/info", [&](const auto &, auto &res) {
-    std::lock_guard lock(mutex);
-    reply(res, info());
-  });
-  server.Get("/api/discover", [&](const httplib::Request &req, httplib::Response &res) {
+  const auto id =
+      std::to_string(std::random_device{}()) + "-" + std::to_string(std::random_device{}());
+  const int port = std::stoi(argv[2]);
+  auto lobby = [&]() -> Json {
     std::lock_guard lock(mutex);
     auto r = room.snapshot(now());
+    if (r["phase"] != "lobby" || r["leader"].is_null())
+      return nullptr;
+    const auto &slots = r["slots"];
+    const auto players =
+        std::count_if(slots.begin(), slots.end(), [](const auto &s) { return !s.is_null(); });
+    if (players == 4)
+      return nullptr;
+    return {{"id", id},
+            {"port", port},
+            {"version", version},
+            {"players", players},
+            {"mode", r["mode"]},
+            {"name", slots[r["leader"].get<int>()]["name"].get<std::string>() + "'s lobby"}};
+  };
+  server.Get("/api/version", [&](const auto &, auto &res) {
+    res.set_header("Access-Control-Allow-Origin", "*");
+    reply(res, {{"version", version}, {"id", id}});
+  });
+  server.Get("/api/info", [&](const httplib::Request &req, auto &res) {
+    std::lock_guard lock(mutex);
+    reply(res, {{"lan", true},
+                {"addresses", {"http://" + req.get_header_value("Host")}},
+                {"engineRunning", room.running()}});
+  });
+  server.Get("/api/discover", [&](const httplib::Request &req, httplib::Response &res) {
     Json list = Json::array();
-    if (r["phase"] == "lobby" && !r["leader"].is_null()) {
-      auto &slots = r["slots"];
-      int humans = 0;
-      for (auto &slot : slots)
-        if (!slot.is_null() && slot["kind"] == "human")
-          ++humans;
-      list.push_back(
-          {{"name", slots[r["leader"].get<int>()]["name"].get<std::string>() + "'s lobby"},
-           {"players", humans},
-           {"mode", r["mode"]},
-           {"url", "http://" + req.get_header_value("Host")},
-           {"version", version}});
+    auto entry = lobby();
+    if (!entry.is_null()) {
+      entry["url"] = "http://" + req.get_header_value("Host");
+      list.push_back(std::move(entry));
     }
     reply(res, {{"servers", list}});
   });
@@ -138,9 +194,14 @@ int main(int argc, char **argv) {
           return true;
         });
   });
-  if (!server.bind_to_port("127.0.0.1", std::stoi(argv[2])))
+  if (!server.bind_to_port(bindAddress ? argv[4] : "127.0.0.1", port))
     return 1;
   std::atomic<bool> running{true};
+#ifdef __linux__
+  std::thread discovery;
+  if (bindAddress)
+    discovery = std::thread(advertise, std::cref(running), lobby);
+#endif
   std::thread clock([&] {
     double previous = seconds();
     if (scripted) {
@@ -173,4 +234,8 @@ int main(int argc, char **argv) {
   server.listen_after_bind();
   running = false;
   clock.join();
+#ifdef __linux__
+  if (discovery.joinable())
+    discovery.join();
+#endif
 }

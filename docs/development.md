@@ -68,7 +68,18 @@ For bot experiments, use the [separate training guide](../tools/bot-training/REA
 
 The shipping desktop host runs the C++ arena as a child of the Python HTTP server.
 The optional native host runs the same arena in its HTTP process. It binds to
-loopback and lists only its own lobby. Use the Python host for physical LAN play.
+loopback by default and lists its own lobby. For an Android playtest on a private
+Wi-Fi network, run one desktop host at a time. On Linux the native host also
+answers Android discovery probes when started with an explicit bind address.
+
+```sh
+build-native/tools/lan/prototype/native_host dist/app 18810 --bind 0.0.0.0
+```
+
+Open the desktop's Wi-Fi address on port 18810, choose **Play → Host a lobby**,
+then choose **Play → Connect** on the Android device using the matching build.
+The Python host uses the same flow. Allow TCP 18810 and UDP 37088 on the private
+network. A phone browser can also open the desktop URL directly.
 
 Build the web app first, then build and compare both desktop hosts. The optional
 target fetches two checksum-pinned headers on its first configure. For offline
