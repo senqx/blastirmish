@@ -51,8 +51,8 @@ def room_frame(peer, room):
         new_shape = (len(new_grid), len(new_grid[0]) if new_grid else 0)
         if old_shape != new_shape:
             peer["frame"] = frame
-            peer["room"] = current
-            return {"frame": frame, "room": current}
+            peer["room"] = deepcopy(current)
+            return {"frame": frame, "room": deepcopy(current)}
 
     state = _changes(old_state, new_state, {"players", "grid"})
     if state:
