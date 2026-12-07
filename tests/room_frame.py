@@ -24,6 +24,15 @@ room = {
 initial = room_frame(peer, room)
 assert initial == {"frame": 1, "room": room}
 
+# Lobby metadata must still propagate while no match state exists.
+lobby_peer = {}
+lobby = {"phase": "lobby", "slots": [None], "state": None, "revision": 1}
+lobby_initial = room_frame(lobby_peer, lobby)
+changed_lobby = {**lobby, "slots": [{"kind": "human", "name": "Guest"}], "revision": 2}
+lobby_delta = room_frame(lobby_peer, changed_lobby)
+assert lobby_delta["patch"]["slots"] == changed_lobby["slots"]
+assert lobby_delta["base"] == lobby_initial["frame"]
+
 next_room = copy.deepcopy(room)
 next_room["state"]["time"] = 0.05
 next_room["state"]["players"][0]["x"] = 1.25
