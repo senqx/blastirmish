@@ -1,6 +1,5 @@
 // Desktop LAN host with an in-process arena and HTTP/SSE clients.
 #include "room.hpp"
-#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -8,6 +7,7 @@
 #include <httplib.h>
 #include <iostream>
 #include <mutex>
+#include <random>
 #include <thread>
 #ifdef __linux__
 #include <arpa/inet.h>
@@ -104,20 +104,14 @@ int main(int argc, char **argv) {
   const int port = std::stoi(argv[2]);
   auto lobby = [&]() -> Json {
     std::lock_guard lock(mutex);
-    auto r = room.snapshot(now());
-    if (r["phase"] != "lobby" || r["leader"].is_null())
-      return nullptr;
-    const auto &slots = r["slots"];
-    const auto players =
-        std::count_if(slots.begin(), slots.end(), [](const auto &s) { return !s.is_null(); });
-    if (players == 4)
-      return nullptr;
-    return {{"id", id},
-            {"port", port},
-            {"version", version},
-            {"players", players},
-            {"mode", r["mode"]},
-            {"name", slots[r["leader"].get<int>()]["name"].get<std::string>() + "'s lobby"}};
+    Json listing = room.lobbyListing();
+    if (!listing.is_null()) {
+      listing["id"] = id;
+      listing["port"] = port;
+      listing["version"] = version;
+    }
+
+    return listing;
   };
   server.Get("/api/version", [&](const auto &, auto &res) {
     res.set_header("Access-Control-Allow-Origin", "*");
@@ -167,7 +161,7 @@ int main(int argc, char **argv) {
     const auto token = req.get_param_value("token");
     {
       std::lock_guard lock(mutex);
-      if (!room.contains(token)) {
+      if (!room.seatForToken(token).has_value()) {
         reply(res, {{"error", "Join first."}}, 401);
         return;
       }
@@ -179,8 +173,9 @@ int main(int argc, char **argv) {
           Json r;
           {
             std::lock_guard lock(mutex);
-            if (room.contains(token))
+            if (room.seatForToken(token).has_value()) {
               r = room.snapshot(now());
+            }
           }
           if (r.is_null()) {
             sink.done();

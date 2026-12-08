@@ -8,10 +8,10 @@ from urllib.parse import urlparse, parse_qs
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "dist/app/build.json").read_text())["version"]
 if __package__:
-    from .arena_room import Room, unique_name
+    from .arena_room import Room, chair_team, unique_name
     from .room_frame import poll_frame, room_frame
 else:
-    from arena_room import Room, unique_name
+    from arena_room import Room, chair_team, unique_name
     from room_frame import poll_frame, room_frame
 
 LOCK = threading.RLock()
@@ -270,9 +270,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        # SSE is an ordered TCP stream: each connection owns its baseline.
-        # A reconnect starts with a full snapshot; subsequent events carry only
-        # changed room fields, player fields and terrain cells.
+        # Reconnecting starts a fresh delta chain.
         baseline = {}
         heartbeat_at = time.monotonic()
         try:
@@ -281,8 +279,6 @@ class Handler(SimpleHTTPRequestHandler):
                     if token not in ROOM.clients:
                         break
                     room = ROOM.snapshot()
-                    # Snapshot and advance this connection's baseline while the
-                    # room lock protects mutable lobby metadata and engine state.
                     packet = room_frame(baseline, room)
                 now = time.monotonic()
                 if packet is not None:
@@ -347,7 +343,7 @@ class Handler(SimpleHTTPRequestHandler):
                     ROOM.slots[seat] = {
                         "kind": "human",
                         "name": name,
-                        "team": int(ROOM.chairs[seat] in (1, 2)),
+                        "team": chair_team(ROOM.chairs[seat]),
                     }
                     ROOM.revision += 1
                     self.response(
@@ -447,7 +443,7 @@ class Handler(SimpleHTTPRequestHandler):
                         team = int(s.get("team", 0))
                         if team not in (0, 1):
                             raise ValueError("Invalid team.")
-                        team = int(chairs[i] in (1, 2))
+                        team = chair_team(chairs[i])
                         if ROOM.slots[i] and ROOM.slots[i]["kind"] == "human":
                             updated.append({**ROOM.slots[i], "team": team})
                         else:

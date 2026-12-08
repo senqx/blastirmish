@@ -1,12 +1,9 @@
 #include "arena.hpp"
 #include "geometry.hpp"
 #include <algorithm>
+#include <bitset>
 #include <cmath>
-#include <iomanip>
-#include <limits>
-#include <locale>
 #include <set>
-#include <sstream>
 #include <tuple>
 namespace skirmish {
 unsigned Arena::terrainEpoch() {
@@ -28,18 +25,13 @@ bool Arena::configureMatch(int themeId, int activeMask, int botMask, int teamMas
       botMask > 15 || !(activeMask & ~botMask) || (botMask & ~activeMask) ||
       teamMask < -1 || teamMask > 15)
     return false;
-  int count = 0;
-  for (int i = 0; i < 4; ++i)
-    count += bool(activeMask & (1 << i));
-  if (count < 2)
+  if (std::bitset<4>(activeMask).count() < 2) {
     return false;
-  if (teamMask >= 0) {
-    int side = 0;
-    for (int i = 0; i < 4; ++i)
-      side += bool(teamMask & (1 << i));
-    if (activeMask != 15 || side != 2)
-      return false;
   }
+  if (teamMask >= 0 && (activeMask != 15 || std::bitset<4>(teamMask).count() != 2)) {
+    return false;
+  }
+
   theme = static_cast<Theme>(themeId);
   teamMode = teamMask >= 0;
   for (int i = 0; i < 4; ++i) {
@@ -105,11 +97,13 @@ bool Arena::place(int id) {
   if (!p.alive || p.frozen || tile(x, y) != Floor)
     return false;
   int active = 0;
-  for (auto b : bombs) {
-    if (b.x == x && b.y == y)
+  for (const auto& bomb : bombs) {
+    if (bomb.x == x && bomb.y == y) {
       return false;
-    if (b.owner == id)
+    }
+    if (bomb.owner == id) {
       ++active;
+    }
   }
   if (active >= p.capacity)
     return false;
@@ -163,8 +157,7 @@ void Arena::sitOutRound(int id) {
 void Arena::tick(double dt, bool enableBots, const std::function<void()> &onHazardStart) {
   if (ended || !std::isfinite(dt) || dt <= 0)
     return;
-  // Small integration steps prevent movement tunnelling, including with a large
-  // dt.
+  // Substeps keep players from crossing walls on long ticks.
   double remaining = std::min(dt, RoundLimit - time);
   while (remaining > 1e-10 && !ended) {
     const double slice = std::min(remaining, SimulationStep);
@@ -217,10 +210,7 @@ void Arena::step(double dt, bool enableBots) {
             return false;
         return true;
       };
-      // A perpendicular request aligns to a usable junction instead of
-      // requiring exact key timing: the nearest one, or else the other
-      // neighbour if it is close (any distance on a belt, which keeps riders
-      // between centres).
+      // Belts carry riders between tile centers, so turns can use the farther junction.
       const auto junction = [&](double along, double centre, bool vertical, int side) {
         const auto usable = [&](int lane) {
           return vertical ? open(lane, int(cy) + side) : open(int(cx) + side, lane);
@@ -280,8 +270,7 @@ void Arena::step(double dt, bool enableBots) {
       carryOnConveyor(p, dt);
     if (theme == Theme::Ice)
       updateFreezing(p, startX, startY, dt);
-    // Idling is staying around one spot: moving more than a tile and a half
-    // away from it starts a new spot.
+    // Pacing around the same spot still counts as idle.
     if (std::hypot(p.x - p.anchorX, p.y - p.anchorY) > 1.5) {
       p.anchorX = p.x;
       p.anchorY = p.y;

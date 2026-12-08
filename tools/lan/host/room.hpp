@@ -1,11 +1,12 @@
 #pragma once
 #include "arena.hpp"
 #include <array>
-#include <json.hpp>
 #include <memory>
-#include <random>
+#include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
+#include <json.hpp>
 
 namespace blastirmish::lan {
 using Json = nlohmann::json;
@@ -18,7 +19,9 @@ public:
   explicit Room(bool fixedSeed) : deterministic(fixedSeed) {}
   Json request(const std::string &action, const std::string &token, const Json &data, double now);
   Json snapshot(double now) const;
-  bool contains(const std::string &token) const;
+  /*! Only joinable lobbies have a discovery listing. */
+  Json lobbyListing() const;
+  std::optional<int> seatForToken(const std::string& token) const;
   void advance(double now, double elapsed);
   bool running() const { return bool(arena); }
 
@@ -42,6 +45,8 @@ private:
   std::string phase = "lobby", mode = "ffa";
   int leader = -1, revision = 0, theme = 4, layout = 0, skill = 60;
   double starts = 0, frozenCountdown = 0, resultAt = -1, voteEnd = -1;
+  int occupiedSeats() const;
+  Json join(const Json& data, double now);
   void refresh();
   void leave(int seat);
   void endVote(const std::string &next, Json why = nullptr);

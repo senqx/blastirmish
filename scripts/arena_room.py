@@ -6,6 +6,10 @@ ROUND_INTRO = 3.0  # Seconds of "3, 2, 1" before each round, matching offline pl
 ROUND_BREAK = 3.0
 
 
+def chair_team(chair):
+    return int(chair in (1, 2))
+
+
 def unique_name(name, slots):
     """Same-name rule: the first player keeps a name; a later one (ignoring
     case, including bot names) gets " 2", " 3", ... within 20 characters."""
@@ -103,7 +107,7 @@ class Room:
         self.chairs[seat], self.chairs[target] = self.chairs[target], self.chairs[seat]
         for i in (seat, target):
             if self.slots[i]:
-                self.slots[i]["team"] = int(self.chairs[i] in (1, 2))
+                self.slots[i]["team"] = chair_team(self.chairs[i])
 
     def begin_round(self):
         self.starts_at = time.monotonic() + ROUND_INTRO

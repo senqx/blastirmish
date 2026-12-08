@@ -2,7 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <random>
 #include <sstream>
+#include <vector>
 #include <utility>
 
 namespace blastirmish::lan {
@@ -27,10 +29,43 @@ static std::string token() {
     out << std::hex << std::setw(8) << std::setfill('0') << random();
   return out.str();
 }
-bool Room::contains(const std::string &key) const {
-  return !key.empty() && std::any_of(clients.begin(), clients.end(),
-                                     [&](const Client &c) { return c.token == key; });
+static int chairTeam(int chair) {
+  return chair == 1 || chair == 2;
 }
+
+std::optional<int> Room::seatForToken(const std::string& token) const {
+  if (!token.empty()) {
+    for (int seat = 0; seat < static_cast<int>(clients.size()); ++seat) {
+      if (clients[seat].token == token) {
+        return seat;
+      }
+    }
+  }
+
+  return std::nullopt;
+}
+
+int Room::occupiedSeats() const {
+  return std::count_if(slots.begin(), slots.end(), [](const Json& slot) { return !slot.is_null(); });
+}
+
+Json Room::lobbyListing() const {
+  if (phase != "lobby" || leader < 0) {
+    return nullptr;
+  }
+
+  const int players = occupiedSeats();
+  if (players == static_cast<int>(slots.size())) {
+    return nullptr;
+  }
+
+  return Json{
+      {"players", players},
+      {"mode", mode},
+      {"name", slots[leader].at("name").get<std::string>() + "'s lobby"}
+  };
+}
+
 void Room::refresh() {
   state = arena ? Json::parse(arena->json()) : Json(nullptr);
 }
@@ -147,9 +182,7 @@ void Room::advance(double now, double elapsed) {
   else if (paused)
     resultAt += elapsed;
   else if (now >= resultAt + 3) {
-    const auto active =
-        std::count_if(slots.begin(), slots.end(), [](const Json &s) { return !s.is_null(); });
-    if (active >= (mode == "teams" ? 4 : 2)) {
+    if (occupiedSeats() >= (mode == "teams" ? 4 : 2)) {
       arena->resetRound();
       refresh();
       starts = now + 3;
@@ -178,7 +211,7 @@ void Room::configure(const Json &data) {
   for (int i = 0; i < 4; ++i) {
     require(requested[i].is_object(), "Invalid slot.");
     integer(requested[i], "team", 0, 0, 1);
-    const int team = nextChairs[i] == 1 || nextChairs[i] == 2;
+    const int team = chairTeam(nextChairs[i]);
     if (!clients[i].token.empty())
       updated[i]["team"] = team;
     else if (requested[i].value("kind", std::string()) == "bot")
@@ -226,7 +259,7 @@ void Room::changeChair(int seat, const Json &data) {
   std::swap(chairs[target], chairs[seat]);
   for (int i : {target, seat})
     if (!slots[i].is_null())
-      slots[i]["team"] = int(chairs[i] == 1 || chairs[i] == 2);
+      slots[i]["team"] = chairTeam(chairs[i]);
   ++revision;
 }
 void Room::start(const Json &data, double now) {
@@ -263,63 +296,79 @@ void Room::start(const Json &data, double now) {
   resultAt = -1;
   ++revision;
 }
-Json Room::request(const std::string &action, const std::string &key, const Json &data,
-                   double now) {
-  if (action == "join") {
-    std::string name = data.value("nickname", std::string());
-    auto first = name.find_first_not_of(" \t\r\n"), last = name.find_last_not_of(" \t\r\n");
-    require(first != std::string::npos, "Enter a nickname.");
-    name = name.substr(first, last - first + 1);
-    // Retain complete UTF-8 code points.
-    auto prefix = [](const std::string &s, int count) {
-      size_t n = 0;
-      for (; n < s.size(); ++n)
-        if ((static_cast<unsigned char>(s[n]) & 0xc0) != 0x80 && count-- == 0)
-          break;
-      return s.substr(0, n);
-    };
-    name = prefix(name, 20);
-    std::string intent = data.value("intent", std::string());
-    require((intent != "join" || leader >= 0) && (intent != "create" || leader < 0) &&
-                phase == "lobby",
-            "Lobby unavailable.");
-    int seat = 0;
-    while (seat < 4 && !slots[seat].is_null())
-      ++seat;
-    require(seat < 4, "Room full.");
-    auto lower = [](std::string s) {
-      for (char &c : s)
-        if (c >= 'A' && c <= 'Z')
-          c += 32;
-      return s;
-    };
-    std::set<std::string> names = {"bot 1", "bot 2", "bot 3"};
-    for (const auto &s : slots)
-      if (!s.is_null())
-        names.insert(lower(s.at("name")));
-    const auto original = name;
-    for (int n = 2; names.count(lower(name)); ++n) {
-      auto suffix = " " + std::to_string(n);
-      name = prefix(original, 20 - int(suffix.size())) + suffix;
+Json Room::join(const Json& data, double now) {
+  std::string name = data.value("nickname", std::string());
+  auto first = name.find_first_not_of(" \t\r\n"), last = name.find_last_not_of(" \t\r\n");
+  require(first != std::string::npos, "Enter a nickname.");
+  name = name.substr(first, last - first + 1);
+  auto utf8Prefix = [](const std::string &s, int count) {
+    size_t n = 0;
+    for (; n < s.size(); ++n) {
+      if ((static_cast<unsigned char>(s[n]) & 0xc0) != 0x80 && count-- == 0) {
+        break;
+      }
     }
-    auto &c = clients[seat];
-    c.token = token();
-    c.seen = now;
-    slots[seat] = {
-        {"kind", "human"}, {"name", name}, {"team", int(chairs[seat] == 1 || chairs[seat] == 2)}};
-    if (leader < 0)
-      leader = seat;
-    ++revision;
-    return {{"seat", seat},
-            {"token", c.token},
-            {"poll", data.value("poll", false)},
-            {"room", snapshot(now)}};
-  }
-  if (!contains(key))
-    throw Failure(401, "Join the lobby first.");
+
+    return s.substr(0, n);
+  };
+  name = utf8Prefix(name, 20);
+  std::string intent = data.value("intent", std::string());
+  require((intent != "join" || leader >= 0) && (intent != "create" || leader < 0) &&
+              phase == "lobby",
+          "Lobby unavailable.");
   int seat = 0;
-  while (clients[seat].token != key)
+  while (seat < 4 && !slots[seat].is_null()) {
     ++seat;
+  }
+  require(seat < 4, "Room full.");
+  auto lower = [](std::string s) {
+    for (char& r_c : s) {
+      if (r_c >= 'A' && r_c <= 'Z') {
+        r_c += 32;
+      }
+    }
+
+    return s;
+  };
+  std::set<std::string> names = {"bot 1", "bot 2", "bot 3"};
+  for (const auto& slot : slots) {
+    if (!slot.is_null()) {
+      names.insert(lower(slot.at("name")));
+    }
+  }
+
+  const auto original = name;
+  for (int n = 2; names.count(lower(name)); ++n) {
+    auto suffix = " " + std::to_string(n);
+    name = utf8Prefix(original, 20 - int(suffix.size())) + suffix;
+  }
+  auto& r_client = clients[seat];
+  r_client.token = token();
+  r_client.seen = now;
+  slots[seat] = {
+      {"kind", "human"}, {"name", name}, {"team", chairTeam(chairs[seat])}};
+  if (leader < 0) {
+    leader = seat;
+  }
+
+  ++revision;
+  return {{"seat", seat},
+          {"token", r_client.token},
+          {"poll", data.value("poll", false)},
+          {"room", snapshot(now)}};
+}
+
+Json Room::request(const std::string& action, const std::string& key, const Json& data, double now) {
+  if (action == "join") {
+    return join(data, now);
+  }
+
+  const auto clientSeat = seatForToken(key);
+  if (!clientSeat.has_value()) {
+    throw Failure(401, "Join the lobby first.");
+  }
+
+  const int seat = *clientSeat;
   auto &c = clients[seat];
   c.seen = now;
   if (action == "leave")
