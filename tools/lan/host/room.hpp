@@ -27,6 +27,8 @@ private:
     std::string token;
     double seen = 0, moved = 0;
     long long sequence = 0, bombSequence = 0;
+    Json pollRoom;
+    unsigned pollFrame = 0;
     int ms = -1;
     bool away = false, moving = false;
   };

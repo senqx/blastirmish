@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
 import urllib.request
 from contextlib import ExitStack
 from pathlib import Path
@@ -127,6 +128,7 @@ with ExitStack() as stack:
         stack,
     )
     hosts = (reference, candidate)
+    poll_traces = {}
     count = 0
 
     def action(name, seat=0, **data):
@@ -147,22 +149,57 @@ with ExitStack() as stack:
         for h in hosts:
             h.event(room, reconnect)
 
+    def poll(seat, ack, expected, full=False, no_change=False, drop=False):
+        packets = [h.call("state", seat, {"ack": ack}) for h in hosts]
+        compare(*packets, "poll")
+        packet = packets[0]
+        if full:
+            assert packet["room"] == expected and "base" not in packet
+        else:
+            assert "room" not in packet and packet["base"] == ack
+            if no_change:
+                assert packet == {"frame": ack, "base": ack}
+            else:
+                assert packet["frame"] == ack + 1
+        if not drop:
+            poll_traces.setdefault(seat, []).append(dict(packet=packet, expected=expected, ack=ack))
+        return packet["frame"]
+
     for i in range(4):
         room = action("join", nickname=f"Player {i}", version=VERSION)
     checkpoint(room, True)
+    fast = poll(1, -1, room, full=True)
+    slow = poll(2, -1, room, full=True)
+    poll(1, fast, room, no_change=True)
     room = action("configure", slots=[{}] * 4, mode="ffa", theme=4, layout=0)
     checkpoint(room)
+    poll(1, fast, room, drop=True)
+    fast = poll(1, fast, room, full=True)  # A lost reply invalidates only seat 1.
+    slow = poll(2, slow, room)
     room = action("start", theme=4, layout=0, skill=60)
     checkpoint(room)
+    fast = poll(1, fast, room, full=True)
+    for h in hosts:
+        for invalid in (True, 1.5, "2", None, 2**53):
+            try:
+                h.call("input", 1, {"seq": invalid})
+            except urllib.error.HTTPError as error:
+                assert error.code == 400
+                error.close()
+            else:
+                raise AssertionError(f"accepted invalid input sequence: {invalid!r}")
     # Leave the stream idle while the deterministic simulation moves forward.
     # At the next checkpoint reopen it, requiring a fresh complete baseline.
     room = steps(50)
     checkpoint(room, True)
+    fast = poll(1, fast, room)
+    slow = poll(2, slow, room, full=True)
     checkpoint(steps(1))
     action("input", 0, x=1, y=0)
     checkpoint(steps(1))
     action("input", 1, x=-1, y=0)
     room = steps(12)
+    fast = poll(1, fast, room)
     stopped = room["state"]["players"][1]["x"]
     assert steps(3)["state"]["players"][1]["x"] == stopped
     for seat in (1, 2, 3):
@@ -191,11 +228,16 @@ with ExitStack() as stack:
     checkpoint(room, True)
     for seat in (3, 2, 0):
         action("leave", seat)
+    for trace in poll_traces.values():
+        subprocess.run(
+            ["node", ROOT / "tests/host/decode.mjs"],
+            input="".join(json.dumps(entry) + "\n" for entry in trace), text=True, check=True,
+        )
     for h in hosts:
         h.trace.seek(0)
         subprocess.run(
             ["node", ROOT / "tests/host/decode.mjs"], stdin=h.trace, check=True
         )
     print(
-        f"PASS {count} paired HTTP responses, fixed-step match, three wins, rematch, disconnect and SSE decoding"
+        f"PASS {count} paired HTTP responses, fixed-step match, three wins, rematch, disconnect, SSE and acknowledged HTTP polling"
     )

@@ -9,10 +9,10 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "dist/app/build.json").read_text())["version"]
 if __package__:
     from .arena_room import Room, unique_name
-    from .room_frame import room_frame
+    from .room_frame import poll_frame, room_frame
 else:
     from arena_room import Room, unique_name
-    from room_frame import room_frame
+    from room_frame import poll_frame, room_frame
 
 LOCK = threading.RLock()
 
@@ -372,6 +372,10 @@ class Handler(SimpleHTTPRequestHandler):
                     ROOM.leave(token)
                 elif path == "/api/ping" and "away" in data:
                     self.response(200, {})
+                    return
+                elif path == "/api/state" and "ack" in data:
+                    peer = client.setdefault("poll_peer", {})
+                    self.response(200, poll_frame(peer, data["ack"], ROOM.snapshot()))
                     return
                 elif path in ("/api/ping", "/api/state"):
                     pass

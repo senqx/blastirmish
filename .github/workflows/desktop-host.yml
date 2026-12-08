@@ -1,0 +1,27 @@
+name: Desktop LAN host
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the desktop host and engine
+        run: |
+          cmake -S . -B build-native -DCMAKE_BUILD_TYPE=Release -DBLASTIRMISH_NATIVE_HOST=ON
+          cmake --build build-native --parallel 2
+      - name: Test the engine and frame codecs
+        run: |
+          ctest --test-dir build-native --output-on-failure
+          python3 tests/room_frame.py
+          node tests/room-frame.mjs
+      - name: Replay the same LAN match against both hosts
+        run: |
+          mkdir -p dist/app
+          cp src/ui/build.json dist/app/
+          python3 tests/host/parity.py build-native

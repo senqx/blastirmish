@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iomanip>
 #include <sstream>
+#include <utility>
 
 namespace blastirmish::lan {
 static void require(bool ok, const char *why) {
@@ -329,6 +330,19 @@ Json Room::request(const std::string &action, const std::string &key, const Json
     if (data.contains("ms") && data["ms"].is_number_integer() && data["ms"] >= 0 &&
         data["ms"] <= 9999)
       c.ms = data["ms"];
+    if (action == "state" && data.contains("ack")) {
+      auto current = snapshot(now);
+      const auto &ack = data.at("ack");
+      const bool matched = ack.is_number_integer() && ack == c.pollFrame && !c.pollRoom.is_null();
+      const unsigned next = c.pollFrame + 1;
+      auto packet = matched ? frame(c.pollRoom, current, next)
+                            : Json{{"frame", next}, {"room", current}};
+      if (packet.is_null())
+        return {{"base", c.pollFrame}, {"frame", c.pollFrame}};
+      c.pollRoom = std::move(current);
+      c.pollFrame = next;
+      return packet;
+    }
     if (action == "ping" && data.contains("away"))
       return Json::object();
   } else if (action == "chairs")
@@ -338,6 +352,7 @@ Json Room::request(const std::string &action, const std::string &key, const Json
       int x = integer(data, "x", 0, -1, 1), y = integer(data, "y", 0, -1, 1);
       if (data.contains("round") && data["round"] != arena->round)
         return Json::object();
+      require(!data.contains("seq") || data.at("seq").is_number_integer(), "Invalid input sequence.");
       auto seq = data.value("seq", c.sequence + 1);
       require(seq > 0 && seq < (1LL << 53), "Invalid input sequence.");
       if (seq > c.sequence) {

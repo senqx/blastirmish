@@ -1,6 +1,9 @@
 // Desktop LAN host with an in-process arena and HTTP/SSE clients.
 #include "room.hpp"
+#include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <functional>
 #include <fstream>
 #include <httplib.h>
 #include <iostream>

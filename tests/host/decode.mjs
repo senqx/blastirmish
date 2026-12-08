@@ -5,8 +5,10 @@ import { readFrame } from '../../src/ui/room-frame.mjs';
 let previous;
 let ack = -1;
 for await (const line of readline.createInterface({ input: process.stdin })) {
-  const { packet, expected } = JSON.parse(line);
-  if (packet.frame === 1) {
+  const { packet, expected, ack: pollAck } = JSON.parse(line);
+  if (pollAck !== undefined) {
+    assert.equal(pollAck, ack);
+  } else if (packet.frame === 1) {
     assert.ok(packet.room);
     previous = undefined;
     ack = -1;

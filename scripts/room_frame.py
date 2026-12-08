@@ -1,4 +1,4 @@
-"""Compact, per-connection room frames for the ordered LAN SSE stream."""
+"""Compact LAN frames for ordered streams and acknowledged HTTP polls."""
 from copy import deepcopy
 
 
@@ -14,6 +14,13 @@ def _baseline(peer, room, frame):
     snapshot = deepcopy(room)
     peer.update(frame=frame, room=snapshot)
     return {"frame": frame, "room": snapshot}
+
+
+def poll_frame(peer, ack, room):
+    last = peer.get("frame", 0)
+    if "room" not in peer or type(ack) is not int or ack != last:
+        return _baseline(peer, room, last + 1)
+    return room_frame(peer, room) or {"base": last, "frame": last}
 
 
 def room_frame(peer, room):

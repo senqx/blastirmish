@@ -38,7 +38,7 @@ npm run lint
 python3 tests/room_frame.py
 ```
 
-The LAN event stream sends a full snapshot when a client connects, followed by compact deltas over the ordered SSE/TCP stream. Each connection has its own baseline; reconnecting starts with a new full snapshot. The frame encoder check covers changed player fields, terrain edits, and round-boundary resynchronization.
+The LAN event stream sends a full snapshot when a client connects, followed by compact deltas over the ordered SSE/TCP stream. Android HTTP polling uses the same frame format. An initial `ack: -1` or a mismatched acknowledgement gets a full snapshot. A matching acknowledgement gets a delta, or just `frame` and `base` at the same number when nothing changed. Polling retains one baseline per guest, independent of SSE; requests without `ack` keep the unnumbered snapshot response. Each SSE connection has its own baseline; reconnecting starts with a new full snapshot. The frame encoder check covers changed player fields, terrain edits, and round-boundary resynchronization.
 
 The [native engine tests](../tests/engine.cpp) cover gameplay rules, arena generation, hazards, and scoring. To check the UI or networking, start the LAN launcher on port 18810, then run the following in **separate terminals** with the built app and a recent Chrome installation:
 
@@ -123,7 +123,7 @@ node tests/host/movement.mjs http://127.0.0.1:18801 http://127.0.0.1:18810
 
 ### Local comparison on 7 December 2026
 
-| Measurement | Python host | C++ prototype |
+| Measurement | Python host | C++ host (default) |
 | --- | ---: | ---: |
 | Input acknowledgement p95, two trials of 64 requests | 5.0–5.1 ms | 2.9–3.2 ms |
 | Tick interval p95, 50 ms target | 52.2–52.9 ms | 50.8–50.9 ms |
